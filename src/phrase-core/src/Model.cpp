@@ -5,6 +5,7 @@
 #include <cstring>
 #include <fstream>
 #include <ostream>
+#include <sstream>
 #include <streambuf>
 
 namespace phrasecore {
@@ -185,9 +186,11 @@ bool CommitStream(std::ostream& out) {
 }
 
 bool SaveLibrary(const std::wstring& path, const Library& lib) {
+  std::ostringstream buf;
+  if (!WriteLibraryYaml(buf, lib)) return false;  // 序列化失败时不触碰旧文件
   std::ofstream f(path, std::ios::binary | std::ios::trunc);
   if (!f) return false;
-  if (!WriteLibraryYaml(f, lib)) return false;
+  f << buf.str();
   return CommitStream(f);
 }
 

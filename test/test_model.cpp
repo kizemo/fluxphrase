@@ -2,6 +2,7 @@
 #include "testutil.h"
 #include "phrasecore/Model.h"
 #include "phrasecore/Utf8.h"
+#include <fstream>
 #include <ostream>
 #include <streambuf>
 #include <string>
@@ -160,4 +161,13 @@ TEST_CASE(model_save_flush_failure_detected) {
   os << "payload";
   CHECK(os.good());                        // 前置：写阶段没坏
   CHECK(!phrasecore::CommitStream(os));   // flush 失败必须被检出
+}
+
+TEST_CASE(model_commit_stream_closes_file_stream) {
+  std::wstring path = testutil::FixturePath(L"_tmp_commit_close.yaml");
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  f << "payload";
+  CHECK(phrasecore::CommitStream(f));
+  CHECK(!f.is_open());  // 关闭分支确实执行；删掉 dynamic_cast 块即红
+  RemoveTemp(path);
 }
