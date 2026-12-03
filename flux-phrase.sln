@@ -8,6 +8,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "yaml-cpp", "thirdparty\yaml
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "phrase-core-tests", "test\phrase-core-tests.vcxproj", "{6A1B2C3D-0002-4A0A-9E02-000000000002}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "flux-config", "src\config\config.vcxproj", "{6A1B2C3D-0004-4A0A-9E04-000000000004}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -26,6 +28,10 @@ Global
 		{6A1B2C3D-0002-4A0A-9E02-000000000002}.Debug|x64.Build.0 = Debug|x64
 		{6A1B2C3D-0002-4A0A-9E02-000000000002}.Release|x64.ActiveCfg = Release|x64
 		{6A1B2C3D-0002-4A0A-9E02-000000000002}.Release|x64.Build.0 = Release|x64
+		{6A1B2C3D-0004-4A0A-9E04-000000000004}.Debug|x64.ActiveCfg = Debug|x64
+		{6A1B2C3D-0004-4A0A-9E04-000000000004}.Debug|x64.Build.0 = Debug|x64
+		{6A1B2C3D-0004-4A0A-9E04-000000000004}.Release|x64.ActiveCfg = Release|x64
+		{6A1B2C3D-0004-4A0A-9E04-000000000004}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
