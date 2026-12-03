@@ -1,0 +1,258 @@
+﻿#include "fluxtray/Tray.h"
+
+#include <windows.h>
+#include <shellapi.h>
+
+#include <cstdint>
+#include <cstring>
+#include <cwchar>
+#include <string>
+
+namespace fluxphrase {
+namespace tray {
+
+const wchar_t* const kSingleInstanceMutexName = L"Local\\FluxPhrase.SingleInstance.v1";
+
+namespace {
+
+// 托盘图标 ID 与提示文本。
+constexpr UINT kTrayIconId = 1;
+constexpr int kTrayIconSize = 16;
+constexpr wchar_t kTrayTip[] = L"FluxPhrase";
+
+// 品牌色占位（M6 会用正式 .ico 替换本生成图标）。
+constexpr COLORREF kBrandColor = RGB(0x1B, 0x5E, 0xD6);
+
+// 写错误串：分配失败也不能把异常抛给调用方（托盘/单实例失败一律降级处理）。
+void SetError(std::wstring* error, const wchar_t* what, DWORD code) {
+  if (!error) return;
+  try {
+    std::wstring msg(what);
+    if (code != 0) {
+      msg += L"（错误码 ";
+      msg += std::to_wstring(static_cast<unsigned long>(code));
+      msg += L"）";
+    }
+    *error = msg;
+  } catch (...) {
+    // 写不进去就算了：调用方只要求"失败时有原因"，不要求一定写成功。
+  }
+}
+
+// 成功路径清空错误串（同样不允许抛异常）。
+void ClearError(std::wstring* error) {
+  if (!error) return;
+  try {
+    error->clear();
+  } catch (...) {
+  }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- 单实例守卫
+
+bool SingleInstanceGuard::Acquire(std::wstring* error) {
+  // 已经持有锁：直接返回 true。
+  // 不能重跑 CreateMutexW——自己持有的互斥体同样会让 CreateMutexW 报
+  // ERROR_ALREADY_EXISTS，那样会把"我持有"误报成"别人在跑"。
+  if (handle_ != nullptr) {
+    ClearError(error);
+    return true;
+  }
+
+  HANDLE h = CreateMutexW(nullptr, TRUE, kSingleInstanceMutexName);
+  if (h == nullptr) {
+    const DWORD err = GetLastError();
+    SetError(error, L"创建单实例互斥体失败", err);
+    return false;
+  }
+  // GetLastError 必须在 CreateMutexW 之后立即取，中间不能夹别的 API 调用。
+  const DWORD err = GetLastError();
+  if (err == ERROR_ALREADY_EXISTS) {
+    // 已有实例在跑：只关掉**自己这份**重复句柄。
+    // CloseHandle 不改变互斥体的归属；绝不能调 ReleaseMutex（那会误解别人的锁）。
+    // 这份句柄必须关：否则命名对象仍然存活，后续 CreateMutexW 仍会报 183。
+    CloseHandle(h);
+    SetError(error, L"已有实例在运行：命名互斥体已存在（ERROR_ALREADY_EXISTS）", err);
+    return false;
+  }
+
+  handle_ = h;
+  ClearError(error);
+  return true;
+}
+
+void SingleInstanceGuard::Release() {
+  if (handle_ != nullptr) {
+    CloseHandle(handle_);
+    handle_ = nullptr;
+  }
+}
+
+SingleInstanceGuard::~SingleInstanceGuard() { Release(); }
+
+// ---------------------------------------------------------------- 占位图标
+
+HICON CreateAppIcon(int size) {
+  if (size <= 0) return nullptr;
+
+  // 32bpp 自顶向下 DIB：GDI 往里画品牌色，最后再逐像素补 alpha。
+  BITMAPINFO bi = {};
+  bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bi.bmiHeader.biWidth = size;
+  bi.bmiHeader.biHeight = -size;  // 负高度 = 自顶向下
+  bi.bmiHeader.biPlanes = 1;
+  bi.bmiHeader.biBitCount = 32;
+  bi.bmiHeader.biCompression = BI_RGB;
+
+  HDC screen = GetDC(nullptr);
+  if (screen == nullptr) return nullptr;
+  void* bits = nullptr;
+  HBITMAP color = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+  ReleaseDC(nullptr, screen);
+  if (color == nullptr || bits == nullptr) {
+    if (color != nullptr) DeleteObject(color);
+    return nullptr;
+  }
+
+  // 用 GDI 把形状画进 DIB 段：整块品牌色 + 居中白字 F。
+  HDC dc = CreateCompatibleDC(nullptr);
+  if (dc == nullptr) {
+    DeleteObject(color);
+    return nullptr;
+  }
+  HGDIOBJ prev = SelectObject(dc, color);
+  RECT rc = {0, 0, size, size};  // DrawTextW 要可写 RECT
+  HBRUSH brush = CreateSolidBrush(kBrandColor);
+  if (brush != nullptr) {
+    FillRect(dc, &rc, brush);
+    DeleteObject(brush);
+  }
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, RGB(255, 255, 255));
+  HFONT font = CreateFontW(size, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                           ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+  HGDIOBJ prev_font = (font != nullptr) ? SelectObject(dc, font) : nullptr;
+  DrawTextW(dc, L"F", 1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  if (prev_font != nullptr) SelectObject(dc, prev_font);
+  if (font != nullptr) DeleteObject(font);
+  SelectObject(dc, prev);
+  DeleteDC(dc);
+
+  // alpha 修正：GDI 不写 alpha 通道，缺省值是 0 ⇒ 图标整块透明。
+  std::uint32_t* px = static_cast<std::uint32_t*>(bits);
+  const std::size_t count = static_cast<std::size_t>(size) * static_cast<std::size_t>(size);
+  for (std::size_t i = 0; i < count; ++i) {
+    px[i] = (px[i] & 0x00FFFFFFu) | 0xFF000000u;
+  }
+
+  // AND 掩膜：1bpp 全 0 = 整块不透明。
+  BITMAPINFO mask_info = {};
+  mask_info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  mask_info.bmiHeader.biWidth = size;
+  mask_info.bmiHeader.biHeight = size;  // 掩膜用自底向上
+  mask_info.bmiHeader.biPlanes = 1;
+  mask_info.bmiHeader.biBitCount = 1;
+  mask_info.bmiHeader.biCompression = BI_RGB;
+
+  HDC mask_screen = GetDC(nullptr);
+  void* mask_bits = nullptr;
+  HBITMAP mask = (mask_screen != nullptr)
+                     ? CreateDIBSection(mask_screen, &mask_info, DIB_RGB_COLORS, &mask_bits, nullptr, 0)
+                     : nullptr;
+  if (mask_screen != nullptr) ReleaseDC(nullptr, mask_screen);
+  if (mask == nullptr || mask_bits == nullptr) {
+    if (mask != nullptr) DeleteObject(mask);
+    DeleteObject(color);
+    return nullptr;
+  }
+  // 1bpp 每行按 4 字节对齐：整块清 0。
+  const std::size_t mask_row = ((static_cast<std::size_t>(size) + 31u) / 32u) * 4u;
+  std::memset(mask_bits, 0, mask_row * static_cast<std::size_t>(size));
+
+  ICONINFO icon_info = {};
+  icon_info.fIcon = TRUE;
+  icon_info.hbmColor = color;
+  icon_info.hbmMask = mask;
+  HICON icon = CreateIconIndirect(&icon_info);
+
+  // CreateIconIndirect 会复制位图，临时位图在这里释放（不漏 GDI 对象）。
+  DeleteObject(color);
+  DeleteObject(mask);
+  return icon;  // 失败时为 nullptr
+}
+
+// ---------------------------------------------------------------- 托盘图标
+
+bool TrayIcon::Add(HWND owner, UINT callback_message, std::wstring* error) {
+  data_ = NOTIFYICONDATAW{};
+  data_.cbSize = sizeof(NOTIFYICONDATAW);
+  data_.hWnd = owner;
+  data_.uID = kTrayIconId;
+  data_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  data_.uCallbackMessage = callback_message;
+  data_.hIcon = CreateAppIcon(kTrayIconSize);
+  if (data_.hIcon == nullptr) {
+    SetError(error, L"生成托盘图标失败", 0);
+    return false;
+  }
+  wcsncpy_s(data_.szTip, kTrayTip, _TRUNCATE);
+
+  if (!Shell_NotifyIconW(NIM_ADD, &data_)) {
+    const DWORD err = GetLastError();
+    DestroyIcon(data_.hIcon);
+    data_.hIcon = nullptr;
+    SetError(error, L"注册托盘图标失败（Shell_NotifyIcon NIM_ADD）", err);
+    return false;
+  }
+  added_ = true;
+  ClearError(error);
+  return true;
+}
+
+bool TrayIcon::Remove() {
+  if (!added_) {
+    // 没添加过：安全空操作（但仍清掉可能残留的图标句柄）。
+    if (data_.hIcon != nullptr) {
+      DestroyIcon(data_.hIcon);
+      data_.hIcon = nullptr;
+    }
+    return true;
+  }
+  const BOOL ok = Shell_NotifyIconW(NIM_DELETE, &data_);
+  added_ = false;
+  if (data_.hIcon != nullptr) {
+    DestroyIcon(data_.hIcon);
+    data_.hIcon = nullptr;
+  }
+  return ok != FALSE;
+}
+
+int TrayIcon::ShowContextMenu(HWND owner, HWND foreground) {
+  try {
+    HMENU menu = CreatePopupMenu();
+    if (menu == nullptr) return -1;
+    // 三项一律 MF_STRING：管理编辑器 / 设置 / 退出在 M1 都要可点。
+    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenManager), L"管理编辑器");
+    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenSettings), L"设置");
+    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kExit), L"退出");
+
+    // 必须先把 owner 提到前台，否则菜单在失去焦点后不会自动消失。
+    SetForegroundWindow(owner);
+    POINT pt = {0, 0};
+    GetCursorPos(&pt);
+    const UINT cmd = TrackPopupMenuEx(menu,
+                                      TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+                                      pt.x, pt.y, foreground, nullptr);
+    EndMenu();
+    if (cmd == 0) return -1;  // 用户取消 / ESC
+    return static_cast<int>(cmd);
+  } catch (...) {
+    return -1;
+  }
+}
+
+}  // namespace tray
+}  // namespace fluxphrase
