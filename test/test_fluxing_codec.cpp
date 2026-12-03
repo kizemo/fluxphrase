@@ -131,3 +131,19 @@ TEST_CASE(codec_quoted_whitespace_preserved) {
   CHECK_EQ(out[0].text, L" 你好 ");  // 引号内首尾空白保留
   RemoveTemp(path);
 }
+
+TEST_CASE(codec_save_category_only_emits_empty_text) {
+  // category 非空 + text 空：保存必须输出两行（含 text: ""）。
+  // 判别删 FluxingCodec.cpp:124 的变异体（Task 2 deferred minor）。
+  std::vector<phrasecore::FluxingPhrase> src = {{L"", L"问候"}};
+  std::wstring path = testutil::FixturePath(L"_tmp_codec_catonly.yaml");
+  CHECK(phrasecore::SaveFluxingYaml(path, src));
+  CHECK_EQ(testutil::ReadFileBytes(path),
+           FluxingBytes({L"- category: \"问候\"", L"  text: \"\""}));
+  std::vector<phrasecore::FluxingPhrase> back;
+  CHECK(phrasecore::LoadFluxingYaml(path, back));
+  CHECK_EQ(back.size(), (size_t)1);
+  CHECK(back[0].text.empty());
+  CHECK_EQ(back[0].category, L"问候");
+  RemoveTemp(path);
+}

@@ -109,3 +109,46 @@ TEST_CASE(converter_real_sample_roundtrip_or_skip) {
   auto out = phrasecore::ExportFluxing(lib);
   CHECK_EQ(NormalizedPairs(src), NormalizedPairs(out));
 }
+
+TEST_CASE(converter_import_same_text_two_categories) {
+  // 去重键 = content+category_id：同文异类不是重复（判别 content-only 去重变异体）
+  phrasecore::Library lib;
+  std::vector<phrasecore::FluxingPhrase> src = {
+      {L"你好", L"问候"}, {L"你好", L"工作"}};
+  auto r = phrasecore::ImportFluxing(lib, src);
+  CHECK_EQ(r.imported, 2);
+  CHECK_EQ(r.skipped_duplicate, 0);
+  CHECK_EQ(r.categories_created, 2);
+  CHECK_EQ(lib.phrases.size(), (size_t)2);
+  CHECK(lib.phrases[0].category_id != lib.phrases[1].category_id);
+}
+
+TEST_CASE(converter_export_order_discriminating) {
+  // 非单调 sort-vs-id：分类间/类内都手工制造 sort 与 id 分歧，逐位序敏感断言。
+  // 乙 id1 手工 sort2、甲 id2 手工 sort1 ⇒ id-only/name-only（乙 U+4E59 < 甲 U+7532）均反序。
+  phrasecore::Library lib;
+  int64_t yi_id = lib.AddCategory(L"乙", 0).id;
+  int64_t jia_id = lib.AddCategory(L"甲", 0).id;
+  lib.FindCategory(yi_id)->sort = 2;
+  lib.FindCategory(jia_id)->sort = 1;
+  int64_t bing_id = lib.AddPhrase(L"丙", jia_id).id;
+  int64_t ding_id = lib.AddPhrase(L"丁", jia_id).id;
+  int64_t wu_id = lib.AddPhrase(L"戊", jia_id).id;
+  lib.FindPhrase(bing_id)->sort = 3;
+  lib.FindPhrase(ding_id)->sort = 1;
+  lib.FindPhrase(wu_id)->sort = 1;  // 丁戊同 sort ⇒ tie 按 id：丁(4) 先于 戊(5)
+  lib.AddPhrase(L"己", yi_id);
+  lib.AddPhrase(L"庚", 0);
+  auto out = phrasecore::ExportFluxing(lib);
+  CHECK_EQ(out.size(), (size_t)5);
+  CHECK_EQ(out[0].text, L"庚");  // 默认分类先，写空
+  CHECK(out[0].category.empty());
+  CHECK_EQ(out[1].text, L"丁");
+  CHECK_EQ(out[1].category, L"甲");
+  CHECK_EQ(out[2].text, L"戊");
+  CHECK_EQ(out[2].category, L"甲");
+  CHECK_EQ(out[3].text, L"丙");
+  CHECK_EQ(out[3].category, L"甲");
+  CHECK_EQ(out[4].text, L"己");
+  CHECK_EQ(out[4].category, L"乙");
+}

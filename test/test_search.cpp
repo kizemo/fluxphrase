@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 static phrasecore::Library MakeSmallLib() {
   phrasecore::Library lib;
@@ -53,6 +54,7 @@ TEST_CASE(search_order_sort_then_id) {
   // 人为制造同 sort：直接改字段，验证 tie 时按 id 升序
   lib.phrases[0].sort = 1;
   lib.phrases[1].sort = 1;
+  std::swap(lib.phrases[0], lib.phrases[2]);
   auto hits = phrasecore::SearchPhrases(lib, L"", -1);
   CHECK(hits.size() >= 2);
   bool seen_tie = false;
