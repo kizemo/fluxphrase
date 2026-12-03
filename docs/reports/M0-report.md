@@ -1,20 +1,24 @@
-# M0 测试报告（初版，Task 9 收口为终版）
+# M0 测试报告（终版，Task 9 收口）
 
 ## 1. 运行环境
-- 构建：Release|x64，MSVC v143，/MT 静态链接
+- 构建：Release|x64，MSVC v143，/MT 静态链接（本任务回读：两 vcxproj PlatformToolset=v143，Release RuntimeLibrary=MultiThreaded）
 - 命令：`pwsh -NoProfile -File tools\build-and-test.ps1`
-- VS 路径：`C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`（VS2026 BuildTools 18.7.11919.86；MSBuild 自动从并排 VS2022 BuildTools 17.14 / MSVC 14.44.35207 解析 v143。抄 task-1-report.md:11/106）
+- VS 路径：`C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`（本任务 vswhere 回读 installationVersion=18.7.11919.86；MSBuild 自动从并排 VS2022 BuildTools 解析 v143，其 MSVC 14.44.35207 目录本任务实测在盘；「VS2022 BuildTools 17.14」产品版本号抄 task-1-report.md:11/106，本任务未回读）
 
 ## 2. 测试计数（抄最终运行末行 `== N tests, M failed ==`）
-- N = 39，M = 0（实测末行 `== 39 tests, 0 failed ==`，build/task7-final-green.log，EXITCODE=0）
+- N = 39，M = 0（实测末行 `== 39 tests, 0 failed ==`，build/task9-step3-real-sample.log:86，EXITCODE=0 见 :87）
+- Step 1 首跑亦 39/0（build/task9-step1-green.log:86-87），两次运行相互佐证。
+- 注：brief Step 1 预期 `== 35 tests, 0 failed ==` 为旧值（携带义务夹具加入前）；控制器裁决①以实际运行末行为准，不改测试凑数。
 
 ## 3. 性能闸门（抄 search_perf 测试输出两行）
-- search_all_ms = 0.766（实测，≤50 达标）
-- search_selective_ms = 0.616（实测，≤50 达标）
-- 出处：build/task7-final-green.log（全部变异还原后的最终运行；性能数字随运行波动，以本次为准）
+- search_all_ms = 0.860（hits=5000，实测，≤50 达标）
+- search_selective_ms = 0.697（hits=1，实测，≤50 达标）
+- 出处：build/task9-step3-real-sample.log:72-73（Task 9 Step 3 最终运行；性能数字随运行波动，以本次为准）
+- Step 1 首跑 1.387 / 0.726（build/task9-step1-green.log:72-73），亦达标。
+- 范围：本项对应 v2 §8「搜索过滤响应 ≤ 50 ms @ 5,000 条短语」（基准夹具），是 M0 唯一可提前验证的资源/性能指标；其余 §8 指标为 M5 实测范围（见 §8）。
 
 ## 4. 容忍度闸门（抄输出原文）
-- TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED
+- TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED（build/task9-step3-real-sample.log:84；Step 1 :84 同）
 - 定案：docs/存储方案定案.md
 
 ## 5. 判别力证明（抄变异测试输出）
@@ -61,7 +65,7 @@
 
 **O5 格式说明措辞裁决（不改文件）**
 - 闸门实证 TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED 与静态推断一致 ⇒ docs/phrases-yaml-格式说明.md :6-7（行为已被表征测试锁定）与 :44（§5 标题「闸门夹具 G1–G8 实证」）措辞保留原文，before/after = 不变。
-- §7 :61 标题「待 Task 7 闸门实证定案」按 progress.md:47 裁决明示不在本任务范围，不动（遗留：Task 9 收口时可更新）。
+- §7 :61 标题「待 Task 7 闸门实证定案」按 progress.md:47 裁决明示不在本任务范围，不动（遗留：Task 9 收口时可更新）。**Task 9 收口已按 O7b 更新**（见 §5.2）。
 
 **O6 搜索 guard 对 loaded id-0 分类行**
 - 可行性坐实（盘上回读）：Model.cpp:143-150 SaveLibrary 全量写 categories 含 id-0；Model.cpp:190-199 LoadLibrary 不过滤 id-0 行。
@@ -69,18 +73,28 @@
 - 变异：Search.cpp:22 删 `&& p.category_id != 0` ⇒ `== 39 tests, 1 failed ==`，EXITCODE=1；FAIL test_search_guard.cpp:25 `hits.empty()`、`[FAIL] search_guard_loaded_id0_category_row (1 checks)`（build/task7-o6-mutation-red.log）
 - fresh 夹具下删 guard 行为等价（FindCategory(0)=nullptr），故必须走保存→加载——此即该夹具的判别力设计。
 
+### 5.2 Task 9 收口文档动作（控制器裁决②，恰三处修复）
+- O7a：docs/phrases-yaml-格式说明.md:54 G7 行中列收窄为「空白保留（Task 7 闸门夹具实证）；内嵌引号剥一对后稳定往返（源码行为，闸门夹具未断言）」——依据：test/test_tolerance_gate.cpp:82-87 夹具只断言空白「 你好 」，未断言内嵌引号；:81 闸门注释为 brief 逐字锁定，不动、不补内嵌引号断言。
+- O7b：同文件 :61 §7 标题改为「超集存储推断（静态；已由 Task 7 闸门实证定案，见 docs/存储方案定案.md）」，本体 :63 不动。
+- O8：docs/提取边界盘点.md:49 在「故默认安装即 %APPDATA%\Fluxing\phrases.yaml」后纯插入「（推断：安装器默认写入值未读）」，既有括号内容不改。
+- 本任务无新代码/测试改动（裁决⑥），TDD Evidence = N/A；验证 = brief Steps 1–3 实际运行 + 文档字节级复验。
+
 ## 6. 真实样本往返（Task 9 填写）
-- %APPDATA%\Fluxing\phrases.yaml 存在：（是/否）
-- 副本路径：test/fixtures/real-phrases-sample.yaml（只读复制，不入库）
-- converter_real_sample_roundtrip_or_skip 结果：（OK / SKIP）
+- %APPDATA%\Fluxing\phrases.yaml 存在：**否**（Step 2 Test-Path=False，输出 `ABSENT: %APPDATA%\Fluxing\phrases.yaml 不存在，如实记录`；未复制、未写回源）
+- 副本路径：test/fixtures/real-phrases-sample.yaml 未生成（源不存在）；夹具目录仅 .gitkeep 与自造 sample-phrases.yaml
+- converter_real_sample_roundtrip_or_skip 结果：**[SKIP]**（build/task9-step3-real-sample.log:15-16，用例以 [ OK ] 正常退出）
+- 如实记录：真实样本不存在，往返验证以自造样本代替（converter_roundtrip_multiset / converter_sample_fixture，test/test_converter.cpp:72-97）；待用户机器有真实文件后补验——只读复制真实 phrases.yaml 至 test/fixtures/real-phrases-sample.yaml（.gitignore:6 已排除入库），重跑 tools\build-and-test.ps1，该用例自动由 SKIP 转为真实往返断言（test/test_converter.cpp:99-111）。
 
 ## 7. 验收清单（对照 v2 §7 M0 验收，Task 9 逐项勾选）
-- [ ] phrase-core 独立编译通过（R9）
-- [ ] 格式说明文档落盘（docs/phrases-yaml-格式说明.md）
-- [ ] Fluxing 真实 phrases.yaml 副本导入导出往返无误（或如实记录不存在）
-- [ ] 负对照判别力证明（损坏文件判红 + BOM 变异判红）
-- [ ] 存储方案定案（docs/存储方案定案.md）
+- [x] phrase-core 独立编译通过（R9）——Task 9 Steps 1/3 构建 phrase-core.lib + phrase-core-tests.exe 成功，EXITCODE=0
+- [x] 格式说明文档落盘（docs/phrases-yaml-格式说明.md）——已落盘，本任务完成 O7a/O7b 措辞收口
+- [x] Fluxing 真实 phrases.yaml 副本导入导出往返无误（或如实记录不存在）——源 ABSENT，如实记录并以自造样本代替，见 §6
+- [x] 负对照判别力证明（损坏文件判红 + BOM 变异判红）——见 §5/§5.1（Task 7 历史证据，引用的 15 个 task7-*.log 本任务回读确认在盘）
+- [x] 存储方案定案（docs/存储方案定案.md）——SUPERSET_NOT_TOLERATED，见 §4
+- M0 六项工作（v2 §7）对应（brief Step 4）：项1→Task 2/3，项2→Task 8，项3→Task 1/2/4/5/6，项4→Task 7，项5→Task 2/4/6/7 测试，项6→Task 1。
 
 ## 8. 阻塞与待验证
-- 无阻塞。携带义务 O1–O6 已在第二提交完成（证据见 §5.1）；§6/§7 为 Task 9 占位。
-- 遗留：格式说明 §7 标题「待 Task 7 闸门实证定案」措辞不在本任务范围，未更新（见 §5.1 O5）。
+- 无阻塞。Task 9 Steps 1–3 全部 EXITCODE=0（build/task9-step1-green.log:87、build/task9-step3-real-sample.log:87）。
+- 待验证：真实样本往返——源文件 ABSENT，以自造样本代替，待用户机器有真实文件后补验（方式见 §6）。
+- 收口动作：O7a/O7b/O8 三处文档修复已完成（见 §5.2）；格式说明 §7 标题措辞已按 O7b 更新，§5.1 O5「遗留」项关闭。
+- 范围说明：v2 §8 资源与性能预算为「硬验收，M5 实测」；其中搜索过滤响应已在 M0 提前验证（§3），其余指标（常驻工作集、分发包体积、热键延迟、长稳等）属 M5/M6 实测范围，不在本报告覆盖。
