@@ -143,7 +143,9 @@ std::wstring DefaultConfigDir() {
 std::wstring DefaultConfigPath() {
   const std::wstring dir = DefaultConfigDir();
   if (dir.empty()) return std::wstring();
-  return dir + L"config.yaml";
+  // dir 不带尾分隔符（见 DefaultConfigDir），这里必须自己补一个，
+  // 否则会拼成 "...\FluxPhraseconfig.yaml"。
+  return dir + L"\\config.yaml";
 }
 
 bool SaveConfig(const std::wstring& path, const Config& cfg) {

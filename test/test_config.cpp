@@ -135,10 +135,20 @@ TEST_CASE(config_corrupt_file_returns_false_and_defaults) {
   CHECK(!p.empty());
   if (p.empty()) return;
   RemoveTemp(p);
-  // 任务书样本用 strlen() 写盘，会在内嵌 NUL 处截断，坏字节根本没落盘；
-  // 这里按 sizeof(s)-1 写全，保留 NUL/0x01 这些真正的坏字节。
-  const char* s = "\t: : [broken\n\x00\x01";
-  CHECK(WriteTempBytes(p, s, sizeof(s) - 1));
+  // 损坏样本：sizeof 必须作用在数组类型上，才是字面量的真实长度。
+  // （写成 const char* 时 sizeof 只是指针大小 8，写盘会只剩 7 字节，
+  //   NUL/0x01 这些坏字节根本没落盘，样本覆盖反而比任务书的 strlen 更差。）
+  // 本文件 15 字节全写：制表符缩进 + 非法 map value + 行尾 NUL + 0x01。
+  static constexpr char kCorruptBytes[] = "\t: : [broken\n\x00\x01";
+  CHECK(WriteTempBytes(p, kCorruptBytes, sizeof(kCorruptBytes) - 1));
+  // 自校验：磁盘上的字节必须逐字节等于样本，否则这个用例会假绿。
+  const std::string intended(kCorruptBytes, sizeof(kCorruptBytes) - 1);
+  const std::string on_disk = testutil::ReadFileBytes(p);
+  CHECK_EQ(intended.size(), (size_t)15);  // 长度写死：样本被截短时不能再自洽
+  CHECK(on_disk.size() == 15);
+  CHECK(on_disk == intended);
+  CHECK(on_disk.find('\0') != std::string::npos);   // NUL 确实落盘
+  CHECK(on_disk.find('\x01') != std::string::npos);  // 0x01 确实落盘
   Config cfg;
   CHECK(!fluxphrase::config::LoadConfig(p, cfg));
   CHECK_EQ((int)cfg.log_level, (int)LogLevel::kError);
@@ -177,4 +187,54 @@ TEST_CASE(config_unknown_keys_are_ignored) {
   CHECK_EQ(cfg.panel_x, -1);
   CHECK_EQ(cfg.panel_y, -1);
   RemoveTemp(p);
+}
+
+// 默认路径契约：%APPDATA%\FluxPhrase\config.yaml。
+// 只断言函数返回的字符串，不创建/读取真实的 %APPDATA%\FluxPhrase 目录
+// （DefaultConfigDir 里的 CSIDL_FLAG_CREATE 只作用于 %APPDATA% 本身，
+//   它必然已存在；FluxPhrase 子目录本库从不创建）。
+TEST_CASE(config_default_paths_use_appdata_fluxphrase_dir) {
+  const std::wstring dir = fluxphrase::config::DefaultConfigDir();
+  CHECK(!dir.empty());  // 取不到 %APPDATA% 时直接判红
+  if (dir.empty()) return;
+  const std::wstring path = fluxphrase::config::DefaultConfigPath();
+  CHECK(!path.empty());
+  if (path.empty()) return;
+
+  // 目录：以 FluxPhrase 结尾，且不带尾分隔符（与 Config.h:26 的注释一致）。
+  CHECK(dir.size() > 10);
+  if (dir.size() <= 10) return;
+  CHECK(dir.compare(dir.size() - 10, 10, L"FluxPhrase") == 0);
+  CHECK(dir.back() != L'\\');
+
+  // %APPDATA% 根：用环境变量对照；变量缺失时退化为"自带盘符根"的结构断言。
+  wchar_t env_buf[MAX_PATH] = {};
+  const DWORD env_n = GetEnvironmentVariableW(L"APPDATA", env_buf, MAX_PATH);
+  if (env_n > 0 && env_n < MAX_PATH) {
+    std::wstring root(env_buf, env_n);
+    while (!root.empty() && root.back() == L'\\') root.pop_back();
+    CHECK(!root.empty());
+    CHECK(dir.size() > root.size());
+    if (dir.size() > root.size()) {
+      CHECK(dir.compare(0, root.size(), root) == 0);      // 以 %APPDATA% 开头
+      CHECK(dir.compare(root.size(), 1, L"\\") == 0);     // 根之后有分隔符
+      CHECK(dir.compare(root.size() + 1, dir.size() - root.size() - 1,
+                        L"FluxPhrase") == 0);             // 根之下就是 FluxPhrase
+    }
+  }
+  CHECK(dir.size() > 2 && dir[1] == L':');  // 绝对路径（盘符）
+
+  // 文件路径 = 目录 + "\config.yaml"。
+  CHECK(path.size() > dir.size());
+  if (path.size() > dir.size()) {
+    CHECK(path.compare(0, dir.size(), dir) == 0);
+    CHECK(path.compare(dir.size(), 1, L"\\") == 0);  // 目录与文件名之间的分隔符
+    CHECK(path.compare(dir.size() + 1, std::wstring::npos, L"config.yaml") == 0);
+  }
+  // 回归红线：缺分隔符会退化成 "FluxPhraseconfig.yaml"。
+  CHECK(path.find(L"FluxPhraseconfig.yaml") == std::wstring::npos);
+  CHECK(path.size() >= 22);
+  if (path.size() >= 22) {
+    CHECK(path.compare(path.size() - 22, 22, L"FluxPhrase\\config.yaml") == 0);
+  }
 }
