@@ -1,0 +1,6 @@
+build/
+.vs/
+*.user
+*.aps
+test/fixtures/_tmp_*
+test/fixtures/real-phrases-sample.yaml
