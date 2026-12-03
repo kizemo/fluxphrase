@@ -78,7 +78,9 @@ TEST_CASE(tolerance_gate_superset_g1_to_g8) {
   CHECK_EQ(out[0].text, L"line2\"");
   GateRemove(g6);
 
-  // G7 引号内首尾空白保留 + 内嵌引号稳定往返
+  // G7: 引号内首尾空白保留（夹具断言 " 你好 " 的空白不动）
+  // 内嵌引号的稳定往返由 test_fluxing_codec.cpp:95-105
+  // (codec_embedded_quotes_roundtrip) 覆盖，本夹具不断言该行为。
   auto g7 = GateFixture(L"_tmp_gate_g7.yaml",
       "- text: \" \xE4\xBD\xA0\xE5\xA5\xBD \"\r\n");
   CHECK(phrasecore::LoadFluxingYaml(g7, out));

@@ -2,6 +2,8 @@
 #include "testutil.h"
 #include "phrasecore/Model.h"
 #include "phrasecore/Utf8.h"
+#include <ostream>
+#include <streambuf>
 #include <string>
 
 static std::wstring WriteTemp(const std::wstring& name, const std::string& bytes) {
@@ -56,6 +58,7 @@ TEST_CASE(model_library_roundtrip_no_bom) {
   lib.AddPhrase(L"你好", c1_id);
   lib.AddPhrase(L"久仰", c2_id);
   lib.AddPhrase(L"谢谢", 0);
+  lib.phrases[0].code = L"nh";  // 非空 code 才有判别力（否则 code 断言恒真）
   std::wstring path = testutil::FixturePath(L"_tmp_lib_rt.yaml");
   CHECK(phrasecore::SaveLibrary(path, lib));
   std::string bytes = testutil::ReadFileBytes(path);
@@ -74,6 +77,8 @@ TEST_CASE(model_library_roundtrip_no_bom) {
     CHECK_EQ(back.phrases[i].category_id, lib.phrases[i].category_id);
     CHECK_EQ(back.phrases[i].sort, lib.phrases[i].sort);
     CHECK_EQ(back.phrases[i].create_time, lib.phrases[i].create_time);
+    CHECK_EQ(back.phrases[i].code, lib.phrases[i].code);
+    CHECK_EQ(back.phrases[i].update_time, lib.phrases[i].update_time);
   }
   CHECK_EQ(back.categories[1].parent_id, c1_id);
   RemoveTemp(path);
@@ -139,4 +144,20 @@ TEST_CASE(model_load_missing_file_false_no_backup) {
   HANDLE h = FindFirstFileW((path + L".corrupt-*").c_str(), &fd);
   CHECK(h == INVALID_HANDLE_VALUE);  // 缺文件不产生备份
   if (h != INVALID_HANDLE_VALUE) FindClose(h);
+}
+
+namespace {
+// 写成功、只在 flush(sync) 阶段失败的流缓冲：模拟"磁盘满/IO 错误发生在 flush 时"
+struct FlushFailBuf : std::streambuf {
+  int overflow(int c) override { return c; }  // 写阶段成功
+  int sync() override { return -1; }          // flush 阶段失败
+};
+}  // namespace
+
+TEST_CASE(model_save_flush_failure_detected) {
+  FlushFailBuf buf;
+  std::ostream os(&buf);
+  os << "payload";
+  CHECK(os.good());                        // 前置：写阶段没坏
+  CHECK(!phrasecore::CommitStream(os));   // flush 失败必须被检出
 }

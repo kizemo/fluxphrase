@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <cstdint>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,11 @@ struct Library {
 };
 
 int64_t NowEpochSeconds();
+
+// 只序列化到流（不 flush/close）；返回写完后流是否仍健康
+bool WriteLibraryYaml(std::ostream& out, const Library& lib);
+// flush + close 后返回最终是否成功（磁盘满等 flush 期错误在此暴露）
+bool CommitStream(std::ostream& out);
 
 // library.yaml：UTF-8 无 BOM，version: 1。
 bool SaveLibrary(const std::wstring& path, const Library& lib);

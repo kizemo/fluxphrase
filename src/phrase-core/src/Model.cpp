@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <ostream>
+#include <streambuf>
 
 namespace phrasecore {
 
@@ -134,42 +136,59 @@ bool BackupCorruptFile(const std::wstring& path) {
   return CopyFileW(path.c_str(), backup.c_str(), FALSE) != 0;
 }
 
-bool SaveLibrary(const std::wstring& path, const Library& lib) {
-  YAML::Emitter out;
-  out << YAML::BeginMap;
-  out << YAML::Key << "version" << YAML::Value << 1;
-  out << YAML::Key << "next_id" << YAML::Value << lib.next_id;
-  out << YAML::Key << "categories" << YAML::Value << YAML::BeginSeq;
+bool WriteLibraryYaml(std::ostream& out, const Library& lib) {
+  YAML::Emitter emitter;
+  emitter << YAML::BeginMap;
+  emitter << YAML::Key << "version" << YAML::Value << 1;
+  emitter << YAML::Key << "next_id" << YAML::Value << lib.next_id;
+  emitter << YAML::Key << "categories" << YAML::Value << YAML::BeginSeq;
   for (const auto& c : lib.categories) {
-    out << YAML::BeginMap;
-    out << YAML::Key << "id" << YAML::Value << c.id;
-    out << YAML::Key << "name" << YAML::Value << WideToUtf8(c.name);
-    out << YAML::Key << "parent_id" << YAML::Value << c.parent_id;
-    out << YAML::Key << "sort" << YAML::Value << c.sort;
-    out << YAML::EndMap;
+    emitter << YAML::BeginMap;
+    emitter << YAML::Key << "id" << YAML::Value << c.id;
+    emitter << YAML::Key << "name" << YAML::Value << WideToUtf8(c.name);
+    emitter << YAML::Key << "parent_id" << YAML::Value << c.parent_id;
+    emitter << YAML::Key << "sort" << YAML::Value << c.sort;
+    emitter << YAML::EndMap;
   }
-  out << YAML::EndSeq;
-  out << YAML::Key << "phrases" << YAML::Value << YAML::BeginSeq;
+  emitter << YAML::EndSeq;
+  emitter << YAML::Key << "phrases" << YAML::Value << YAML::BeginSeq;
   for (const auto& p : lib.phrases) {
-    out << YAML::BeginMap;
-    out << YAML::Key << "id" << YAML::Value << p.id;
-    out << YAML::Key << "content" << YAML::Value << WideToUtf8(p.content);
-    out << YAML::Key << "code" << YAML::Value << WideToUtf8(p.code);
-    out << YAML::Key << "category_id" << YAML::Value << p.category_id;
-    out << YAML::Key << "sort" << YAML::Value << p.sort;
-    out << YAML::Key << "create_time" << YAML::Value << p.create_time;
-    out << YAML::Key << "update_time" << YAML::Value << p.update_time;
-    out << YAML::EndMap;
+    emitter << YAML::BeginMap;
+    emitter << YAML::Key << "id" << YAML::Value << p.id;
+    emitter << YAML::Key << "content" << YAML::Value << WideToUtf8(p.content);
+    emitter << YAML::Key << "code" << YAML::Value << WideToUtf8(p.code);
+    emitter << YAML::Key << "category_id" << YAML::Value << p.category_id;
+    emitter << YAML::Key << "sort" << YAML::Value << p.sort;
+    emitter << YAML::Key << "create_time" << YAML::Value << p.create_time;
+    emitter << YAML::Key << "update_time" << YAML::Value << p.update_time;
+    emitter << YAML::EndMap;
   }
-  out << YAML::EndSeq;
-  out << YAML::EndMap;
-  if (!out.good()) return false;
+  emitter << YAML::EndSeq;
+  emitter << YAML::EndMap;
+  if (!emitter.good()) return false;
+  const char* data = emitter.c_str();
+  out.write(data, (std::streamsize)std::strlen(data));
+  out.put('\n');
+  return out.good();
+}
+
+bool CommitStream(std::ostream& out) {
+  out.flush();
+  const bool flushed_ok = out.good();
+  // MSVC 的 std::basic_ostream 没有 close()（标准自 C++11 起才补齐，本工具链未实现），
+  // 只有 std::ofstream 有；能定位到文件流时关闭并取关闭期错误（close 失败置 failbit）。
+  if (std::ofstream* ofs = dynamic_cast<std::ofstream*>(&out)) {
+    ofs->close();
+    return flushed_ok && !ofs->fail();
+  }
+  return flushed_ok;
+}
+
+bool SaveLibrary(const std::wstring& path, const Library& lib) {
   std::ofstream f(path, std::ios::binary | std::ios::trunc);
   if (!f) return false;
-  const char* data = out.c_str();
-  f.write(data, (std::streamsize)std::strlen(data));
-  f.put('\n');
-  return f.good();
+  if (!WriteLibraryYaml(f, lib)) return false;
+  return CommitStream(f);
 }
 
 bool LoadLibrary(const std::wstring& path, Library& out) {
