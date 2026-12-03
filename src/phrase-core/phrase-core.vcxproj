@@ -63,7 +63,11 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\*.cpp" />
-    <ClCompile Include="..\..\thirdparty\yaml-cpp\src\*.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\thirdparty\yaml-cpp.vcxproj">
+      <Project>{6a1b2c3d-0003-4a0a-9e03-000000000003}</Project>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\phrasecore\*.h" />

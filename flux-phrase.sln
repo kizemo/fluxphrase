@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "phrase-core", "src\phrase-core\phrase-core.vcxproj", "{6A1B2C3D-0001-4A0A-9E01-000000000001}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "yaml-cpp", "thirdparty\yaml-cpp.vcxproj", "{6A1B2C3D-0003-4A0A-9E03-000000000003}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "phrase-core-tests", "test\phrase-core-tests.vcxproj", "{6A1B2C3D-0002-4A0A-9E02-000000000002}"
 EndProject
 Global
@@ -16,6 +18,10 @@ Global
 		{6A1B2C3D-0001-4A0A-9E01-000000000001}.Debug|x64.Build.0 = Debug|x64
 		{6A1B2C3D-0001-4A0A-9E01-000000000001}.Release|x64.ActiveCfg = Release|x64
 		{6A1B2C3D-0001-4A0A-9E01-000000000001}.Release|x64.Build.0 = Release|x64
+		{6A1B2C3D-0003-4A0A-9E03-000000000003}.Debug|x64.ActiveCfg = Debug|x64
+		{6A1B2C3D-0003-4A0A-9E03-000000000003}.Debug|x64.Build.0 = Debug|x64
+		{6A1B2C3D-0003-4A0A-9E03-000000000003}.Release|x64.ActiveCfg = Release|x64
+		{6A1B2C3D-0003-4A0A-9E03-000000000003}.Release|x64.Build.0 = Release|x64
 		{6A1B2C3D-0002-4A0A-9E02-000000000002}.Debug|x64.ActiveCfg = Debug|x64
 		{6A1B2C3D-0002-4A0A-9E02-000000000002}.Debug|x64.Build.0 = Debug|x64
 		{6A1B2C3D-0002-4A0A-9E02-000000000002}.Release|x64.ActiveCfg = Release|x64
