@@ -87,6 +87,9 @@
     <ProjectReference Include="..\src\config\config.vcxproj">
       <Project>{6a1b2c3d-0004-4a0a-9e04-000000000004}</Project>
     </ProjectReference>
+    <ProjectReference Include="..\src\logging\logging.vcxproj">
+      <Project>{6a1b2c3d-0005-4a0a-9e05-000000000005}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
