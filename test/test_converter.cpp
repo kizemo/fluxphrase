@@ -120,7 +120,7 @@ TEST_CASE(converter_import_same_text_two_categories) {
   CHECK_EQ(r.skipped_duplicate, 0);
   CHECK_EQ(r.categories_created, 2);
   CHECK_EQ(lib.phrases.size(), (size_t)2);
-  CHECK(lib.phrases[0].category_id != lib.phrases[1].category_id);
+  CHECK(lib.phrases.size() == (size_t)2 && lib.phrases[0].category_id != lib.phrases[1].category_id);
 }
 
 TEST_CASE(converter_export_order_discriminating) {

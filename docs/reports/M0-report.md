@@ -3,7 +3,7 @@
 ## 1. 运行环境
 - 构建：Release|x64，MSVC v143，/MT 静态链接（本任务回读：两 vcxproj PlatformToolset=v143，Release RuntimeLibrary=MultiThreaded）
 - 命令：`pwsh -NoProfile -File tools\build-and-test.ps1`
-- VS 路径：`C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`（本任务 vswhere 回读 installationVersion=18.7.11919.86；MSBuild 自动从并排 VS2022 BuildTools 解析 v143，其 MSVC 14.44.35207 目录本任务实测在盘；「VS2022 BuildTools 17.14」产品版本号抄 task-1-report.md:11/106，本任务未回读）
+- VS 路径：`C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`（本任务 vswhere 回读 installationVersion=18.7.11919.86；MSBuild 自动从并排 VS2022 BuildTools 解析 v143，其 MSVC 14.44.35207 目录本任务实测在盘；「VS2022 BuildTools 17.14」产品版本号抄 task-1-report.md:106，本任务未回读）
 
 ## 2. 测试计数（抄最终运行末行 `== N tests, M failed ==`）
 - N = 39，M = 0（实测末行 `== 39 tests, 0 failed ==`，build/task9-step3-real-sample.log:86，EXITCODE=0 见 :87）
