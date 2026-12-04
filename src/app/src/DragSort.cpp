@@ -42,6 +42,12 @@ int ClampInsertIndex(bool inside_bounds, bool below_last_row, int total) {
   return -1;
 }
 
+int ListDragAnchor(int i_item, int hit_index) {
+  if (i_item >= 0) return i_item;
+  if (hit_index >= 0) return hit_index;
+  return -1;
+}
+
 DragDecision DecideDrag(int from_index, int insert_index, int total, bool inside_bounds,
                         bool same_scope) {
   DragDecision decision;

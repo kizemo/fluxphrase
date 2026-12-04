@@ -285,10 +285,13 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (!syncing_tree_) OnTreeSelection(reinterpret_cast<NMTREEVIEWW*>(lp));
         return 0;
       }
-      // 原地拖拽起点：列表 LVN_BEGINDRAG 的 lParam 是屏幕坐标 LPPOINT。
+      // 原地拖拽起点：LVN_BEGINDRAG 的 lParam 是 NMLISTVIEW（官方文档：只有 iItem 有效，
+      // 其余成员为 0），它才是被拖行的权威来源；起点坐标另取 GetCursorPos，仅供插入线几何用。
       if (hdr->hwndFrom == list_ && hdr->code == LVN_BEGINDRAG) {
-        const POINT* pt = reinterpret_cast<const POINT*>(lp);
-        OnListBeginDrag(pt != nullptr ? *pt : POINT{0, 0});
+        auto* nmv = reinterpret_cast<LPNMLISTVIEW>(lp);
+        POINT screen{};
+        GetCursorPos(&screen);  // 失败时 screen 保持 {0,0}，iItem 有效即可起拖
+        OnListBeginDrag(nmv != nullptr ? nmv->iItem : -1, screen);
         return 0;
       }
       // 本 SDK 的 commctrl.h 不提供 TVN_DRAGGING / TVN_ENDDRAG（已 grep 证实），
@@ -897,7 +900,7 @@ LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
   return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-void ManagerWindow::OnListBeginDrag(POINT screen_pt) {
+void ManagerWindow::OnListBeginDrag(int i_item, POINT screen_pt) {
   drag_kind_ = DragKind::kNone;
   if (session_ == nullptr || list_ == nullptr || hwnd_ == nullptr) return;
   if (IsSearchActive()) return;  // Step3 第 6 条：搜索态直接返回，不启动捕获
@@ -908,11 +911,13 @@ void ManagerWindow::OnListBeginDrag(POINT screen_pt) {
     return;
   }
 
+  // 坐标只用于插入线几何与兜底命中；被拖行以通知结构的 iItem 为准（D-F1/D-F2）。
   POINT client = screen_pt;
   ScreenToClient(list_, &client);
   const ListHitProbe probe = ProbeListHit(list_, client);
-  if (probe.hit_index < 0) return;
-  const int64_t id = GetListItemId(list_, probe.hit_index);
+  const int anchor = ListDragAnchor(i_item, probe.hit_index);
+  if (anchor < 0) return;
+  const int64_t id = GetListItemId(list_, anchor);
   if (id <= 0) return;
   const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
   if (phrase == nullptr) return;
@@ -996,6 +1001,7 @@ void ManagerWindow::OnDragMouseMove() {
   const HTREEITEM target = HitTestTreeItem(tree_, client);
   if (target == nullptr) {
     drag_insert_index_ = -1;
+    drag_same_scope_ = true;  // 未命中 = 取消语义：不得残留上一帧的跨父级状态（m-3）
     return;
   }
   const int64_t target_id = GetTreeItemId(tree_, target);

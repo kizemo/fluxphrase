@@ -37,6 +37,24 @@ Ids Keys(std::initializer_list<std::pair<int64_t, int>> pairs) {
 TEST_CASE(dragsort_order_ids_by_display_sorts_by_sort_then_id) {
   // 好样本：sort 升序，同 sort 按 id 升序（与 phrase-core 显示序一致）。
   CHECK(Eq(Keys({{7, 2}, {5, 1}, {6, 1}, {8, 0}}), Ids{8, 5, 6, 7}));
+  // 坏样本 (a)：同 sort 且输入按 id **降序**给出 ⇒ 强制 id tiebreak，与实现是否稳定无关。
+  // 变异靶 M-F5（摘掉比较器的 a.id < b.id）后此处必红：等价元素不交换 ⇒ 输出仍是 6,5。
+  CHECK(Eq(Keys({{6, 1}, {5, 1}}), Ids{5, 6}));
+  // 坏样本 (b)：40 个元素（> MSVC std::sort 的 32 元素插入排序阈值）且输入完全乱序，
+  // 5 组同 sort 内部均按 id 降序进入 ⇒ 消除「实现恰好稳定」的侥幸。
+  std::vector<SortKey> many;
+  for (int64_t id = 40; id >= 1; --id) {
+    SortKey k;
+    k.id = id;
+    k.sort = static_cast<int>((id - 1) % 5) + 1;
+    many.push_back(k);
+  }
+  const Ids shuffled = fluxphrase::app::OrderIdsByDisplay(many);
+  const Ids expected{1, 6, 11, 16, 21, 26, 31, 36, 2, 7, 12, 17, 22, 27, 32, 37,
+                     3, 8, 13, 18, 23, 28, 33, 38, 4, 9, 14, 19, 24, 29, 34, 39,
+                     5, 10, 15, 20, 25, 30, 35, 40};
+  CHECK(Eq(shuffled, expected));
+  CHECK_EQ(shuffled.size(), many.size());
   // 坏样本：空输入得到空序列，不崩不脏。
   CHECK(Eq(Keys({}), Ids{}));
   CHECK(Eq(fluxphrase::app::OrderIdsByDisplay(std::vector<SortKey>()), Ids{}));
@@ -120,6 +138,10 @@ TEST_CASE(dragsort_decide_drag_covers_every_branch) {
   // 跨 scope 时界外仍优先提示（不静默吞掉用户的越界拖放）。
   CHECK_EQ(static_cast<int>(DecideDrag(0, 2, 3, false, false).action),
            static_cast<int>(DragAction::kCrossScope));
+  // D-F4 配对：同一非法落点 insert=-1，同 scope ⇒ 取消（上面 :130 已锁）；跨 scope ⇒ 仍优先提示。
+  // 这条防止「跨父级被取消分支吞掉」与「未命中时残留跨父级状态」两类退化（m-3 的纯函数侧）。
+  CHECK_EQ(static_cast<int>(DecideDrag(1, -1, 3, true, false).action),
+           static_cast<int>(DragAction::kCrossScope));
 }
 
 TEST_CASE(dragsort_apply_drag_order_uses_pre_removal_slot) {
@@ -136,4 +158,17 @@ TEST_CASE(dragsort_apply_drag_order_uses_pre_removal_slot) {
   CHECK(Eq(fluxphrase::app::ApplyDragOrder(Ids{}, 0, 0), Ids{}));
   const Ids moved = fluxphrase::app::ApplyDragOrder(ids, 0, 3);
   CHECK_EQ(moved.size(), ids.size());
+}
+
+TEST_CASE(dragsort_list_drag_anchor_prefers_notify_item_over_hit) {
+  using fluxphrase::app::ListDragAnchor;
+  // D-F2：LVN_BEGINDRAG 的 iItem 是被拖行的权威来源，坐标命中只作兜底。
+  // 好样本：通知给了行号、坐标不可信（命中失败）→ 仍取 iItem。
+  CHECK_EQ(ListDragAnchor(2, -1), 2);
+  // 好样本：通知没给行号（异常/兼容路径）→ 回退到坐标命中。
+  CHECK_EQ(ListDragAnchor(-1, 1), 1);
+  // 坏样本：两者都无效 → 无锚点，调用方必须早退，不得拿 -1 去取行。
+  CHECK_EQ(ListDragAnchor(-1, -1), -1);
+  // 坏样本：iItem=0 是合法首行，不得被当成「无效」而回退到坐标（真值判断必须是 >=0）。
+  CHECK_EQ(ListDragAnchor(0, 3), 0);
 }

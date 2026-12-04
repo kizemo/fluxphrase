@@ -37,6 +37,11 @@ int RowInsertIndex(int hit_index, long cursor_y, long row_top, long row_bottom);
 // 其余（表头上方、空列表、界外）→ -1（取消）。
 int ClampInsertIndex(bool inside_bounds, bool below_last_row, int total);
 
+// 列表起拖时被拖行的仲裁（D-F1/D-F2）：LVN_BEGINDRAG 的 lParam 是 NMLISTVIEW，
+// 官方文档保证只有 iItem 有效（其余成员为 0），故 iItem 是权威来源；hit_index（LVM_HITTEST）
+// 只在 iItem 无效时兜底。返回 >= 0 = 锚定行下标；-1 = 两来源都无效，拒绝进入拖拽。
+int ListDragAnchor(int i_item, int hit_index);
+
 enum class DragAction {
   kCancel,     // 不提交也不提示（界外 / 无落点）
   kNoChange,   // 落回原位：不写盘、不改选中

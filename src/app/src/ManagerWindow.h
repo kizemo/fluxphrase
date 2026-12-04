@@ -70,7 +70,7 @@ class ManagerWindow {
   void SetDragHint(const wchar_t* hint);
 
   // 拖拽入口：捕获设在主窗口 hwnd_，因此 WM_MOUSEMOVE / WM_LBUTTONUP 落在这里。
-  void OnListBeginDrag(POINT screen_pt);
+  void OnListBeginDrag(int i_item, POINT screen_pt);
   void OnTreeBeginDrag(NMHDR* hdr);
   void OnDragMouseMove();
   void OnDragButtonUp();
