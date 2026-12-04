@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "CategoryDialog.h"
+#include "DragSort.h"
 #include "PhraseDialog.h"
 #include "UiSupport.h"
 #include "fluxmanager/DialogLogic.h"
@@ -42,6 +43,10 @@ constexpr int kCmdAbout = 1301;
 
 // 分类递归深度上限：损坏数据可能形成环，避免栈溢出。
 constexpr int kMaxCategoryDepth = 32;
+
+// 拖拽提示串（Task 6，D-7 / D-1 之外的视图限制）。
+constexpr wchar_t kHintCrossScope[] = L"请用『编辑分类』修改上级";
+constexpr wchar_t kHintAllView[] = L"全部短语视图不能拖拽排序，请先选择具体分类";
 
 // 按 sort 再 id 排序，把 parent_id 下的一层分类插到 parent 之后并继续下钻。
 void AddCategories(HWND tree, HTREEITEM parent, const phrasecore::Library& lib, int64_t parent_id,
@@ -85,6 +90,10 @@ HTREEITEM FindNodeByParam(HWND tree, HTREEITEM start, int64_t want) {
 }  // namespace
 
 ManagerWindow::~ManagerWindow() {
+  if (list_ != nullptr && list_proc_ != nullptr) {
+    SetWindowLongPtrW(list_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(list_proc_));
+    list_proc_ = nullptr;
+  }
   if (font_ != nullptr) {
     DeleteObject(font_);
     font_ = nullptr;
@@ -238,6 +247,12 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         case kCmdPhraseDelete:
           DeletePhrase();
           return 0;
+        case kCmdPhraseUp:
+          MoveSelectedPhrase(-1);
+          return 0;
+        case kCmdPhraseDown:
+          MoveSelectedPhrase(+1);
+          return 0;
         case kCmdCategoryNew:
           NewCategory();
           return 0;
@@ -253,7 +268,7 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         default:
           break;
       }
-      // 1001/1002（导入导出）留给 Task 7；1104/1105 留给 Task 6。
+      // 1001/1002（导入导出）留给 Task 7。
       return 0;
     }
 
@@ -265,11 +280,50 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
 
     case WM_NOTIFY: {
       auto* hdr = reinterpret_cast<NMHDR*>(lp);
-      if (hdr != nullptr && hdr->hwndFrom == tree_ && hdr->code == TVN_SELCHANGEDW) {
+      if (hdr == nullptr) return 0;
+      if (hdr->hwndFrom == tree_ && hdr->code == TVN_SELCHANGEDW) {
         if (!syncing_tree_) OnTreeSelection(reinterpret_cast<NMTREEVIEWW*>(lp));
+        return 0;
+      }
+      // 原地拖拽起点：列表 LVN_BEGINDRAG 的 lParam 是屏幕坐标 LPPOINT。
+      if (hdr->hwndFrom == list_ && hdr->code == LVN_BEGINDRAG) {
+        const POINT* pt = reinterpret_cast<const POINT*>(lp);
+        OnListBeginDrag(pt != nullptr ? *pt : POINT{0, 0});
+        return 0;
+      }
+      // 本 SDK 的 commctrl.h 不提供 TVN_DRAGGING / TVN_ENDDRAG（已 grep 证实），
+      // 因此树拖拽降级为：TVN_BEGINDRAG 取被拖节点 → 主窗口 SetCapture → 自处理
+      // WM_MOUSEMOVE / WM_LBUTTONUP。偏差登记见 worker 报告。
+      if (hdr->hwndFrom == tree_ && hdr->code == TVN_BEGINDRAGW) {
+        OnTreeBeginDrag(hdr);
+        return 0;
       }
       return 0;
     }
+
+    case WM_MOUSEMOVE:
+      if (drag_kind_ != DragKind::kNone) {
+        OnDragMouseMove();
+        return 0;
+      }
+      break;
+
+    case WM_LBUTTONUP:
+      if (drag_kind_ != DragKind::kNone) {
+        OnDragButtonUp();
+        return 0;
+      }
+      break;
+
+    case WM_CAPTURECHANGED:
+      if (drag_kind_ != DragKind::kNone) EndDragCapture();  // 捕获被外力夺走：直接放弃本次拖拽
+      break;
+
+    case WM_SYSKEYDOWN:
+      if ((wp == VK_UP || wp == VK_DOWN) && (GetKeyState(VK_MENU) & 0x8000) != 0) {
+        if (OnSortHotkey(wp == VK_UP ? -1 : +1)) return 0;
+      }
+      break;
 
     case WM_CLOSE:
       ShowWindow(hwnd, SW_HIDE);  // 常驻托盘：关闭只隐藏
@@ -352,6 +406,12 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
     col.cx = 160 * dpi_ / 96;
     col.iSubItem = 1;
     ListView_InsertColumn(list_, 1, &col);
+    // 子类化列表：Alt+Up / Alt+Down 的键盘消息只投递给有焦点的子窗口，
+    // 父窗口收不到（main.cpp 无 accel 表，消息循环也无 TranslateAcceleratorW）。
+    // 原过程存进 list_proc_，析构时还原；不使用 GWLP_USERDATA（ListView 自己占用）。
+    list_proc_ = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(list_, GWLP_WNDPROC,
+                          reinterpret_cast<LONG_PTR>(&ManagerWindow::ListSubclassProc)));
   }
 
   empty_ = CreateWindowExW(0, L"STATIC", L"",
@@ -750,6 +810,257 @@ void ManagerWindow::ShowAbout() {
   if (hwnd_ == nullptr) return;
   const std::wstring version = fluxmanager::FormatVersion();
   TaskDialogWrap(hwnd_, L"关于 FluxPhrase", version.c_str(), L"M2 管理窗口", TDCBF_OK_BUTTON);
+}
+
+// ---- 排序（Task 6）----
+
+// scope 一律按显示序（sort 升序、同 sort 按 id 升序）构造，与列表/树的呈现顺序同源；
+// 且必须是 scope 的**全量**成员，不能取 visible()（D-4）。
+std::vector<int64_t> ManagerWindow::ScopePhraseIds(int64_t category_id) const {
+  std::vector<SortKey> keys;
+  if (session_ == nullptr) return std::vector<int64_t>();
+  for (const phrasecore::Phrase& p : session_->library().phrases) {
+    if (p.category_id != category_id) continue;
+    SortKey key;
+    key.id = p.id;
+    key.sort = static_cast<int>(p.sort);
+    keys.push_back(key);
+  }
+  return OrderIdsByDisplay(keys);
+}
+
+std::vector<int64_t> ManagerWindow::ScopeCategoryIds(int64_t parent_id) const {
+  std::vector<SortKey> keys;
+  if (session_ == nullptr) return std::vector<int64_t>();
+  for (const phrasecore::Category& c : session_->library().categories) {
+    if (c.parent_id != parent_id) continue;
+    SortKey key;
+    key.id = c.id;
+    key.sort = static_cast<int>(c.sort);
+    keys.push_back(key);
+  }
+  return OrderIdsByDisplay(keys);
+}
+
+bool ManagerWindow::IsSearchActive() const {
+  return search_ != nullptr && GetWindowTextLengthW(search_) > 0;
+}
+
+void ManagerWindow::SetDragHint(const wchar_t* hint) {
+  if (status_ == nullptr || hint == nullptr) return;
+  SetStatusText(status_, std::wstring(hint));
+}
+
+void ManagerWindow::MoveSelectedPhrase(int delta) {
+  if (session_ == nullptr || list_ == nullptr) return;
+  const int64_t id = SelectedPhraseId();
+  if (id <= 0) return;
+  const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
+  if (phrase == nullptr) return;
+
+  const std::vector<int64_t> scope = ScopePhraseIds(phrase->category_id);
+  const std::vector<int64_t> next = fluxmanager::MoveWithin(scope, id, delta);
+  if (next == scope) {
+    RefreshStatus();  // 已在边界：顺序未变，不写盘、不改选中（Step3 第 4 条）
+    return;
+  }
+  // 失败（含 D-5 搜索态守卫）只刷状态栏，让 session 的 last_error 可见。
+  if (!session_->ReorderPhrases(phrase->category_id, next)) {
+    RefreshStatus();
+    return;
+  }
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+  SelectPhrase(id);  // 恢复选中并 EnsureVisible
+}
+
+bool ManagerWindow::OnSortHotkey(int delta) {
+  if (session_ == nullptr || list_ == nullptr) return false;
+  if (SelectedPhraseId() <= 0) return false;
+  MoveSelectedPhrase(delta);
+  return true;
+}
+
+LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  HWND parent = GetParent(hwnd);
+  ManagerWindow* self = nullptr;
+  if (parent != nullptr) {
+    self = reinterpret_cast<ManagerWindow*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
+  }
+  if (self != nullptr && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) &&
+      (wp == VK_UP || wp == VK_DOWN) && (GetKeyState(VK_MENU) & 0x8000) != 0) {
+    if (self->OnSortHotkey(wp == VK_UP ? -1 : +1)) return 0;
+  }
+  WNDPROC original = self != nullptr ? self->list_proc_ : nullptr;
+  if (original != nullptr) return CallWindowProcW(original, hwnd, msg, wp, lp);
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void ManagerWindow::OnListBeginDrag(POINT screen_pt) {
+  drag_kind_ = DragKind::kNone;
+  if (session_ == nullptr || list_ == nullptr || hwnd_ == nullptr) return;
+  if (IsSearchActive()) return;  // Step3 第 6 条：搜索态直接返回，不启动捕获
+  if (ListView_GetItemCount(list_) <= 0) return;
+  // 「全部短语 / 默认分类」视图的行序与 scope 不同源（行间夹其它分类），不启动拖拽。
+  if (current_category_id_ <= 0) {
+    SetDragHint(kHintAllView);
+    return;
+  }
+
+  POINT client = screen_pt;
+  ScreenToClient(list_, &client);
+  const ListHitProbe probe = ProbeListHit(list_, client);
+  if (probe.hit_index < 0) return;
+  const int64_t id = GetListItemId(list_, probe.hit_index);
+  if (id <= 0) return;
+  const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
+  if (phrase == nullptr) return;
+
+  drag_item_id_ = id;
+  drag_scope_owner_ = phrase->category_id;
+  drag_scope_ids_ = ScopePhraseIds(phrase->category_id);
+  drag_from_index_ = IndexOfId(drag_scope_ids_, id);
+  if (drag_from_index_ < 0) {
+    drag_scope_ids_.clear();
+    return;
+  }
+  drag_insert_index_ = drag_from_index_;
+  drag_inside_ = true;
+  drag_same_scope_ = true;
+  drag_mark_shown_ = false;
+  drag_kind_ = DragKind::kList;
+  SetCapture(hwnd_);  // 捕获设在主窗口：移动与抬起消息都落到 HandleMessage
+}
+
+void ManagerWindow::OnTreeBeginDrag(NMHDR* hdr) {
+  drag_kind_ = DragKind::kNone;
+  if (session_ == nullptr || tree_ == nullptr || hwnd_ == nullptr) return;
+  auto* tv = reinterpret_cast<NMTREEVIEWW*>(hdr);
+  HTREEITEM item = tv != nullptr ? tv->itemOld.hItem : nullptr;
+  if (item == nullptr) item = TreeView_GetSelection(tree_);
+  if (item == nullptr) return;
+  const int64_t id = GetTreeItemId(tree_, item);
+  if (id <= 0) return;  // 根「全部短语」与「默认分类」不是真实分类，不参与重排
+  const phrasecore::Category* category = session_->library().FindCategory(id);
+  if (category == nullptr) return;
+
+  drag_item_id_ = id;
+  drag_scope_owner_ = category->parent_id;
+  drag_scope_ids_ = ScopeCategoryIds(category->parent_id);
+  drag_from_index_ = IndexOfId(drag_scope_ids_, id);
+  if (drag_from_index_ < 0) {
+    drag_scope_ids_.clear();
+    return;
+  }
+  drag_insert_index_ = drag_from_index_;
+  drag_inside_ = true;
+  drag_same_scope_ = true;
+  drag_mark_shown_ = false;
+  drag_kind_ = DragKind::kTree;
+  SetCapture(hwnd_);
+}
+
+void ManagerWindow::OnDragMouseMove() {
+  if (drag_kind_ == DragKind::kNone || session_ == nullptr) return;
+  POINT screen{};
+  GetCursorPos(&screen);
+  const int total = static_cast<int>(drag_scope_ids_.size());
+
+  if (drag_kind_ == DragKind::kList) {
+    POINT client = screen;
+    ScreenToClient(list_, &client);
+    const ListHitProbe probe = ProbeListHit(list_, client);
+    drag_inside_ = probe.inside_bounds;
+    drag_same_scope_ = true;  // 列表拖拽只在单分类视图内启动，行与 scope 同源
+    drag_insert_index_ = ResolveListInsertIndex(probe, client.y, total);
+    // 插入线：落在末尾画在最后一行之下，否则画在落点行之前；界外或无落点则清除。
+    if (drag_inside_ && drag_insert_index_ >= 0 && total > 0) {
+      if (drag_insert_index_ >= total) ShowListInsertMark(list_, total - 1, true);
+      else ShowListInsertMark(list_, drag_insert_index_, false);
+      drag_mark_shown_ = true;
+    } else if (drag_mark_shown_) {
+      ShowListInsertMark(list_, -1, false);
+      drag_mark_shown_ = false;
+    }
+    return;
+  }
+
+  // 树：只允许同父级重排（Step3 第 5 条）。命中他父级节点 → 跨 scope 只提示；
+  // 未命中节点或落在界外 → 取消。树没有插入线 API，本棒不画线。
+  POINT client = screen;
+  ScreenToClient(tree_, &client);
+  RECT bounds{};
+  GetClientRect(tree_, &bounds);
+  drag_inside_ = PtInRect(&bounds, client) != FALSE;
+  const HTREEITEM target = HitTestTreeItem(tree_, client);
+  if (target == nullptr) {
+    drag_insert_index_ = -1;
+    return;
+  }
+  const int64_t target_id = GetTreeItemId(tree_, target);
+  const phrasecore::Category* target_cat = session_->library().FindCategory(target_id);
+  drag_same_scope_ = target_cat != nullptr && target_cat->parent_id == drag_scope_owner_;
+  RECT row{};
+  if (GetTreeItemRect(tree_, target, &row)) {
+    drag_insert_index_ =
+        RowInsertIndex(IndexOfId(drag_scope_ids_, target_id), client.y, row.top, row.bottom);
+  } else {
+    drag_insert_index_ = -1;
+  }
+}
+
+void ManagerWindow::OnDragButtonUp() {
+  if (drag_kind_ == DragKind::kNone || session_ == nullptr) return;
+  const DragKind kind = drag_kind_;
+  const std::vector<int64_t> scope = drag_scope_ids_;
+  const int from = drag_from_index_;
+  const int64_t moved_id = drag_item_id_;
+  const int64_t owner = drag_scope_owner_;
+  const DragDecision decision =
+      DecideDrag(from, drag_insert_index_, static_cast<int>(scope.size()), drag_inside_,
+                 drag_same_scope_);
+  EndDragCapture();
+
+  if (decision.action == DragAction::kCancel) return;
+  if (decision.action == DragAction::kCrossScope) {
+    SetDragHint(kHintCrossScope);  // D-7：跨父级只提示，不执行
+    return;
+  }
+  if (decision.action == DragAction::kNoChange) {
+    RefreshStatus();
+    return;
+  }
+
+  const std::vector<int64_t> next = ApplyDragOrder(scope, from, decision.insert_index);
+  if (next == scope) return;  // 顺序未变：不写盘、不改选中
+  const bool ok = kind == DragKind::kList ? session_->ReorderPhrases(owner, next)
+                                          : session_->ReorderCategories(owner, next);
+  if (!ok) {
+    RefreshStatus();
+    return;
+  }
+  if (kind == DragKind::kTree) RefreshTree();
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+  if (kind == DragKind::kList) SelectPhrase(moved_id);
+}
+
+void ManagerWindow::EndDragCapture() {
+  if (drag_kind_ == DragKind::kList && drag_mark_shown_ && list_ != nullptr) {
+    ShowListInsertMark(list_, -1, false);
+  }
+  drag_mark_shown_ = false;
+  drag_kind_ = DragKind::kNone;
+  drag_scope_ids_.clear();
+  drag_item_id_ = 0;
+  drag_scope_owner_ = 0;
+  drag_from_index_ = -1;
+  drag_insert_index_ = -1;
+  drag_inside_ = false;
+  drag_same_scope_ = true;
+  if (hwnd_ != nullptr && GetCapture() == hwnd_) ReleaseCapture();
 }
 
 }  // namespace fluxphrase::app

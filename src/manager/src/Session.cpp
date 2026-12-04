@@ -70,6 +70,25 @@ bool Session::DeleteCategory(int64_t id) {
   return Mutate([&]() { return library_.DeleteCategory(id); });
 }
 
+bool Session::ReorderPhrases(int64_t category_id, const std::vector<int64_t>& ordered_ids) {
+  // D-5：搜索态守卫必须前置在 Mutate **之前**。Mutate 内部 op 失败会把 last_error_
+  // 覆盖成 L"operation failed"，写盘失败覆盖成 save failed；若守卫放在 op 里，
+  // 「被守卫拦下」与「被 phrase-core 以排列非法拒掉」在可观测面上无法区分。
+  // 返回 false 但不进 Mutate：库未被改动，visible_ 里的指针仍有效，无需重算。
+  if (!search_.empty()) {
+    last_error_ = L"搜索状态下不能排序";
+    return false;
+  }
+  return Mutate([&]() { return library_.ReorderPhrases(category_id, ordered_ids); });
+}
+
+bool Session::ReorderCategories(int64_t parent_id, const std::vector<int64_t>& ordered_ids) {
+  // D-3：分类重排**不加**搜索态守卫。search_ 只影响 visible() 这一短语集合
+  // （见 RecomputeVisible），分类树在搜索态下仍是全量结构，重排同级分类的 sort
+  // 既不依赖也不改变当前搜索结果集。
+  return Mutate([&]() { return library_.ReorderCategories(parent_id, ordered_ids); });
+}
+
 bool Session::Mutate(const std::function<bool()>& op) {
   const phrasecore::Library snapshot = library_;
   if (!op()) {

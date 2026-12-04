@@ -1,0 +1,102 @@
+﻿#pragma once
+
+// 拖拽排序（Task 6）。分两层，边界与 DialogLogic.h 同一纪律：
+//   纯函数（落点/中线/同 scope 判定/新序构造）—— 不含窗口调用，可在无窗口环境单测；
+//   Win32 薄壳（命中测试 / 取行矩形 / 画插入线）—— 只发 SendMessage，不做任何排序决策。
+// 必须留在 app 层：fluxmanager 禁止链接 user32/comctl32/shell32（计划 §6 约束 12）。
+
+#include <windows.h>
+#include <commctrl.h>
+
+#include <cstdint>
+#include <vector>
+
+namespace fluxphrase::app {
+
+// ---- 纯函数 ----
+
+// 显示序的最小输入：id + 排序键。
+struct SortKey {
+  int64_t id = 0;
+  int sort = 0;
+};
+
+// 显示序 = sort 升序、同 sort 按 id 升序（与 phrase-core SearchPhrases 的排序一致）。
+// 界面看到的顺序与传给 Session::Reorder* 的顺序因此同源。
+std::vector<int64_t> OrderIdsByDisplay(std::vector<SortKey> keys);
+
+// ids 中 id 的下标；不存在返回 -1。也用作「命中项是否落在同一 scope」的判定。
+int IndexOfId(const std::vector<int64_t>& ids, int64_t id);
+
+// 命中行的上下边界与光标 y 比较 → 插入位（「移除前」口径，取值 0..total）：
+// 光标在行中线及以上 → 插到该行之前（hit_index）；中线以下 → 之后（hit_index + 1）。
+// hit_index < 0（未命中行）返回 -1。
+int RowInsertIndex(int hit_index, long cursor_y, long row_top, long row_bottom);
+
+// 未命中行时的尾部吸附：光标落在列表内、最后一行下边界之下 → 追加到末尾（total）；
+// 其余（表头上方、空列表、界外）→ -1（取消）。
+int ClampInsertIndex(bool inside_bounds, bool below_last_row, int total);
+
+enum class DragAction {
+  kCancel,     // 不提交也不提示（界外 / 无落点）
+  kNoChange,   // 落回原位：不写盘、不改选中
+  kMove,       // 提交重排
+  kCrossScope, // 跨父级 / 跨分类：只提示不执行（D-7）
+};
+
+struct DragDecision {
+  DragAction action = DragAction::kCancel;
+  int insert_index = -1;
+};
+
+// 一次拖放的裁决。
+//   same_scope == false            → kCrossScope
+//   inside_bounds == false         → kCancel（拖出列表 = 取消、不写盘）
+//   total/from/insert 越界或 insert < 0 → kCancel
+//   insert == from 或 == from + 1   → kNoChange（落回原位）
+//   其余                            → kMove
+DragDecision DecideDrag(int from_index, int insert_index, int total, bool inside_bounds,
+                        bool same_scope);
+
+// 把 ids[from_index] 搬到 insert_index 指示的行位（「移除前」口径）后返回新序列。
+// 长度必须与输入相同；入参非法时原样返回副本（不产生残缺序列）。
+std::vector<int64_t> ApplyDragOrder(const std::vector<int64_t>& ids, int from_index,
+                                    int insert_index);
+
+// ---- Win32 薄壳 ----
+
+// 列表命中探针：hit_index = LVM_HITTEST 命中的行（-1 未命中）；
+// row_top/row_bottom = 该行 LVM_GETITEMRECT 的上下边界（list 客户区坐标）；
+// inside_bounds = 光标是否仍在 list 客户区内；
+// below_last_row = 未命中行且光标在最后一行下边界之下。
+struct ListHitProbe {
+  int hit_index = -1;
+  long row_top = 0;
+  long row_bottom = 0;
+  bool inside_bounds = false;
+  bool below_last_row = false;
+};
+
+// 先算插入位再决定是否画线：命中行 → 按 cursor_y 与该行中线比较；
+// 未命中行 → 尾部吸附（ClampInsertIndex）；两者都不成立 → -1（取消）。
+int ResolveListInsertIndex(const ListHitProbe& probe, long cursor_y, int total);
+
+ListHitProbe ProbeListHit(HWND list, POINT pt);
+
+// 插入线：ListView_SetInsertMark（comctl32 v6，app 侧已带 manifest）。
+// index < 0 清除；after = true 表示线画在 index 行之下（拖到末尾时用 total-1 + after）。
+void ShowListInsertMark(HWND list, int index, bool after);
+
+// 树命中节点（TVM_HITTEST，pt 为 tree 客户区坐标）；未命中返回 nullptr。
+HTREEITEM HitTestTreeItem(HWND tree, POINT pt);
+
+// 整行矩形（TreeView_GetItemRect fTRUE）。成功 true。
+bool GetTreeItemRect(HWND tree, HTREEITEM item, RECT* out);
+
+// 节点 lParam 中存的分类 id；失败 0。
+int64_t GetTreeItemId(HWND tree, HTREEITEM item);
+
+// 第 index 行 lParam 中存的短语 id；失败 0。
+int64_t GetListItemId(HWND list, int index);
+
+}  // namespace fluxphrase::app

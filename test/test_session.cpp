@@ -231,3 +231,164 @@ TEST_CASE(session_search_and_category_compose) {
   CHECK_EQ(s.visible().size(), (size_t)2);  // 清空搜索回到分类 A 两条
   testutil::RemoveTree(dir);
 }
+
+namespace {
+
+// 读某条目的 sort；找不到给哨兵值（比较用，避免依赖具体编号规则）。
+int PhraseSort(const phrasecore::Library& lib, int64_t id) {
+  const phrasecore::Phrase* p = lib.FindPhrase(id);
+  return p != nullptr ? static_cast<int>(p->sort) : -999;
+}
+
+int CategorySort(const phrasecore::Library& lib, int64_t id) {
+  const phrasecore::Category* c = lib.FindCategory(id);
+  return c != nullptr ? static_cast<int>(c->sort) : -999;
+}
+
+}  // namespace
+
+// D-4：传给 ReorderPhrases 的必须是被移动短语自身分类的全量成员顺序，
+// 不是 visible() 的子集。「全部短语」视图下 visible 跨分类混合，正是这个坑。
+TEST_CASE(session_reorder_phrases_scope_is_full_category_not_visible) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-reorder-scope");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  const int64_t cat_b = lib.AddCategory(L"工作", 0).id;
+  const int64_t p1 = lib.AddPhrase(L"你好", cat_a).id;
+  const int64_t p2 = lib.AddPhrase(L"早上好", cat_a).id;
+  const int64_t p3 = lib.AddPhrase(L"辛苦了", cat_a).id;
+  const int64_t p_other = lib.AddPhrase(L"周报", cat_b).id;
+  fluxmanager::Session s(lib, path);
+  s.SetSelectedCategory(-1);  // 全部短语视图
+  CHECK_EQ(s.visible().size(), (size_t)4);
+
+  // 先落一次盘建立基线，否则「被拒即不写盘」无从验证（文件还不存在时 LoadLibrary 必假失败）。
+  const std::vector<int64_t> base{p1, p2, p3};
+  CHECK(s.ReorderPhrases(cat_a, base));
+  phrasecore::Library disk;
+  CHECK(phrasecore::LoadLibrary(path, disk));
+  CHECK_EQ(disk.phrases.size(), (size_t)4);
+  const int disk_sort_p1 = PhraseSort(disk, p1);
+
+  // 坏样本：scope 缺成员 / 混入他分类成员 → 拒绝且不写盘。
+  const std::vector<int64_t> partial{p2, p1};
+  const std::vector<int64_t> foreign{p1, p2, p_other};
+  CHECK(!s.ReorderPhrases(cat_a, partial));
+  CHECK(s.last_error() == L"operation failed");
+  CHECK(!s.ReorderPhrases(cat_a, foreign));
+  CHECK(s.last_error() == L"operation failed");
+  phrasecore::Library untouched;
+  CHECK(phrasecore::LoadLibrary(path, untouched));
+  CHECK_EQ(untouched.phrases.size(), (size_t)4);
+  CHECK_EQ(PhraseSort(untouched, p1), disk_sort_p1);
+
+  // 好样本：把某分类第 2 条上移，scope 给全量三条 → 成功且落盘顺序正确。
+  const std::vector<int64_t> full{p2, p1, p3};
+  CHECK(s.ReorderPhrases(cat_a, full));
+  phrasecore::Library loaded;
+  CHECK(phrasecore::LoadLibrary(path, loaded));
+  CHECK(PhraseSort(loaded, p2) < PhraseSort(loaded, p1));
+  CHECK(PhraseSort(loaded, p1) < PhraseSort(loaded, p3));
+  // 他分类成员不受影响
+  CHECK(PhraseSort(loaded, p_other) >= 0);
+  testutil::RemoveTree(dir);
+}
+
+// D-5：搜索态守卫必须在 Mutate 之前——合法 scope 也得被拒，且错误串精确匹配。
+TEST_CASE(session_reorder_phrases_rejected_in_search_state) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-reorder-search");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  const int64_t p1 = lib.AddPhrase(L"你好", cat_a).id;
+  const int64_t p2 = lib.AddPhrase(L"早上好", cat_a).id;
+  fluxmanager::Session s(lib, path);
+  s.SetSelectedCategory(cat_a);
+
+  // 好样本：非搜索态下全量 scope 成功，先把盘上顺序定成 p2 在前。
+  CHECK(s.ReorderPhrases(cat_a, (std::vector<int64_t>{p2, p1})));
+  phrasecore::Library after_ok;
+  CHECK(phrasecore::LoadLibrary(path, after_ok));
+  CHECK(PhraseSort(after_ok, p2) < PhraseSort(after_ok, p1));
+
+  // 变异靶：scope 完全合法，但处于搜索态 → 必须拒绝，且不得进到 Mutate。
+  s.SetSearch(L"早");
+  CHECK_EQ(s.visible().size(), (size_t)1);
+  CHECK(!s.ReorderPhrases(cat_a, (std::vector<int64_t>{p1, p2})));
+  CHECK(s.last_error() == L"搜索状态下不能排序");
+  // 坏样本：非法 scope + 搜索态 → 报的是守卫错，不是排列校验错（守卫前置）。
+  CHECK(!s.ReorderPhrases(cat_a, (std::vector<int64_t>{p1})));
+  CHECK(s.last_error() == L"搜索状态下不能排序");
+  // 盘上顺序未变（p2 仍在 p1 之前）。
+  phrasecore::Library loaded;
+  CHECK(phrasecore::LoadLibrary(path, loaded));
+  CHECK(PhraseSort(loaded, p2) < PhraseSort(loaded, p1));
+  // 内存同样未变（守卫不改任何字段）。
+  CHECK(PhraseSort(s.library(), p2) < PhraseSort(s.library(), p1));
+  testutil::RemoveTree(dir);
+}
+
+// D-3：ReorderCategories 不加搜索态守卫——分类重排与短语可见性无关。
+TEST_CASE(session_reorder_categories_persists) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-reorder-cat");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  const int64_t cat_b = lib.AddCategory(L"工作", 0).id;
+  const int64_t child = lib.AddCategory(L"子级", cat_a).id;
+  fluxmanager::Session s(lib, path);
+
+  // 坏样本：scope 不完整 → 拒绝。
+  CHECK(!s.ReorderCategories(0, (std::vector<int64_t>{cat_b})));
+  // 好样本：顶级同级全量重排，且刻意在搜索态下做（证明不受搜索态影响）。
+  s.SetSelectedCategory(cat_a);
+  s.SetSearch(L"问候");
+  CHECK(s.ReorderCategories(0, (std::vector<int64_t>{cat_b, cat_a})));
+  phrasecore::Library loaded;
+  CHECK(phrasecore::LoadLibrary(path, loaded));
+  CHECK(CategorySort(loaded, cat_b) < CategorySort(loaded, cat_a));
+  // 子级分类不属于 parent_id=0 的 scope，顺序键不受本次重排影响。
+  CHECK(loaded.FindCategory(child) != nullptr);
+  CHECK(loaded.FindCategory(child)->parent_id == cat_a);
+  testutil::RemoveTree(dir);
+}
+
+// 保存失败：内存与盘上都必须回滚到重排前，且错误串来自 save 层。
+TEST_CASE(session_reorder_phrases_save_failure_rolls_back) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-reorder-fail");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  const int64_t p1 = lib.AddPhrase(L"你好", cat_a).id;
+  const int64_t p2 = lib.AddPhrase(L"早上好", cat_a).id;
+  const int64_t p3 = lib.AddPhrase(L"辛苦了", cat_a).id;
+  fluxmanager::Session s(lib, path);
+  s.SetSelectedCategory(cat_a);
+
+  // 先落一次盘，确认基线 p1 在前。
+  const std::vector<int64_t> base{p1, p2, p3};
+  CHECK(s.ReorderPhrases(cat_a, base));
+  phrasecore::Library disk;
+  CHECK(phrasecore::LoadLibrary(path, disk));
+  CHECK(PhraseSort(disk, p1) < PhraseSort(disk, p2));
+  const int base_sort_p1 = PhraseSort(disk, p1);
+
+  s.SetSaveFn([](const phrasecore::Library&, std::wstring* err) {
+    *err = L"disk full";
+    return false;
+  });
+  const std::vector<int64_t> next{p3, p2, p1};
+  CHECK(!s.ReorderPhrases(cat_a, next));
+  CHECK(s.last_error() == L"disk full");
+  // 内存回滚：p1 仍在 p3 之前。
+  CHECK(PhraseSort(s.library(), p1) < PhraseSort(s.library(), p3));
+  // 盘上回滚：重载后 p1 的 sort 与失败前一致。
+  phrasecore::Library after;
+  CHECK(phrasecore::LoadLibrary(path, after));
+  CHECK_EQ(PhraseSort(after, p1), base_sort_p1);
+  CHECK(PhraseSort(after, p1) < PhraseSort(after, p3));
+  // 回滚后视图与库同步（RecomputeVisible 不留脏数据）。
+  CHECK_EQ(s.visible().size(), (size_t)3);
+  testutil::RemoveTree(dir);
+}

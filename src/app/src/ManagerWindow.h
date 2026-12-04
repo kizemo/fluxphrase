@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "fluxmanager/Session.h"
 
@@ -28,6 +29,10 @@ class ManagerWindow {
   bool Show(HINSTANCE instance, std::wstring* error);
 
   HWND hwnd() const { return hwnd_; }
+
+  // Alt+Up / Alt+Down（或 Ctrl+Shift+Up/Down）：delta = -1 上移、+1 下移。
+  // 返回 true 表示消息已消费。public 只为让列表子类化过程能回调，不对外提供语义。
+  bool OnSortHotkey(int delta);
 
  private:
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -55,6 +60,25 @@ class ManagerWindow {
   void SelectPhrase(int64_t id);
   int SystemDpi() const;
 
+  // ---- 排序（Task 6）----
+  // 1104 / 1105：scope 一律按「被移动短语自身 category_id 的全量成员」构造（D-4），
+  // 顺序未变（已在边界）则零副作用：不写盘、不改选中。
+  void MoveSelectedPhrase(int delta);
+  std::vector<int64_t> ScopePhraseIds(int64_t category_id) const;
+  std::vector<int64_t> ScopeCategoryIds(int64_t parent_id) const;
+  bool IsSearchActive() const;
+  void SetDragHint(const wchar_t* hint);
+
+  // 拖拽入口：捕获设在主窗口 hwnd_，因此 WM_MOUSEMOVE / WM_LBUTTONUP 落在这里。
+  void OnListBeginDrag(POINT screen_pt);
+  void OnTreeBeginDrag(NMHDR* hdr);
+  void OnDragMouseMove();
+  void OnDragButtonUp();
+  void EndDragCapture();
+
+  // Alt+Up/Down 的键盘消息落在有焦点的列表控件上，父窗口收不到，故子类化列表截获。
+  static LRESULT CALLBACK ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+
   HWND hwnd_ = nullptr;
   HWND search_ = nullptr;
   HWND tree_ = nullptr;
@@ -66,6 +90,20 @@ class ManagerWindow {
   bool syncing_tree_ = false;
   // 树当前选中分类的镜像：-1 全部、0 默认、>0 真实分类（命令路由用）。
   int64_t current_category_id_ = -1;
+
+  // 拖拽簿记：DragSort 纯函数负责决策，这里只保存「本次拖拽」的输入与状态。
+  enum class DragKind { kNone, kList, kTree };
+  DragKind drag_kind_ = DragKind::kNone;
+  std::vector<int64_t> drag_scope_ids_;  // 拖拽起始时的 scope 全量顺序
+  int64_t drag_item_id_ = 0;             // 被拖动项 id（短语 id 或分类 id）
+  int64_t drag_scope_owner_ = 0;         // 列表 = 短语自身分类 id；树 = 父分类 id
+  int drag_from_index_ = -1;             // 被拖项在 scope 内的下标
+  int drag_insert_index_ = -1;           // 落点（「移除前」口径），-1 = 无落点
+  bool drag_inside_ = false;             // 光标是否在目标控件内（界外 = 取消）
+  bool drag_same_scope_ = true;          // 命中项是否同 scope（跨父级 = 只提示不执行）
+  bool drag_mark_shown_ = false;         // 插入线是否需要清除
+  WNDPROC list_proc_ = nullptr;          // 列表原窗口过程（析构时还原）
+
   fluxmanager::Session* session_ = nullptr;
 };
 
