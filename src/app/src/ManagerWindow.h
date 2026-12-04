@@ -99,6 +99,9 @@ class ManagerWindow {
   int64_t drag_scope_owner_ = 0;         // 列表 = 短语自身分类 id；树 = 父分类 id
   int drag_from_index_ = -1;             // 被拖项在 scope 内的下标
   int drag_insert_index_ = -1;           // 落点（「移除前」口径），-1 = 无落点
+  // 插入线锚定的可见行：混合视图的行下标与 scope 下标不同源，落点必须换算回行才能画线。
+  int drag_mark_row_ = -1;               // -1 = 不画线
+  bool drag_mark_after_ = false;         // true = 线画在 drag_mark_row_ 之下
   bool drag_inside_ = false;             // 光标是否在目标控件内（界外 = 取消）
   bool drag_same_scope_ = true;          // 命中项是否同 scope（跨父级 = 只提示不执行）
   bool drag_mark_shown_ = false;         // 插入线是否需要清除

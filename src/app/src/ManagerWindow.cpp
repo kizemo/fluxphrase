@@ -45,8 +45,8 @@ constexpr int kCmdAbout = 1301;
 constexpr int kMaxCategoryDepth = 32;
 
 // 拖拽提示串（Task 6，D-7 / D-1 之外的视图限制）。
+// 拒绝起拖的提示已收进 DragSort::DragRejectHint（fixup2 F2：文案集中才能单测断言「有反馈」）。
 constexpr wchar_t kHintCrossScope[] = L"请用『编辑分类』修改上级";
-constexpr wchar_t kHintAllView[] = L"全部短语视图不能拖拽排序，请先选择具体分类";
 
 // 按 sort 再 id 排序，把 parent_id 下的一层分类插到 parent 之后并继续下钻。
 void AddCategories(HWND tree, HTREEITEM parent, const phrasecore::Library& lib, int64_t parent_id,
@@ -903,34 +903,51 @@ LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
 void ManagerWindow::OnListBeginDrag(int i_item, POINT screen_pt) {
   drag_kind_ = DragKind::kNone;
   if (session_ == nullptr || list_ == nullptr || hwnd_ == nullptr) return;
-  if (IsSearchActive()) return;  // Step3 第 6 条：搜索态直接返回，不启动捕获
-  if (ListView_GetItemCount(list_) <= 0) return;
-  // 「全部短语 / 默认分类」视图的行序与 scope 不同源（行间夹其它分类），不启动拖拽。
-  if (current_category_id_ <= 0) {
-    SetDragHint(kHintAllView);
+  // Step3 第 6 条：搜索态不启动捕获。fixup2 F2：拒绝必须可见，不能静默 return。
+  if (IsSearchActive()) {
+    SetDragHint(DragRejectHint(DragReject::kSearchActive));
     return;
   }
+  if (ListView_GetItemCount(list_) <= 0) {
+    SetDragHint(DragRejectHint(DragReject::kEmptyList));
+    return;
+  }
+  // fixup2 F1：「全部短语」视图不再拒绝起拖。语义 = 被拖行**所属分类分桶内**重排：
+  // scope 取该分类的全量有序 id（D-4），落点只在同分类行计算（见 OnDragMouseMove），
+  // 提交走同一条 ReorderPhrases(owner) 路径，与单分类视图完全一致。
 
   // 坐标只用于插入线几何与兜底命中；被拖行以通知结构的 iItem 为准（D-F1/D-F2）。
   POINT client = screen_pt;
   ScreenToClient(list_, &client);
   const ListHitProbe probe = ProbeListHit(list_, client);
   const int anchor = ListDragAnchor(i_item, probe.hit_index);
-  if (anchor < 0) return;
+  if (anchor < 0) {
+    SetDragHint(DragRejectHint(DragReject::kRowUnresolved));
+    return;
+  }
   const int64_t id = GetListItemId(list_, anchor);
-  if (id <= 0) return;
+  if (id <= 0) {
+    SetDragHint(DragRejectHint(DragReject::kRowUnresolved));
+    return;
+  }
   const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
-  if (phrase == nullptr) return;
+  if (phrase == nullptr) {
+    SetDragHint(DragRejectHint(DragReject::kRowUnresolved));
+    return;
+  }
 
   drag_item_id_ = id;
-  drag_scope_owner_ = phrase->category_id;
+  drag_scope_owner_ = phrase->category_id;  // 一律取行自身的分类，不取 current_category_id_
   drag_scope_ids_ = ScopePhraseIds(phrase->category_id);
   drag_from_index_ = IndexOfId(drag_scope_ids_, id);
   if (drag_from_index_ < 0) {
     drag_scope_ids_.clear();
+    SetDragHint(DragRejectHint(DragReject::kRowUnresolved));
     return;
   }
   drag_insert_index_ = drag_from_index_;
+  drag_mark_row_ = anchor;
+  drag_mark_after_ = false;
   drag_inside_ = true;
   drag_same_scope_ = true;
   drag_mark_shown_ = false;
@@ -946,9 +963,16 @@ void ManagerWindow::OnTreeBeginDrag(NMHDR* hdr) {
   if (item == nullptr) item = TreeView_GetSelection(tree_);
   if (item == nullptr) return;
   const int64_t id = GetTreeItemId(tree_, item);
-  if (id <= 0) return;  // 根「全部短语」与「默认分类」不是真实分类，不参与重排
+  // 根「全部短语」与「默认分类」不是真实分类，不参与重排。fixup2 F2：拒绝必须可见。
+  if (id <= 0) {
+    SetDragHint(DragRejectHint(DragReject::kNotCategory));
+    return;
+  }
   const phrasecore::Category* category = session_->library().FindCategory(id);
-  if (category == nullptr) return;
+  if (category == nullptr) {
+    SetDragHint(DragRejectHint(DragReject::kNotCategory));
+    return;
+  }
 
   drag_item_id_ = id;
   drag_scope_owner_ = category->parent_id;
@@ -956,9 +980,12 @@ void ManagerWindow::OnTreeBeginDrag(NMHDR* hdr) {
   drag_from_index_ = IndexOfId(drag_scope_ids_, id);
   if (drag_from_index_ < 0) {
     drag_scope_ids_.clear();
+    SetDragHint(DragRejectHint(DragReject::kRowUnresolved));
     return;
   }
   drag_insert_index_ = drag_from_index_;
+  drag_mark_row_ = -1;  // 树没有插入线 API
+  drag_mark_after_ = false;
   drag_inside_ = true;
   drag_same_scope_ = true;
   drag_mark_shown_ = false;
@@ -970,19 +997,27 @@ void ManagerWindow::OnDragMouseMove() {
   if (drag_kind_ == DragKind::kNone || session_ == nullptr) return;
   POINT screen{};
   GetCursorPos(&screen);
-  const int total = static_cast<int>(drag_scope_ids_.size());
 
   if (drag_kind_ == DragKind::kList) {
     POINT client = screen;
     ScreenToClient(list_, &client);
     const ListHitProbe probe = ProbeListHit(list_, client);
     drag_inside_ = probe.inside_bounds;
-    drag_same_scope_ = true;  // 列表拖拽只在单分类视图内启动，行与 scope 同源
-    drag_insert_index_ = ResolveListInsertIndex(probe, client.y, total);
-    // 插入线：落在末尾画在最后一行之下，否则画在落点行之前；界外或无落点则清除。
-    if (drag_inside_ && drag_insert_index_ >= 0 && total > 0) {
-      if (drag_insert_index_ >= total) ShowListInsertMark(list_, total - 1, true);
-      else ShowListInsertMark(list_, drag_insert_index_, false);
+    // 列表拖拽恒在本 scope 桶内裁决（fixup2 F1）：混合视图的行序夹着别的分类，
+    // 异类行按未命中处理，落点与插入线只认同分类行。
+    drag_same_scope_ = true;
+    const int64_t hit_id =
+        probe.hit_index >= 0 ? GetListItemId(list_, probe.hit_index) : 0;
+    const ListDropTarget previous{drag_insert_index_, drag_mark_row_, drag_mark_after_};
+    const ListDropTarget target =
+        ResolveListDropTarget(probe, hit_id, client.y, drag_scope_ids_,
+                              IsSingleCategoryView(current_category_id_), previous);
+    drag_insert_index_ = target.insert_index;
+    drag_mark_row_ = target.mark_row;
+    drag_mark_after_ = target.mark_after;
+    // 插入线锚定落点所在可见行；界外或无落点则清除。
+    if (drag_inside_ && drag_insert_index_ >= 0 && drag_mark_row_ >= 0) {
+      ShowListInsertMark(list_, drag_mark_row_, drag_mark_after_);
       drag_mark_shown_ = true;
     } else if (drag_mark_shown_) {
       ShowListInsertMark(list_, -1, false);
@@ -1064,6 +1099,8 @@ void ManagerWindow::EndDragCapture() {
   drag_scope_owner_ = 0;
   drag_from_index_ = -1;
   drag_insert_index_ = -1;
+  drag_mark_row_ = -1;
+  drag_mark_after_ = false;
   drag_inside_ = false;
   drag_same_scope_ = true;
   if (hwnd_ != nullptr && GetCapture() == hwnd_) ReleaseCapture();

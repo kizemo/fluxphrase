@@ -42,6 +42,26 @@ int ClampInsertIndex(bool inside_bounds, bool below_last_row, int total);
 // 只在 iItem 无效时兜底。返回 >= 0 = 锚定行下标；-1 = 两来源都无效，拒绝进入拖拽。
 int ListDragAnchor(int i_item, int hit_index);
 
+// 列表当前是不是「只有一个分桶」的视图：树选中 -1 全部短语 → false；
+// 0 默认分类与 >0 真实分类 → true（此时列表内不会夹别的分类）。
+// Task 6 fixup2 F1：全部短语视图不再用它拒绝起拖（改为按分类分桶重排），
+// 只用它决定尾部吸附是否可用 —— 混合视图里列表末尾可能是别的分类，
+// 吸附会把插入线画到异类行之下。
+bool IsSingleCategoryView(int64_t current_category_id);
+
+// 拒绝起拖的原因（fixup2 F2）。每个非 kNone 的原因都必须能在状态栏看到，
+// 否则用户只会得到「拖了没反应」这种无法自查的结果。
+enum class DragReject {
+  kNone,          // 未拒绝
+  kSearchActive,  // 搜索结果显示中（D-5）
+  kEmptyList,     // 列表里没有行
+  kRowUnresolved, // 起拖行定位不了：行下标无效 / 行 id 缺失 / 短语不在分桶内
+  kNotCategory,   // 树节点是根「全部短语」或「默认分类」，不是可重排的真实分类
+};
+
+// 拒绝起拖的可见提示；kNone → nullptr。文案集中在此，便于单测断言「有反馈」。
+const wchar_t* DragRejectHint(DragReject reason);
+
 enum class DragAction {
   kCancel,     // 不提交也不提示（界外 / 无落点）
   kNoChange,   // 落回原位：不写盘、不改选中
@@ -85,6 +105,23 @@ struct ListHitProbe {
 // 先算插入位再决定是否画线：命中行 → 按 cursor_y 与该行中线比较；
 // 未命中行 → 尾部吸附（ClampInsertIndex）；两者都不成立 → -1（取消）。
 int ResolveListInsertIndex(const ListHitProbe& probe, long cursor_y, int total);
+
+// 列表拖拽的落点：scope 坐标的插入位 + 插入线锚定的可见行。
+struct ListDropTarget {
+  int insert_index = -1;  // scope 坐标插入位（「移除前」口径）；-1 = 无落点（取消）
+  int mark_row = -1;      // 插入线锚定的可见行下标；-1 = 不画线
+  bool mark_after = false;
+};
+
+// 单分类视图与混合（全部短语）视图统一的落点仲裁（fixup2 F1）：
+//   命中行属于 scope（同分类）  → 按该行中线比较，插入位用 scope 下标、锚点用该行；
+//   命中行不属于 scope（异类行）→ 视为未命中，沿用 previous 的上一有效落点；
+//   未命中行 + 单分类视图      → 尾部吸附（ClampInsertIndex），锚在最后一行之下；
+//   未命中行 + 混合视图        → 无落点（取消）。
+// 单分类视图里行下标与 scope 下标同源，故行为与 ResolveListInsertIndex 一致。
+ListDropTarget ResolveListDropTarget(const ListHitProbe& probe, int64_t hit_id, long cursor_y,
+                                     const std::vector<int64_t>& scope, bool single_category_view,
+                                     const ListDropTarget& previous);
 
 ListHitProbe ProbeListHit(HWND list, POINT pt);
 

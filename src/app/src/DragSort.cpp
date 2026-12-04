@@ -48,6 +48,24 @@ int ListDragAnchor(int i_item, int hit_index) {
   return -1;
 }
 
+bool IsSingleCategoryView(int64_t current_category_id) { return current_category_id >= 0; }
+
+const wchar_t* DragRejectHint(DragReject reason) {
+  switch (reason) {
+    case DragReject::kNone:
+      return nullptr;
+    case DragReject::kSearchActive:
+      return L"搜索结果显示中不能拖拽排序，请先清空搜索框再拖";
+    case DragReject::kEmptyList:
+      return L"当前列表没有可拖拽的短语";
+    case DragReject::kRowUnresolved:
+      return L"没能确定要拖拽的行，请在列表行上按住左键拖动";
+    case DragReject::kNotCategory:
+      return L"『全部短语』与『默认分类』不能整体重排，请拖住具体分类节点";
+  }
+  return nullptr;
+}
+
 DragDecision DecideDrag(int from_index, int insert_index, int total, bool inside_bounds,
                         bool same_scope) {
   DragDecision decision;
@@ -129,6 +147,33 @@ int ResolveListInsertIndex(const ListHitProbe& probe, long cursor_y, int total) 
     return RowInsertIndex(probe.hit_index, cursor_y, probe.row_top, probe.row_bottom);
   }
   return ClampInsertIndex(probe.inside_bounds, probe.below_last_row, total);
+}
+
+ListDropTarget ResolveListDropTarget(const ListHitProbe& probe, int64_t hit_id, long cursor_y,
+                                     const std::vector<int64_t>& scope, bool single_category_view,
+                                     const ListDropTarget& previous) {
+  const int total = static_cast<int>(scope.size());
+  if (probe.hit_index >= 0) {
+    // 命中行必须落进 scope 桶：IndexOfId 同时完成了「同分类过滤」与「行下标 → scope 下标」，
+    // 混合视图里两者不等，直接拿行下标当插入位会把别的分类算进来。
+    const int scope_index = IndexOfId(scope, hit_id);
+    if (scope_index < 0) return previous;  // 异类行 = 未命中，保持上一有效落点
+    const int insert = RowInsertIndex(scope_index, cursor_y, probe.row_top, probe.row_bottom);
+    if (insert < 0) return ListDropTarget();
+    ListDropTarget target;
+    target.insert_index = insert;
+    target.mark_row = probe.hit_index;
+    target.mark_after = insert > scope_index;  // 中线以下 = 画在该行之下
+    return target;
+  }
+  if (!single_category_view) return ListDropTarget();
+  const int insert = ClampInsertIndex(probe.inside_bounds, probe.below_last_row, total);
+  if (insert < 0) return ListDropTarget();
+  ListDropTarget target;
+  target.insert_index = insert;
+  target.mark_row = total - 1;  // 吸附到末尾：线画在最后一行之下
+  target.mark_after = true;
+  return target;
 }
 
 void ShowListInsertMark(HWND list, int index, bool after) {

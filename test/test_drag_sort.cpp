@@ -1,6 +1,7 @@
 ﻿#include "harness.h"
 
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -171,4 +172,138 @@ TEST_CASE(dragsort_list_drag_anchor_prefers_notify_item_over_hit) {
   CHECK_EQ(ListDragAnchor(-1, -1), -1);
   // 坏样本：iItem=0 是合法首行，不得被当成「无效」而回退到坐标（真值判断必须是 >=0）。
   CHECK_EQ(ListDragAnchor(0, 3), 0);
+}
+
+// ---- fixup2 F1/F2/F3：混合视图（全部短语）的分桶落点与拒绝反馈 ----
+
+TEST_CASE(dragsort_drop_target_maps_mixed_row_to_scope_index) {
+  using fluxphrase::app::ListDropTarget;
+  using fluxphrase::app::ResolveListDropTarget;
+  // 全部短语视图的行序 = [1(甲类), 2(乙类), 3(甲类), 4(甲类)]，
+  // 拖第 0 行的短语 1 ⇒ scope（甲类桶）= {1, 3, 4}，行下标与 scope 下标不再相等。
+  const Ids scope{1, 3, 4};
+  ListHitProbe probe;
+  probe.hit_index = 2;  // 命中第 3 行 = 短语 3，同桶
+  probe.row_top = 40;
+  probe.row_bottom = 60;
+  probe.inside_bounds = true;
+
+  // 好样本：命中同桶行的上半 ⇒ 插入位是 scope 下标 1（不是行下标 2），线锚在该可见行之上。
+  const ListDropTarget before = ResolveListDropTarget(probe, 3, 45, scope, false, ListDropTarget{});
+  CHECK_EQ(before.insert_index, 1);
+  CHECK_EQ(before.mark_row, 2);
+  CHECK(before.mark_after == false);
+  // 好样本：同一行下半 ⇒ scope 下标 +1 = 2，线画在该行之下。
+  const ListDropTarget after = ResolveListDropTarget(probe, 3, 58, scope, false, ListDropTarget{});
+  CHECK_EQ(after.insert_index, 2);
+  CHECK_EQ(after.mark_row, 2);
+  CHECK(after.mark_after == true);
+  // 好样本：桶首行的中线边界（y<=mid 判行前 / y>mid 判行后）⇒ 插入位 0 与 1；
+  // 这两个落点由 DecideDrag 判 kNoChange，不会白写一次盘。
+  ListHitProbe first_row;
+  first_row.hit_index = 0;
+  first_row.row_top = 0;
+  first_row.row_bottom = 20;
+  first_row.inside_bounds = true;
+  CHECK_EQ(ResolveListDropTarget(first_row, 1, 10, scope, false, ListDropTarget{}).insert_index, 0);
+  CHECK_EQ(ResolveListDropTarget(first_row, 1, 11, scope, false, ListDropTarget{}).insert_index, 1);
+
+  // 坏样本：命中异桶行（第 1 行是乙类的短语 2）⇒ 按未命中处理，沿用上一有效落点，
+  // 绝不能把行下标 1 当成甲类的插入位（那会让「甲类第 2 位」凭空跑到别的位置上）。
+  const ListDropTarget prev{2, 3, true};
+  ListHitProbe foreign;
+  foreign.hit_index = 1;
+  foreign.row_top = 20;
+  foreign.row_bottom = 40;
+  foreign.inside_bounds = true;
+  const ListDropTarget kept = ResolveListDropTarget(foreign, 2, 35, scope, false, prev);
+  CHECK_EQ(kept.insert_index, 2);
+  CHECK_EQ(kept.mark_row, 3);
+  CHECK(kept.mark_after == true);
+  // 坏样本：命中行 id 不在 scope（数据与 scope 脱节）⇒ 同样按未命中处理。
+  CHECK_EQ(ResolveListDropTarget(probe, 0, 45, scope, false, prev).insert_index, 2);
+}
+
+TEST_CASE(dragsort_drop_target_tail_snap_only_in_single_category_view) {
+  using fluxphrase::app::ListDropTarget;
+  using fluxphrase::app::ResolveListDropTarget;
+  const Ids scope{5, 6, 7};
+  ListHitProbe gap;
+  gap.hit_index = -1;  // 光标落在列表内、最后一行之下的空白
+  gap.inside_bounds = true;
+  gap.below_last_row = true;
+
+  // 好样本：单分类视图保持既有尾部吸附 —— 落点 total，线画在最后一行（下标 2）之下。
+  const ListDropTarget snapped = ResolveListDropTarget(gap, 0, 500, scope, true, ListDropTarget{});
+  CHECK_EQ(snapped.insert_index, 3);
+  CHECK_EQ(snapped.mark_row, 2);
+  CHECK(snapped.mark_after == true);
+  // 坏样本：混合视图同位置不吸附（末尾那行可能属于别的分类），且必须清空落点而非沿用旧值。
+  const ListDropTarget mixed =
+      ResolveListDropTarget(gap, 0, 500, scope, false, ListDropTarget{2, 1, false});
+  CHECK_EQ(mixed.insert_index, -1);
+  CHECK_EQ(mixed.mark_row, -1);
+  // 坏样本：单分类但界外 ⇒ 无落点（取消语义交给 DecideDrag 的 inside_bounds）。
+  ListHitProbe outside;
+  outside.hit_index = -1;
+  outside.inside_bounds = false;
+  outside.below_last_row = true;
+  const ListDropTarget dropped =
+      ResolveListDropTarget(outside, 0, 500, scope, true, ListDropTarget{2, 1, false});
+  CHECK_EQ(dropped.insert_index, -1);
+  CHECK_EQ(dropped.mark_row, -1);
+  // 坏样本：空 scope ⇒ 吸附不得凭空造出落点。
+  CHECK_EQ(ResolveListDropTarget(gap, 0, 500, Ids{}, true, ListDropTarget{}).insert_index, -1);
+}
+
+TEST_CASE(dragsort_single_category_view_flag_only_all_is_mixed) {
+  using fluxphrase::app::IsSingleCategoryView;
+  // 好样本：真实分类与默认分类的列表内只有一个分桶 ⇒ 可以吸附。
+  CHECK(IsSingleCategoryView(7) == true);
+  CHECK(IsSingleCategoryView(0) == true);
+  // 坏样本：-1 = 全部短语（跨分类混合），以及任何异常负值 ⇒ 不可吸附。
+  CHECK(IsSingleCategoryView(-1) == false);
+  CHECK(IsSingleCategoryView(-9) == false);
+}
+
+TEST_CASE(dragsort_every_reject_reason_has_visible_hint) {
+  using fluxphrase::app::DragReject;
+  using fluxphrase::app::DragRejectHint;
+  // fixup2 F2：拒绝起拖必须能在状态栏看到，且各原因文案互不相同，
+  // 否则用户无法区分「搜索挡的」「节点不对」还是「行没定位到」。
+  CHECK(DragRejectHint(DragReject::kNone) == nullptr);
+  const DragReject reasons[] = {DragReject::kSearchActive, DragReject::kEmptyList,
+                                DragReject::kRowUnresolved, DragReject::kNotCategory};
+  const size_t count = sizeof(reasons) / sizeof(reasons[0]);
+  auto Text = [](DragReject reason) -> std::wstring {
+    const wchar_t* hint = DragRejectHint(reason);
+    return hint != nullptr ? std::wstring(hint) : std::wstring();
+  };
+  for (size_t i = 0; i < count; ++i) {
+    CHECK(DragRejectHint(reasons[i]) != nullptr);
+    CHECK(!Text(reasons[i]).empty());
+  }
+  for (size_t i = 0; i < count; ++i) {
+    for (size_t j = i + 1; j < count; ++j) CHECK(Text(reasons[i]) != Text(reasons[j]));
+  }
+  // 坏样本：未登记的枚举值不得静默给出空提示。
+  CHECK(DragRejectHint(static_cast<DragReject>(999)) == nullptr);
+}
+
+TEST_CASE(dragsort_mixed_bucket_order_matches_category_display_order) {
+  // F1 的前提：混合视图行序 = 全局 (sort,id) 序；按桶过滤后必须与该桶自身的显示序一致，
+  // 这样「在分类桶内重排」提交后的顺序才与界面上看到的同类行顺序对得上。
+  const Ids all = Keys({{10, 2}, {20, 1}, {11, 2}, {30, 0}, {12, 5}});
+  const Ids bucket = Keys({{10, 2}, {11, 2}, {12, 5}});
+  Ids filtered;
+  for (size_t i = 0; i < all.size(); ++i) {
+    const int64_t id = all[i];
+    if (id == 10 || id == 11 || id == 12) filtered.push_back(id);
+  }
+  CHECK(Eq(filtered, bucket));
+  CHECK(Eq(filtered, Ids{10, 11, 12}));
+  // 坏样本：桶成员不全（例如误取 visible() 而非全量 scope）⇒ 立刻暴露。
+  CHECK(!Eq(filtered, Ids{10, 12}));
+  CHECK_EQ(fluxphrase::app::IndexOfId(filtered, 20), -1);
+  CHECK_EQ(fluxphrase::app::IndexOfId(filtered, 11), 1);
 }
