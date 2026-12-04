@@ -9,6 +9,7 @@
 #include <commctrl.h>
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace fluxphrase::app {
@@ -27,6 +28,13 @@ std::vector<int64_t> OrderIdsByDisplay(std::vector<SortKey> keys);
 
 // ids 中 id 的下标；不存在返回 -1。也用作「命中项是否落在同一 scope」的判定。
 int IndexOfId(const std::vector<int64_t>& ids, int64_t id);
+
+// 分桶成员提取（Task 6 fixup3 F2）：从 (id, owner) 对里取 owner 等值的那些 id，保持输入序。
+// 输入序即界面行序（全局显示序），故过滤结果就是「同一个 owner 下的行」自上而下的顺序 ——
+// 这正是混合视图分桶重排成立的前提：桶内提交序必须与界面上看到的同类行序一致。
+// 产品接线：ManagerWindow::ScopePhraseIds / ScopeCategoryIds（不是只给测试用的影子实现）。
+std::vector<int64_t> FilterBucketIds(const std::vector<std::pair<int64_t, int64_t>>& id_owner,
+                                     int64_t owner);
 
 // 命中行的上下边界与光标 y 比较 → 插入位（「移除前」口径，取值 0..total）：
 // 光标在行中线及以上 → 插到该行之前（hit_index）；中线以下 → 之后（hit_index + 1）。
@@ -52,11 +60,12 @@ bool IsSingleCategoryView(int64_t current_category_id);
 // 拒绝起拖的原因（fixup2 F2）。每个非 kNone 的原因都必须能在状态栏看到，
 // 否则用户只会得到「拖了没反应」这种无法自查的结果。
 enum class DragReject {
-  kNone,          // 未拒绝
-  kSearchActive,  // 搜索结果显示中（D-5）
-  kEmptyList,     // 列表里没有行
-  kRowUnresolved, // 起拖行定位不了：行下标无效 / 行 id 缺失 / 短语不在分桶内
-  kNotCategory,   // 树节点是根「全部短语」或「默认分类」，不是可重排的真实分类
+  kNone,               // 未拒绝
+  kSearchActive,       // 搜索结果显示中（D-5）
+  kEmptyList,          // 列表里没有行
+  kRowUnresolved,      // 起拖行定位不了：行下标无效 / 行 id 缺失 / 短语不在分桶内
+  kNotCategory,        // 树节点是根「全部短语」或「默认分类」，不是可重排的真实分类
+  kTreeNodeUnresolved, // 树起拖定位不了节点：通知里没有 hItem，回退取选中项也取不到（fixup3 F1）
 };
 
 // 拒绝起拖的可见提示；kNone → nullptr。文案集中在此，便于单测断言「有反馈」。

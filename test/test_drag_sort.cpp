@@ -272,8 +272,11 @@ TEST_CASE(dragsort_every_reject_reason_has_visible_hint) {
   // fixup2 F2：拒绝起拖必须能在状态栏看到，且各原因文案互不相同，
   // 否则用户无法区分「搜索挡的」「节点不对」还是「行没定位到」。
   CHECK(DragRejectHint(DragReject::kNone) == nullptr);
+  // fixup3 F1（m-1）：树起拖定位不到节点也是拒绝原因，一并纳入断言 ⇒ 共 5 个原因。
+  // 新增 case 漏写文案 / 返回 nullptr / 与别的文案撞车，这里都会变红。
   const DragReject reasons[] = {DragReject::kSearchActive, DragReject::kEmptyList,
-                                DragReject::kRowUnresolved, DragReject::kNotCategory};
+                                DragReject::kRowUnresolved, DragReject::kNotCategory,
+                                DragReject::kTreeNodeUnresolved};
   const size_t count = sizeof(reasons) / sizeof(reasons[0]);
   auto Text = [](DragReject reason) -> std::wstring {
     const wchar_t* hint = DragRejectHint(reason);
@@ -291,19 +294,36 @@ TEST_CASE(dragsort_every_reject_reason_has_visible_hint) {
 }
 
 TEST_CASE(dragsort_mixed_bucket_order_matches_category_display_order) {
-  // F1 的前提：混合视图行序 = 全局 (sort,id) 序；按桶过滤后必须与该桶自身的显示序一致，
-  // 这样「在分类桶内重排」提交后的顺序才与界面上看到的同类行顺序对得上。
-  const Ids all = Keys({{10, 2}, {20, 1}, {11, 2}, {30, 0}, {12, 5}});
-  const Ids bucket = Keys({{10, 2}, {11, 2}, {12, 5}});
-  Ids filtered;
-  for (size_t i = 0; i < all.size(); ++i) {
-    const int64_t id = all[i];
-    if (id == 10 || id == 11 || id == 12) filtered.push_back(id);
-  }
-  CHECK(Eq(filtered, bucket));
-  CHECK(Eq(filtered, Ids{10, 11, 12}));
+  using fluxphrase::app::FilterBucketIds;
+  // F1 的前提：混合视图行序 = 全局 (sort,id) 序；桶成员必须由产品函数 FilterBucketIds 产出。
+  // fixup3 F2 改掉原先的自建硬编码分桶（`if (id == 10 || id == 11 || id == 12)` 断言测试自己，
+  // 任何产品变异都打不红）。ManagerWindow::ScopePhraseIds 正是按下面的形状调它：
+  // (id, category_id) 对按显示序喂进去，取回该分类桶的显示序。
+  const Ids row_order = Keys({{10, 2}, {20, 1}, {11, 2}, {30, 0}, {12, 5}});
+  // 行序锚点：下面的归属表按界面自上而下的顺序写，显示序语义若变这里先红。
+  CHECK(Eq(row_order, Ids{30, 20, 10, 11, 12}));
+  // (短语 id, 所属分类 id) —— 归属是输入数据，不是判定逻辑。
+  const std::vector<std::pair<int64_t, int64_t>> id_owner = {
+      {30, 9}, {20, 8}, {10, 7}, {11, 7}, {12, 7}};
+
+  // 好样本：桶成员与桶内顺序 = 该桶自身的显示序（同类行在界面上的自上而下顺序）。
+  const Ids bucket = FilterBucketIds(id_owner, 7);
+  CHECK(Eq(bucket, Keys({{10, 2}, {11, 2}, {12, 5}})));
+  CHECK(Eq(bucket, Ids{10, 11, 12}));
+  CHECK_EQ(bucket.size(), static_cast<size_t>(3));  // 全量成员，不得漏（D-4：非 visible()）
   // 坏样本：桶成员不全（例如误取 visible() 而非全量 scope）⇒ 立刻暴露。
-  CHECK(!Eq(filtered, Ids{10, 12}));
-  CHECK_EQ(fluxphrase::app::IndexOfId(filtered, 20), -1);
-  CHECK_EQ(fluxphrase::app::IndexOfId(filtered, 11), 1);
+  CHECK(!Eq(bucket, Ids{10, 12}));
+  // 坏样本：别的桶不得混进来，每桶只拿自己的成员。
+  CHECK(Eq(FilterBucketIds(id_owner, 8), Ids{20}));
+  CHECK(Eq(FilterBucketIds(id_owner, 9), Ids{30}));
+  // 坏样本：空桶与空输入都得空序列，不崩不脏。
+  CHECK(Eq(FilterBucketIds(id_owner, 999), Ids{}));
+  CHECK(Eq(FilterBucketIds(std::vector<std::pair<int64_t, int64_t>>{}, 7), Ids{}));
+  // 坏样本：只保持输入序、不得自己按 id 重排 —— 界面行序倒过来，桶内顺序必须跟着倒。
+  const std::vector<std::pair<int64_t, int64_t>> bottom_up = {
+      {12, 7}, {11, 7}, {10, 7}};
+  CHECK(Eq(FilterBucketIds(bottom_up, 7), Ids{12, 11, 10}));
+  // 桶内下标：ResolveListDropTarget 靠它把界面行换算成 scope 插入位。
+  CHECK_EQ(fluxphrase::app::IndexOfId(bucket, 20), -1);
+  CHECK_EQ(fluxphrase::app::IndexOfId(bucket, 11), 1);
 }

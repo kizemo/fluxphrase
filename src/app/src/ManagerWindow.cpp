@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "CategoryDialog.h"
@@ -47,6 +48,9 @@ constexpr int kMaxCategoryDepth = 32;
 // 拖拽提示串（Task 6，D-7 / D-1 之外的视图限制）。
 // 拒绝起拖的提示已收进 DragSort::DragRejectHint（fixup2 F2：文案集中才能单测断言「有反馈」）。
 constexpr wchar_t kHintCrossScope[] = L"请用『编辑分类』修改上级";
+// 拖到列表外 / 无落点 = 取消（计划 :908）。fixup3 O1：取消也要落一句文案，
+// 否则状态栏残留上一帧提示，甩出界外释放时会被读成「已执行」。
+constexpr wchar_t kHintDragCancelled[] = L"已取消拖拽排序";
 
 // 按 sort 再 id 排序，把 parent_id 下的一层分类插到 parent 之后并继续下钻。
 void AddCategories(HWND tree, HTREEITEM parent, const phrasecore::Library& lib, int64_t parent_id,
@@ -820,29 +824,49 @@ void ManagerWindow::ShowAbout() {
 // scope 一律按显示序（sort 升序、同 sort 按 id 升序）构造，与列表/树的呈现顺序同源；
 // 且必须是 scope 的**全量**成员，不能取 visible()（D-4）。
 std::vector<int64_t> ManagerWindow::ScopePhraseIds(int64_t category_id) const {
-  std::vector<SortKey> keys;
   if (session_ == nullptr) return std::vector<int64_t>();
+  std::vector<SortKey> keys;
+  keys.reserve(session_->library().phrases.size());
   for (const phrasecore::Phrase& p : session_->library().phrases) {
-    if (p.category_id != category_id) continue;
     SortKey key;
     key.id = p.id;
     key.sort = static_cast<int>(p.sort);
     keys.push_back(key);
   }
-  return OrderIdsByDisplay(keys);
+  // fixup3 F2：桶成员改由纯函数 FilterBucketIds 产出（原内联的 owner 判断即它的职责）。
+  // 喂进去的对已按全局显示序排列，FilterBucketIds 保持输入序，
+  // 返回值就是界面上同类行自上而下的顺序 —— 混合视图分桶重排的前提（见 test_drag_sort :293）。
+  const std::vector<int64_t> display_order = OrderIdsByDisplay(keys);
+  std::vector<std::pair<int64_t, int64_t>> id_owner;
+  id_owner.reserve(display_order.size());
+  for (int64_t id : display_order) {
+    const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
+    if (phrase == nullptr) continue;  // 归属查不到的行不进任何桶，免得凭空造出成员
+    id_owner.emplace_back(id, phrase->category_id);
+  }
+  return FilterBucketIds(id_owner, category_id);
 }
 
 std::vector<int64_t> ManagerWindow::ScopeCategoryIds(int64_t parent_id) const {
-  std::vector<SortKey> keys;
   if (session_ == nullptr) return std::vector<int64_t>();
+  std::vector<SortKey> keys;
+  keys.reserve(session_->library().categories.size());
   for (const phrasecore::Category& c : session_->library().categories) {
-    if (c.parent_id != parent_id) continue;
     SortKey key;
     key.id = c.id;
     key.sort = static_cast<int>(c.sort);
     keys.push_back(key);
   }
-  return OrderIdsByDisplay(keys);
+  // 与 ScopePhraseIds 同构（fixup3 F2 一并接线）：兄弟分类的树序 = 该 parent_id 桶的显示序。
+  const std::vector<int64_t> display_order = OrderIdsByDisplay(keys);
+  std::vector<std::pair<int64_t, int64_t>> id_owner;
+  id_owner.reserve(display_order.size());
+  for (int64_t id : display_order) {
+    const phrasecore::Category* category = session_->library().FindCategory(id);
+    if (category == nullptr) continue;
+    id_owner.emplace_back(id, category->parent_id);
+  }
+  return FilterBucketIds(id_owner, parent_id);
 }
 
 bool ManagerWindow::IsSearchActive() const {
@@ -961,7 +985,12 @@ void ManagerWindow::OnTreeBeginDrag(NMHDR* hdr) {
   auto* tv = reinterpret_cast<NMTREEVIEWW*>(hdr);
   HTREEITEM item = tv != nullptr ? tv->itemOld.hItem : nullptr;
   if (item == nullptr) item = TreeView_GetSelection(tree_);
-  if (item == nullptr) return;
+  // fixup3 F1（m-1）：通知里没带 hItem、回退也取不到选中项时，同样是「被拒绝的拖拽」，
+  // 必须给出可见原因；裸 return 只剩「拖了没反应」。上面的三个 null 守卫是窗口销毁退化态，不算拒绝路径。
+  if (item == nullptr) {
+    SetDragHint(DragRejectHint(DragReject::kTreeNodeUnresolved));
+    return;
+  }
   const int64_t id = GetTreeItemId(tree_, item);
   // 根「全部短语」与「默认分类」不是真实分类，不参与重排。fixup2 F2：拒绝必须可见。
   if (id <= 0) {
@@ -1063,7 +1092,10 @@ void ManagerWindow::OnDragButtonUp() {
                  drag_same_scope_);
   EndDragCapture();
 
-  if (decision.action == DragAction::kCancel) return;
+  if (decision.action == DragAction::kCancel) {
+    SetDragHint(kHintDragCancelled);  // fixup3 O1：语义仍是取消（计划 :908），只是别让上一帧残留
+    return;
+  }
   if (decision.action == DragAction::kCrossScope) {
     SetDragHint(kHintCrossScope);  // D-7：跨父级只提示，不执行
     return;

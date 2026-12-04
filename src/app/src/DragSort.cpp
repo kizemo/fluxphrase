@@ -29,6 +29,17 @@ int IndexOfId(const std::vector<int64_t>& ids, int64_t id) {
   return -1;
 }
 
+std::vector<int64_t> FilterBucketIds(const std::vector<std::pair<int64_t, int64_t>>& id_owner,
+                                     int64_t owner) {
+  std::vector<int64_t> ids;
+  ids.reserve(id_owner.size());
+  for (const std::pair<int64_t, int64_t>& entry : id_owner) {
+    if (entry.second != owner) continue;
+    ids.push_back(entry.first);
+  }
+  return ids;
+}
+
 int RowInsertIndex(int hit_index, long cursor_y, long row_top, long row_bottom) {
   if (hit_index < 0) return -1;
   // 行中线：整数除法即可，边界以「及以上算行前」为准（cursor_y <= mid → 行前）。
@@ -62,6 +73,8 @@ const wchar_t* DragRejectHint(DragReject reason) {
       return L"没能确定要拖拽的行，请在列表行上按住左键拖动";
     case DragReject::kNotCategory:
       return L"『全部短语』与『默认分类』不能整体重排，请拖住具体分类节点";
+    case DragReject::kTreeNodeUnresolved:
+      return L"没能确定要拖拽的分类节点，请在具体分类节点上按住左键拖动";
   }
   return nullptr;
 }
