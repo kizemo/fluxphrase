@@ -167,7 +167,7 @@ bool Confirm(HWND owner, const wchar_t* instruction, const std::wstring& content
   TASKDIALOGCONFIG cfg{};
   cfg.cbSize = sizeof(cfg);
   cfg.hwndParent = owner;
-  cfg.dwFlags = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
+  cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
   cfg.dwCommonButtons = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
   cfg.pszWindowTitle = L"FluxPhrase";
   cfg.pszMainInstruction = instruction;
@@ -381,7 +381,7 @@ bool ShowCategoryDialog(HWND owner, int dpi, bool editing, const phrasecore::Lib
 
   EnableWindow(owner, FALSE);
   state.hwnd = CreateWindowExW(exstyle, kCategoryDialogClass,
-                               editing ? L"编辑分类" : L"新建分类", style, x, y, width, height,
+                               editing ? L"重命名分类" : L"新建分类", style, x, y, width, height,
                                owner, nullptr, instance, &state);
   if (state.hwnd == nullptr) {
     EnableWindow(owner, TRUE);

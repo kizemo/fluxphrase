@@ -499,12 +499,18 @@ void ManagerWindow::OnSearchChanged() {
   if (session_ != nullptr) session_->SetSearch(query);
 
   // 搜索态下排序无意义：禁用 1104/1105（计划 §10 Task 4 第 5 条）。
+  // 1104/1105 位于「短语」子菜单，EnableMenuItem 不递归子菜单，必须逐个子菜单下发。
   if (hwnd_ != nullptr) {
-    HMENU menu = GetMenu(hwnd_);
-    if (menu != nullptr) {
+    HMENU bar = GetMenu(hwnd_);
+    if (bar != nullptr) {
       const UINT flag = query.empty() ? MF_ENABLED : MF_GRAYED;
-      EnableMenuItem(menu, kCmdPhraseUp, MF_BYCOMMAND | flag);
-      EnableMenuItem(menu, kCmdPhraseDown, MF_BYCOMMAND | flag);
+      const int count = GetMenuItemCount(bar);
+      for (int i = 0; i < count; ++i) {
+        HMENU sub = GetSubMenu(bar, i);
+        if (sub == nullptr) continue;
+        EnableMenuItem(sub, kCmdPhraseUp, MF_BYCOMMAND | flag);
+        EnableMenuItem(sub, kCmdPhraseDown, MF_BYCOMMAND | flag);
+      }
       DrawMenuBar(hwnd_);
     }
   }
@@ -530,7 +536,7 @@ bool ConfirmDestructive(HWND owner, const wchar_t* instruction, const std::wstri
   TASKDIALOGCONFIG cfg{};
   cfg.cbSize = sizeof(cfg);
   cfg.hwndParent = owner;
-  cfg.dwFlags = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
+  cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
   cfg.dwCommonButtons = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
   cfg.pszWindowTitle = L"FluxPhrase";
   cfg.pszMainInstruction = instruction;
@@ -651,7 +657,7 @@ void ManagerWindow::DeletePhrase() {
   if (phrase == nullptr) return;
 
   std::wstring preview = phrase->content;
-  constexpr size_t kPreviewLimit = 60;
+  constexpr size_t kPreviewLimit = 40;
   if (preview.size() > kPreviewLimit) preview = preview.substr(0, kPreviewLimit) + L"…";
   const std::wstring content = L"「" + preview + L"」将被永久删除，此操作不可撤销。";
   if (!ConfirmDestructive(hwnd_, L"删除短语", content)) return;
@@ -704,6 +710,9 @@ void ManagerWindow::RenameCategory() {
     return;
   }
   RefreshTree();  // 树按 id 还原选中
+  RefreshList();  // 搜索态下列表仍显示旧分类名，必须三刷
+  RefreshEmptyState();
+  RefreshStatus();
 }
 
 void ManagerWindow::DeleteCategory() {
