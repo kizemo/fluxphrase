@@ -44,7 +44,7 @@
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;_CRT_SECURE_NO_WARNINGS;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)src\phrase-core\include;$(SolutionDir)src\config\include;$(SolutionDir)src\logging\include;$(SolutionDir)src\tray\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)src\phrase-core\include;$(SolutionDir)src\config\include;$(SolutionDir)src\logging\include;$(SolutionDir)src\tray\include;$(SolutionDir)src\manager\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -63,7 +63,7 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;_CRT_SECURE_NO_WARNINGS;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)src\phrase-core\include;$(SolutionDir)src\config\include;$(SolutionDir)src\logging\include;$(SolutionDir)src\tray\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)src\phrase-core\include;$(SolutionDir)src\config\include;$(SolutionDir)src\logging\include;$(SolutionDir)src\tray\include;$(SolutionDir)src\manager\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -92,6 +92,9 @@
     </ProjectReference>
     <ProjectReference Include="..\src\tray\tray.vcxproj">
       <Project>{6a1b2c3d-0006-4a0a-9e06-000000000006}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\src\manager\flux-manager.vcxproj">
+      <Project>{6a1b2c3d-0008-4a0a-9e08-000000000008}</Project>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
