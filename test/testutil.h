@@ -97,4 +97,18 @@ inline int CountFilesMatching(const std::wstring& dir, const std::wstring& patte
   return count;
 }
 
+// 目录内首个匹配 glob 的普通文件字节（不含子目录）；无匹配返回空串。
+inline std::string FindFileBytes(const std::wstring& dir, const std::wstring& pattern) {
+  std::error_code ec;
+  std::filesystem::directory_iterator it(dir, ec);
+  if (ec) return std::string();
+  for (const auto& entry : it) {
+    std::error_code file_ec;
+    if (!entry.is_regular_file(file_ec)) continue;
+    if (WildcardMatch(entry.path().filename().wstring(), pattern))
+      return ReadFileBytes(entry.path().wstring());
+  }
+  return std::string();
+}
+
 }  // namespace testutil
