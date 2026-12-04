@@ -132,6 +132,57 @@ bool Library::DeleteCategory(int64_t id) {
   return false;
 }
 
+// ---- 重排 ----
+// 先按 scope 全量校验，任一不满足立即返回 false，不写任何字段。
+
+bool Library::ReorderPhrases(int64_t category_id,
+                             const std::vector<int64_t>& ordered_ids) {
+  std::vector<int64_t> scope;
+  for (const auto& p : phrases)
+    if (p.category_id == category_id) scope.push_back(p.id);
+  if (ordered_ids.size() != scope.size()) return false;
+  for (size_t i = 0; i < ordered_ids.size(); ++i) {
+    bool in_scope = false;
+    for (size_t j = 0; j < scope.size(); ++j)
+      if (scope[j] == ordered_ids[i]) {
+        in_scope = true;
+        break;
+      }
+    if (!in_scope) return false;
+    for (size_t j = 0; j < i; ++j)
+      if (ordered_ids[j] == ordered_ids[i]) return false;  // 重复
+  }
+  for (size_t i = 0; i < ordered_ids.size(); ++i) {
+    Phrase* p = FindPhrase(ordered_ids[i]);
+    p->sort = static_cast<decltype(p->sort)>(i + 1);
+  }
+  return true;
+}
+
+bool Library::ReorderCategories(int64_t parent_id,
+                                const std::vector<int64_t>& ordered_ids) {
+  std::vector<int64_t> scope;
+  for (const auto& c : categories)
+    if (c.parent_id == parent_id) scope.push_back(c.id);
+  if (ordered_ids.size() != scope.size()) return false;
+  for (size_t i = 0; i < ordered_ids.size(); ++i) {
+    bool in_scope = false;
+    for (size_t j = 0; j < scope.size(); ++j)
+      if (scope[j] == ordered_ids[i]) {
+        in_scope = true;
+        break;
+      }
+    if (!in_scope) return false;
+    for (size_t j = 0; j < i; ++j)
+      if (ordered_ids[j] == ordered_ids[i]) return false;  // 重复
+  }
+  for (size_t i = 0; i < ordered_ids.size(); ++i) {
+    Category* c = FindCategory(ordered_ids[i]);
+    c->sort = static_cast<decltype(c->sort)>(i + 1);
+  }
+  return true;
+}
+
 bool BackupCorruptFile(const std::wstring& path) {
   std::wstring backup = path + L".corrupt-" + std::to_wstring(NowEpochSeconds());
   return CopyFileW(path.c_str(), backup.c_str(), FALSE) != 0;

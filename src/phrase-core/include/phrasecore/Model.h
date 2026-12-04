@@ -43,6 +43,13 @@ struct Library {
   Category& AddCategory(const std::wstring& name, int64_t parent_id);
   bool RenameCategory(int64_t id, const std::wstring& name);
   bool DeleteCategory(int64_t id);  // 成员短语归 0；子分类提升顶级；id=0 拒绝
+
+  // 重排：ordered_ids 必须恰为 scope 内成员的一个排列（scope 由 category_id /
+  // parent_id 决定，0 分别表示默认分类 / 顶级）。校验失败不修改任何字段。
+  bool ReorderPhrases(int64_t category_id,
+                      const std::vector<int64_t>& ordered_ids);
+  bool ReorderCategories(int64_t parent_id,
+                         const std::vector<int64_t>& ordered_ids);
 };
 
 int64_t NowEpochSeconds();
