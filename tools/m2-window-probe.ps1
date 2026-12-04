@@ -2,14 +2,19 @@
   [Parameter(Mandatory = $true)][string]$DataDir,
   [int]$ExpectTree = -1,
   [int]$ExpectList = -1,
-  [switch]$ExpectEmptyText
+  [switch]$ExpectEmptyText,
+  [switch]$OpenPhraseDialog,
+  [string]$DialogClass = 'FluxPhrasePhraseDialog',
+  [int]$DialogTimeoutMs = 3000
 )
 
 $ErrorActionPreference = 'Stop'
 
 # M2 Task 4 窗口探针：以 --data-dir 启动管理器窗口，按控件 ID 回读
 # 分类树/短语列表计数与空态标签可见性，随后用「退出」菜单命令关窗。
-# 只读窗口状态；库目录由调用方准备，脚本不删改任何文件。
+# M2 Task 5 增 -OpenPhraseDialog：发 1101 命令后轮询对话框窗口类，
+# 找到则发 WM_CLOSE 关掉，并确认管理器窗口仍存活。只读窗口状态；
+# 库目录由调用方准备，脚本不删改任何文件。
 
 $script:fail = 0
 function Emit-Pass([string]$m) { Write-Output "[PASS] $m" }
@@ -29,11 +34,14 @@ public static extern IntPtr SendMessageText(IntPtr hWnd, uint msg, IntPtr wParam
 [DllImport("user32.dll", SetLastError = true)]
 public static extern bool IsWindowVisible(IntPtr hWnd);
 [DllImport("user32.dll", SetLastError = true)]
+public static extern bool IsWindow(IntPtr hWnd);
+[DllImport("user32.dll", SetLastError = true)]
 public static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 '@
 }
 
 $WM_GETTEXT = 0x000D
+$WM_CLOSE = 0x0010
 $WM_COMMAND = 0x0111
 $TVM_GETCOUNT = 0x1105
 $LVM_GETITEMCOUNT = 0x1004
@@ -43,6 +51,7 @@ $IDC_LIST = 2003
 $IDC_EMPTY = 2004
 $IDC_STATUS = 2005
 $CMD_EXIT = 1003
+$CMD_PHRASE_NEW = 1101
 
 $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'build\Release\FluxPhrase.exe'
@@ -150,6 +159,36 @@ try {
           if ($listVisible) { Emit-Pass 'list visible for non-empty data' } else { Emit-Fail 'list hidden for non-empty data' }
         }
         if ($emptyVisible) { Emit-Fail 'empty label visible for non-empty data' } else { Emit-Pass 'empty label hidden for non-empty data' }
+      }
+    }
+
+    if ($OpenPhraseDialog) {
+      [void][FluxProbe.Native]::PostMessageW($hwnd, $WM_COMMAND, [IntPtr]$CMD_PHRASE_NEW, [IntPtr]::Zero)
+      $dialog = [IntPtr]::Zero
+      $dialogDeadline = (Get-Date).AddMilliseconds($DialogTimeoutMs)
+      while ((Get-Date) -lt $dialogDeadline) {
+        $dialog = [FluxProbe.Native]::FindWindowW($DialogClass, $anyTitle)
+        if ($dialog -ne [IntPtr]::Zero) { break }
+        if ($proc.HasExited) { break }
+        Start-Sleep -Milliseconds 100
+      }
+      if ($dialog -eq [IntPtr]::Zero) {
+        Emit-Fail "dialog '$DialogClass' not found within $($DialogTimeoutMs)ms (exited=$($proc.HasExited))"
+      } else {
+        Emit-Pass "dialog '$DialogClass' created by command $CMD_PHRASE_NEW"
+        [void][FluxProbe.Native]::PostMessageW($dialog, $WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)
+        $gone = $false
+        $closeDeadline = (Get-Date).AddMilliseconds($DialogTimeoutMs)
+        while ((Get-Date) -lt $closeDeadline) {
+          if (-not [FluxProbe.Native]::IsWindow($dialog)) { $gone = $true; break }
+          Start-Sleep -Milliseconds 100
+        }
+        if ($gone) { Emit-Pass 'dialog closed by WM_CLOSE' } else { Emit-Fail 'dialog still alive after WM_CLOSE' }
+        if ([FluxProbe.Native]::IsWindow($hwnd)) {
+          Emit-Pass 'manager window alive after dialog closed'
+        } else {
+          Emit-Fail 'manager window gone after dialog closed'
+        }
       }
     }
 

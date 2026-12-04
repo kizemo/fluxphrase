@@ -184,3 +184,50 @@ TEST_CASE(session_search_overrides_category_filter) {
   if (!s.visible().empty()) CHECK(s.visible()[0]->content == L"你好");
   testutil::RemoveTree(dir);
 }
+
+TEST_CASE(session_view_state_does_not_save) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-view");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  lib.AddPhrase(L"你好", cat_a);
+  lib.AddPhrase(L"收到", 0);
+  fluxmanager::Session s(lib, path);
+  int saves = 0;
+  s.SetSaveFn([&saves](const phrasecore::Library&, std::wstring*) {
+    ++saves;
+    return true;
+  });
+  CHECK_EQ(s.visible().size(), (size_t)2);  // 初始可见全部
+  s.SetSelectedCategory(cat_a);             // 视图态：只看分类 A
+  CHECK_EQ(s.visible().size(), (size_t)1);
+  if (!s.visible().empty()) CHECK(s.visible()[0]->content == L"你好");
+  s.SetSelectedCategory(0);                 // 视图态：只看默认分类
+  CHECK_EQ(s.visible().size(), (size_t)1);
+  if (!s.visible().empty()) CHECK(s.visible()[0]->content == L"收到");
+  s.SetSearch(L"你好");                     // 视图态：搜索覆盖分类过滤
+  CHECK_EQ(s.visible().size(), (size_t)1);
+  if (!s.visible().empty()) CHECK(s.visible()[0]->content == L"你好");
+  CHECK_EQ(saves, 0);                       // 纯视图态绝不落盘
+  testutil::RemoveTree(dir);
+}
+
+TEST_CASE(session_search_and_category_compose) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-compose");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  const int64_t cat_b = lib.AddCategory(L"工作", 0).id;
+  lib.AddPhrase(L"你好", cat_a);
+  lib.AddPhrase(L"早上好", cat_a);
+  lib.AddPhrase(L"周报", cat_b);
+  fluxmanager::Session s(lib, path);
+  s.SetSelectedCategory(cat_a);
+  CHECK_EQ(s.visible().size(), (size_t)2);  // 分类 A 下两条
+  s.SetSearch(L"早上好");
+  CHECK_EQ(s.visible().size(), (size_t)1);  // 分类过滤 + 关键词 = 1 条
+  if (!s.visible().empty()) CHECK(s.visible()[0]->content == L"早上好");
+  s.SetSearch(L"");
+  CHECK_EQ(s.visible().size(), (size_t)2);  // 清空搜索回到分类 A 两条
+  testutil::RemoveTree(dir);
+}

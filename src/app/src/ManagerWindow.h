@@ -7,6 +7,7 @@
 
 #include <commctrl.h>
 
+#include <cstdint>
 #include <string>
 
 #include "fluxmanager/Session.h"
@@ -42,6 +43,16 @@ class ManagerWindow {
   void RefreshEmptyState();
   void OnSearchChanged();
   void OnTreeSelection(NMTREEVIEWW* tv);
+  void OnInitMenuPopup(HMENU menu);
+  void NewPhrase();
+  void EditPhrase();
+  void DeletePhrase();
+  void NewCategory();
+  void RenameCategory();
+  void DeleteCategory();
+  void ShowAbout();
+  int64_t SelectedPhraseId() const;
+  void SelectPhrase(int64_t id);
   int SystemDpi() const;
 
   HWND hwnd_ = nullptr;
@@ -53,6 +64,8 @@ class ManagerWindow {
   HFONT font_ = nullptr;
   int dpi_ = 96;
   bool syncing_tree_ = false;
+  // 树当前选中分类的镜像：-1 全部、0 默认、>0 真实分类（命令路由用）。
+  int64_t current_category_id_ = -1;
   fluxmanager::Session* session_ = nullptr;
 };
 

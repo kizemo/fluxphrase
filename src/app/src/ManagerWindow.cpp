@@ -7,8 +7,12 @@
 #include <string>
 #include <vector>
 
+#include "CategoryDialog.h"
+#include "PhraseDialog.h"
 #include "UiSupport.h"
+#include "fluxmanager/DialogLogic.h"
 #include "fluxmanager/Layout.h"
+#include "fluxmanager/Version.h"
 
 namespace fluxphrase::app {
 
@@ -26,8 +30,15 @@ constexpr int kIdEmpty = 2004;
 constexpr int kIdStatus = 2005;
 
 constexpr int kCmdExit = 1003;
+constexpr int kCmdPhraseNew = 1101;
+constexpr int kCmdPhraseEdit = 1102;
+constexpr int kCmdPhraseDelete = 1103;
 constexpr int kCmdPhraseUp = 1104;
 constexpr int kCmdPhraseDown = 1105;
+constexpr int kCmdCategoryNew = 1201;
+constexpr int kCmdCategoryRename = 1202;
+constexpr int kCmdCategoryDelete = 1203;
+constexpr int kCmdAbout = 1301;
 
 // 分类递归深度上限：损坏数据可能形成环，避免栈溢出。
 constexpr int kMaxCategoryDepth = 32;
@@ -217,7 +228,38 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         PostQuitMessage(0);  // 托盘宿主的消息循环收到 WM_QUIT 后正常退出
         return 0;
       }
-      // 1001/1002/1101-1301：Task 5 接线（对话框与导入导出），Task 4 只占位。
+      switch (id) {
+        case kCmdPhraseNew:
+          NewPhrase();
+          return 0;
+        case kCmdPhraseEdit:
+          EditPhrase();
+          return 0;
+        case kCmdPhraseDelete:
+          DeletePhrase();
+          return 0;
+        case kCmdCategoryNew:
+          NewCategory();
+          return 0;
+        case kCmdCategoryRename:
+          RenameCategory();
+          return 0;
+        case kCmdCategoryDelete:
+          DeleteCategory();
+          return 0;
+        case kCmdAbout:
+          ShowAbout();
+          return 0;
+        default:
+          break;
+      }
+      // 1001/1002（导入导出）留给 Task 7；1104/1105 留给 Task 6。
+      return 0;
+    }
+
+    case WM_INITMENUPOPUP: {
+      // lParam 低字 = 弹出菜单索引；高字非 0 表示系统（窗口）菜单，不处理。
+      if (HIWORD(lp) == 0) OnInitMenuPopup(reinterpret_cast<HMENU>(wp));
       return 0;
     }
 
@@ -394,6 +436,16 @@ void ManagerWindow::RefreshTree() {
   HTREEITEM target = FindNodeByParam(tree_, TreeView_GetRoot(tree_), want);
   if (target == nullptr) target = TreeView_GetRoot(tree_);
   if (target != nullptr) TreeView_SelectItem(tree_, target);
+  // 重建后的真实选中项回写镜像与 Session（Task 4 note n-2：选择被重置时二者不能失同步）。
+  if (target != nullptr) {
+    TVITEMW item{};
+    item.mask = TVIF_PARAM;
+    item.hItem = target;
+    if (TreeView_GetItem(tree_, &item)) {
+      current_category_id_ = static_cast<int64_t>(item.lParam);
+      session_->SetSelectedCategory(current_category_id_);
+    }
+  }
   syncing_tree_ = false;
 }
 
@@ -464,10 +516,231 @@ void ManagerWindow::OnSearchChanged() {
 
 void ManagerWindow::OnTreeSelection(NMTREEVIEWW* tv) {
   if (session_ == nullptr || tv == nullptr) return;
-  session_->SetSelectedCategory(static_cast<int64_t>(tv->itemNew.lParam));
+  current_category_id_ = static_cast<int64_t>(tv->itemNew.lParam);
+  session_->SetSelectedCategory(current_category_id_);
   RefreshList();
   RefreshEmptyState();
   RefreshStatus();
+}
+
+namespace {
+
+// 破坏性操作确认：TaskDialogIndirect 失败退 MessageBoxW(MB_YESNO)；默认「否」。
+bool ConfirmDestructive(HWND owner, const wchar_t* instruction, const std::wstring& content) {
+  TASKDIALOGCONFIG cfg{};
+  cfg.cbSize = sizeof(cfg);
+  cfg.hwndParent = owner;
+  cfg.dwFlags = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
+  cfg.dwCommonButtons = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
+  cfg.pszWindowTitle = L"FluxPhrase";
+  cfg.pszMainInstruction = instruction;
+  cfg.pszContent = content.c_str();
+  cfg.nDefaultButton = IDNO;
+  int pressed = IDNO;
+  if (SUCCEEDED(TaskDialogIndirect(&cfg, &pressed, nullptr, nullptr))) {
+    return pressed == IDYES;
+  }
+  return MessageBoxW(owner, content.c_str(), instruction, MB_YESNO | MB_ICONWARNING) == IDYES;
+}
+
+}  // namespace
+
+void ManagerWindow::OnInitMenuPopup(HMENU menu) {
+  if (menu == nullptr) return;
+  const bool has_phrase = SelectedPhraseId() > 0;
+  const bool has_category = current_category_id_ > 0;  // 全部/默认分类不可编辑
+  EnableMenuItem(menu, kCmdPhraseEdit, MF_BYCOMMAND | (has_phrase ? MF_ENABLED : MF_GRAYED));
+  EnableMenuItem(menu, kCmdPhraseDelete, MF_BYCOMMAND | (has_phrase ? MF_ENABLED : MF_GRAYED));
+  EnableMenuItem(menu, kCmdCategoryRename,
+                 MF_BYCOMMAND | (has_category ? MF_ENABLED : MF_GRAYED));
+  EnableMenuItem(menu, kCmdCategoryDelete,
+                 MF_BYCOMMAND | (has_category ? MF_ENABLED : MF_GRAYED));
+}
+
+int64_t ManagerWindow::SelectedPhraseId() const {
+  if (list_ == nullptr) return 0;
+  const int index = ListView_GetNextItem(list_, -1, LVNI_SELECTED);
+  if (index < 0) return 0;
+  LVITEMW item{};
+  item.mask = LVIF_PARAM;
+  item.iItem = index;
+  if (!ListView_GetItem(list_, &item)) return 0;
+  return static_cast<int64_t>(item.lParam);
+}
+
+void ManagerWindow::SelectPhrase(int64_t id) {
+  if (list_ == nullptr || id <= 0) return;
+  const int count = ListView_GetItemCount(list_);
+  for (int i = 0; i < count; ++i) {
+    LVITEMW item{};
+    item.mask = LVIF_PARAM;
+    item.iItem = i;
+    if (!ListView_GetItem(list_, &item)) continue;
+    if (static_cast<int64_t>(item.lParam) != id) continue;
+    ListView_SetItemState(list_, i, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    ListView_EnsureVisible(list_, i, FALSE);
+    return;
+  }
+}
+
+void ManagerWindow::NewPhrase() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+
+  std::vector<int64_t> before;
+  before.reserve(session_->library().phrases.size());
+  for (const phrasecore::Phrase& p : session_->library().phrases) before.push_back(p.id);
+
+  fluxmanager::PhraseDialogSeed seed;
+  seed.category_id = current_category_id_ > 0 ? current_category_id_ : 0;
+  fluxmanager::PhraseDialogResult result;
+  if (!fluxmanager::ShowPhraseDialog(hwnd_, dpi_, false, session_->library(), seed, &result)) {
+    return;
+  }
+  if (!session_->AddPhrase(result.content, result.code, result.category_id)) {
+    RefreshStatus();
+    return;
+  }
+
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+
+  // 新 id = 与调用前 id 集合的差；Search/分类过滤可能让新条目不可见，此时仅尝试选中。
+  int64_t created = 0;
+  for (const phrasecore::Phrase& p : session_->library().phrases) {
+    if (std::find(before.begin(), before.end(), p.id) == before.end()) {
+      created = p.id;
+      break;
+    }
+  }
+  if (created > 0) SelectPhrase(created);
+}
+
+void ManagerWindow::EditPhrase() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+  const int64_t id = SelectedPhraseId();
+  if (id <= 0) return;
+  const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
+  if (phrase == nullptr) return;
+  const int64_t old_category_id = phrase->category_id;
+
+  fluxmanager::PhraseDialogSeed seed;
+  seed.content = phrase->content;
+  seed.code = phrase->code;
+  seed.category_id = phrase->category_id;
+  fluxmanager::PhraseDialogResult result;
+  if (!fluxmanager::ShowPhraseDialog(hwnd_, dpi_, true, session_->library(), seed, &result)) {
+    return;
+  }
+
+  bool ok = session_->UpdatePhrase(id, result.content, result.code);
+  if (ok && result.category_id != old_category_id) {
+    ok = session_->MovePhrase(id, result.category_id);
+  }
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+  if (ok) SelectPhrase(id);  // 保持原 id 选中（计划 §10 Task 5 第 5 条）
+}
+
+void ManagerWindow::DeletePhrase() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+  const int64_t id = SelectedPhraseId();
+  if (id <= 0) return;
+  const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
+  if (phrase == nullptr) return;
+
+  std::wstring preview = phrase->content;
+  constexpr size_t kPreviewLimit = 60;
+  if (preview.size() > kPreviewLimit) preview = preview.substr(0, kPreviewLimit) + L"…";
+  const std::wstring content = L"「" + preview + L"」将被永久删除，此操作不可撤销。";
+  if (!ConfirmDestructive(hwnd_, L"删除短语", content)) return;
+
+  if (!session_->DeletePhrase(id)) {
+    RefreshStatus();
+    return;
+  }
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+}
+
+void ManagerWindow::NewCategory() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+
+  fluxmanager::CategoryDialogSeed seed;
+  seed.parent_id = current_category_id_ > 0 ? current_category_id_ : 0;
+  fluxmanager::CategoryDialogResult result;
+  if (!fluxmanager::ShowCategoryDialog(hwnd_, dpi_, false, session_->library(), 0, seed,
+                                       &result)) {
+    return;
+  }
+  if (!session_->AddCategory(result.name, result.parent_id)) {
+    RefreshStatus();
+    return;
+  }
+  RefreshTree();
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+}
+
+void ManagerWindow::RenameCategory() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+  const int64_t id = current_category_id_;
+  if (id <= 0) return;  // 全部/默认分类不可重命名
+  const phrasecore::Category* category = session_->library().FindCategory(id);
+  if (category == nullptr) return;
+
+  fluxmanager::CategoryDialogSeed seed;
+  seed.name = category->name;
+  seed.parent_id = category->parent_id;
+  fluxmanager::CategoryDialogResult result;
+  if (!fluxmanager::ShowCategoryDialog(hwnd_, dpi_, true, session_->library(), id, seed, &result)) {
+    return;
+  }
+  if (!session_->RenameCategory(id, result.name)) {
+    RefreshStatus();
+    return;
+  }
+  RefreshTree();  // 树按 id 还原选中
+}
+
+void ManagerWindow::DeleteCategory() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+  const int64_t id = current_category_id_;
+  if (id <= 0) return;  // 全部/默认分类不可删除
+  const phrasecore::Category* category = session_->library().FindCategory(id);
+  if (category == nullptr) return;
+
+  // 与 Library::DeleteCategory 的实现一致：只统计直接成员 / 直接子分类。
+  size_t phrase_count = 0;
+  for (const phrasecore::Phrase& p : session_->library().phrases) {
+    if (p.category_id == id) ++phrase_count;
+  }
+  size_t child_count = 0;
+  for (const phrasecore::Category& c : session_->library().categories) {
+    if (c.parent_id == id) ++child_count;
+  }
+  const std::wstring content = L"「" + category->name + L"」删除后：" +
+                               std::to_wstring(phrase_count) + L" 条短语将归入默认分类、" +
+                               std::to_wstring(child_count) + L" 个子分类将提升为顶级；此操作不可撤销。";
+  if (!ConfirmDestructive(hwnd_, L"删除分类", content)) return;
+
+  if (!session_->DeleteCategory(id)) {
+    RefreshStatus();
+    return;
+  }
+  RefreshTree();  // 选中项已消失，RefreshTree 会回落到根并回写镜像
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+}
+
+void ManagerWindow::ShowAbout() {
+  if (hwnd_ == nullptr) return;
+  const std::wstring version = fluxmanager::FormatVersion();
+  TaskDialogWrap(hwnd_, L"关于 FluxPhrase", version.c_str(), L"M2 管理窗口", TDCBF_OK_BUTTON);
 }
 
 }  // namespace fluxphrase::app
