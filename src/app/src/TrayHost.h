@@ -5,7 +5,9 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <string>
+#include <utility>
 
 #include "fluxtray/Tray.h"
 
@@ -26,6 +28,9 @@ class TrayHost {
   // 消息循环；返回退出码（WM_QUIT 的 wParam）。
   int Run();
 
+  // 托盘「管理编辑器」菜单项 / 双击图标时触发；由 main 接线到 ManagerWindow::Show。
+  void SetOnOpenManager(std::function<void()> fn) { on_open_manager_ = std::move(fn); }
+
  private:
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
   LRESULT HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -33,6 +38,7 @@ class TrayHost {
   HWND hwnd_ = nullptr;
   UINT taskbar_created_ = 0;   // RegisterWindowMessageW(L"TaskbarCreated")
   bool menu_active_ = false;   // 菜单弹出期间禁止重入
+  std::function<void()> on_open_manager_;
   fluxphrase::tray::TrayIcon tray_;
 };
 

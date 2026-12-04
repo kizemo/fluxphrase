@@ -1,4 +1,4 @@
-﻿// FluxPhrase M1 入口。顺序固定：--help → 单实例 → 配置 → 日志 → 托盘宿主 + 消息循环。
+﻿// FluxPhrase M2 入口。顺序固定：--help → 单实例 → 命令行 → 配置 → 日志 → 库 → 托盘宿主 + 消息循环。
 // SubSystem=Windows（EntryPointName=wWinMainCRTStartup），无控制台；
 // --help 优先附着父进程控制台输出用法，无控制台时退化为弹窗。
 
@@ -7,38 +7,51 @@
 
 #include <cwchar>
 #include <string>
+#include <vector>
 
+#include "ManagerWindow.h"
 #include "TrayHost.h"
 #include "fluxconfig/Config.h"
 #include "fluxlogging/Logging.h"
+#include "fluxmanager/Cli.h"
+#include "fluxmanager/Paths.h"
+#include "fluxmanager/Session.h"
 #include "fluxtray/Tray.h"
+#include "phrasecore/Model.h"
 
 namespace {
 
 constexpr wchar_t kUsage[] =
-    L"FluxPhrase — 系统级短语宿主（M1：托盘常驻）\r\n"
+    L"FluxPhrase — 系统级短语宿主（M2：管理器窗口）\r\n"
     L"\r\n"
     L"用法:\r\n"
-    L"  FluxPhrase.exe          启动并常驻托盘（单实例；已有实例时静默退出，退出码 0）\r\n"
-    L"  FluxPhrase.exe --help   显示本帮助并退出（退出码 0）\r\n"
+    L"  FluxPhrase.exe                   启动并常驻托盘（单实例；已有实例时静默退出，退出码 0）\r\n"
+    L"  FluxPhrase.exe --data-dir <目录> 使用指定目录下的 config.yaml 与 phrases.yaml\r\n"
+    L"  FluxPhrase.exe --help            显示本帮助并退出（退出码 0）\r\n"
     L"\r\n"
     L"配置: %APPDATA%\\FluxPhrase\\config.yaml\r\n"
     L"      log_level: debug/info/warn/error（默认 error；改配置需重启生效）\r\n"
     L"日志: %LOCALAPPDATA%\\FluxPhrase\\logs\\fluxphrase.log\r\n";
 
-bool WantsHelp(PWSTR cmd_line) {
+// 真实命令行参数（不含 argv[0]，符合 ParseCommandLine 契约）。
+// 必须走 GetCommandLineW()：wWinMain 的 lpCmdLine 已经去掉程序名，
+// 再按「跳过 argv[0]」处理会吞掉首个真实参数（--data-dir <目录> 退化成只剩目录，
+// 进而被 ParseCommandLine 判为 unknown option）。
+std::vector<std::wstring> CommandLineArgs() {
+  std::vector<std::wstring> args;
   int argc = 0;
-  LPWSTR* argv = CommandLineToArgvW(cmd_line, &argc);
-  if (argv == nullptr) return false;
-  bool help = false;
-  for (int i = 0; i < argc; ++i) {
-    if (lstrcmpW(argv[i], L"--help") == 0) {
-      help = true;
-      break;
-    }
-  }
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  if (argv == nullptr) return args;
+  for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
   LocalFree(argv);
-  return help;
+  return args;
+}
+
+bool WantsHelp(const std::vector<std::wstring>& args) {
+  for (const std::wstring& arg : args) {
+    if (arg == L"--help") return true;
+  }
+  return false;
 }
 
 void PrintUsage() {
@@ -54,11 +67,14 @@ void PrintUsage() {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmd_line, int) {
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
   using namespace fluxphrase;
 
+  // 命令行参数只解析一次，--help 与后续 ParseCommandLine 共用。
+  const std::vector<std::wstring> args = CommandLineArgs();
+
   // 0) --help：纯查询，不建目录/文件、不取单实例锁；已有实例在跑时也可用。
-  if (WantsHelp(cmd_line)) {
+  if (WantsHelp(args)) {
     PrintUsage();
     return 0;
   }
@@ -80,9 +96,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmd_line, int) {
     return 0;
   }
 
-  // 2) 配置：缺失 ⇒ SaveConfig 写默认；损坏（文件存在但 Load 失败）⇒ BackupAndWriteDefault。
+  // 2) 命令行：--data-dir 决定配置/短语库位置；--import/--export 由 Task 7 接线。
+  fluxmanager::Options opts;
+  {
+    std::wstring cli_error;
+    const fluxmanager::ParseResult parsed =
+        fluxmanager::ParseCommandLine(args, &opts, &cli_error);
+    if (parsed == fluxmanager::ParseResult::Help) {
+      PrintUsage();
+      return 0;
+    }
+    if (parsed == fluxmanager::ParseResult::Error) {
+      MessageBoxW(nullptr, cli_error.c_str(), L"FluxPhrase", MB_OK | MB_ICONERROR);
+      return 2;
+    }
+  }
+
+  // 3) 配置：缺失 ⇒ SaveConfig 写默认；损坏（文件存在但 Load 失败）⇒ BackupAndWriteDefault。
   config::Config cfg;
-  const std::wstring cfg_path = config::DefaultConfigPath();
+  const std::wstring cfg_path = opts.data_dir.empty()
+                                    ? config::DefaultConfigPath()
+                                    : fluxmanager::JoinPath(opts.data_dir, L"config.yaml");
   if (!cfg_path.empty()) {  // 取不到 APPDATA 时返回空串：跳过读写，用内存默认值
     if (!config::LoadConfig(cfg_path, cfg)) {
       if (GetFileAttributesW(cfg_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -93,7 +127,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmd_line, int) {
     }
   }
 
-  // 3) 日志：级别来自配置（默认 error，D6）。
+  // 4) 日志：级别来自配置（默认 error，D6）。
   // 实际 API：ParseLevel(text, Level* out) 返回 bool（brief 草图的 bool* 第二参不编译）。
   logging::Logger logger;
   logging::Level level = logging::Level::kError;
@@ -104,13 +138,52 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmd_line, int) {
   logger.Open(logging::DefaultLogPath(), level);
   logger.Write(level, L"FluxPhrase 启动，单实例已获取");
 
-  // 4) 托盘宿主 + 消息循环。
+  // 5) 短语库：缺文件视为空库（不备份、不写盘）；损坏则备份后按空库继续。
+  std::wstring lib_path;
+  if (!opts.data_dir.empty()) {
+    lib_path = fluxmanager::JoinPath(opts.data_dir, L"phrases.yaml");
+  } else if (!cfg_path.empty()) {
+    lib_path = fluxmanager::PhrasesPathFor(cfg_path);
+  } else {
+    lib_path = L"phrases.yaml";
+  }
+  phrasecore::Library library;
+  if (GetFileAttributesW(lib_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    if (!phrasecore::LoadLibrary(lib_path, library)) {
+      phrasecore::BackupCorruptFile(lib_path);
+      library = phrasecore::Library{};
+      logger.Write(level, L"短语库解析失败，已备份并回退空库: " + lib_path);
+    }
+  }
+  fluxmanager::Session session(library, lib_path);
+
+  // 6) 管理器窗口：懒创建；托盘「管理编辑器」/ 双击图标时显示。
+  app::ManagerWindow manager;
+  manager.SetSession(&session);
+
+  // 7) 托盘宿主 + 消息循环。
   app::TrayHost host;
+  host.SetOnOpenManager([&manager]() {
+    std::wstring window_error;
+    if (!manager.Show(GetModuleHandleW(nullptr), &window_error)) {
+      MessageBoxW(nullptr, window_error.c_str(), L"FluxPhrase", MB_OK | MB_ICONERROR);
+    }
+  });
   if (!host.Start(&err)) {
     logger.Write(logging::Level::kError, L"托盘宿主启动失败: " + err);
     return 3;
   }
   logger.Write(level, L"托盘图标已注册");
+
+  // 探针可见性：给了 --data-dir 且未要求导入/导出时，启动即显示管理器窗口。
+  // Task 7 的 headless 分支（--import/--export）必须优先于此。
+  if (!opts.data_dir.empty() && opts.import_path.empty() && opts.export_path.empty()) {
+    std::wstring window_error;
+    if (!manager.Show(GetModuleHandleW(nullptr), &window_error)) {
+      logger.Write(logging::Level::kError, L"管理器窗口创建失败: " + window_error);
+    }
+  }
+
   const int rc = host.Run();
   logger.Write(level, L"FluxPhrase 退出");
   return rc;

@@ -72,6 +72,10 @@ LRESULT TrayHost::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (msg == kTrayCallbackMessage) {
     // 传统托盘回调（NOTIFYICONDATAW.uVersion = 0）：lParam 是鼠标消息。
     const UINT mouse = static_cast<UINT>(lp);
+    if (mouse == WM_LBUTTONDBLCLK) {
+      if (on_open_manager_) on_open_manager_();
+      return 0;
+    }
     if (mouse == WM_RBUTTONUP || mouse == WM_CONTEXTMENU) {
       if (menu_active_) return 0;  // 菜单模态期间不重入
       menu_active_ = true;
@@ -82,8 +86,10 @@ LRESULT TrayHost::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       menu_active_ = false;
       if (cmd == static_cast<int>(fluxphrase::tray::MenuCommand::kExit)) {
         DestroyWindow(hwnd);  // ⇒ WM_DESTROY ⇒ PostQuitMessage
+      } else if (cmd == static_cast<int>(fluxphrase::tray::MenuCommand::kOpenManager)) {
+        if (on_open_manager_) on_open_manager_();
       }
-      // kOpenManager / kOpenSettings：M1 无管理窗口（M2/M5 交付），暂为空操作。
+      // kOpenSettings：M5 交付前为空操作。
     }
     return 0;
   }
