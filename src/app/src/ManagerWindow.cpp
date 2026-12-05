@@ -302,9 +302,6 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
   // 派发」——此时本线程输入队列的 QS_LBUTTON 还置位，系统不接受「把前台交给别的进程」。
   // ⇒ 请求激活之前必须先了结手势（泵消息，把挂起的 UP 派发掉）。
   SettleMouseGesture(200, 0);
-  // 捕获一并交还（§21.15 起保留的防御）：让 comctl32 在窗口还活着的时候走完
-  // WM_CAPTURECHANGED。Enter 路径本来就没有捕获，这一句对它无副作用。
-  if (list_ != nullptr && GetCapture() == list_) ReleaseCapture();
 
   // F15 实证顺序：交还焦点 → 隐藏本窗口 → 注入。顺序不能换：
   // 焦点还留在本窗口时注入，内容会打进自己。
@@ -508,33 +505,13 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
 
     case kMsgDeliverRow: {
       // 双击已从 comctl32 的鼠标帧解耦到这里：栈上不再有 comctl32 帧。
-      // 下面两道保险是排查崩溃期间加的（当时怀疑 comctl32 在「持有捕获、按键未释放、
-      // 窗口却消失」时继续跑它的鼠标状态机）。§21.16 已把那轮崩溃定性为验收脚本
-      // 跨进程回读状态栏自伤、产品侧无缺陷 ⇒ 这两道保险是否仍必要未验证，先保留，
-      // 待独立实验判定后再决定去留。
-      // 前提不变：NM_DBLCLK 到达时第二个 WM_LBUTTONDOWN 已被处理，ListView 已 SetCapture，
-      // 物理键还没松。这个状态下切前台或隐藏窗口最危险。两条硬前提，缺一不可：
-      //  ① 等物理键真的松开。GetAsyncKeyState 读硬件状态，不依赖消息队列，不需要泵消息；
-      //  ② 趁窗口仍可见、按键已松开，把这一帧残留的消息（双击序列最后一个 WM_LBUTTONUP、
-      //     重绘、悬停）当场派发干净，别把它们留到 SW_HIDE 之后去打一个已消失的 listview。
-      for (int waited = 0; waited < 1000; waited += 5) {
-        if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) break;
-        Sleep(5);
-      }
-      MSG pending;
-      while (PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE)) {
-        if (pending.message == WM_QUIT) {
-          PostQuitMessage(static_cast<int>(pending.wParam));
-          return 0;
-        }
-        TranslateMessage(&pending);
-        DispatchMessageW(&pending);
-      }
-      // ③ 等鼠标手势彻底了结（§21.19）：双击序列的最后一个 WM_LBUTTONUP 可能在
-      //    上面那次排空之后才到；只要它还没被本线程派发，队列里就还挂着 WM_LBUTTONUP，
-      //    向别的进程请求激活会被系统挂起（前台短暂为 NULL）⇒ 上屏在切前台那步失败。
-      //    这里照旧泵消息，直到队列里不再挂 WM_LBUTTONUP，并留 30ms 缓冲给系统输入线程。
-      const bool settled = SettleMouseGesture(300, 30);
+      // 等鼠标手势彻底了结（§21.19）：双击序列的最后一个 WM_LBUTTONUP 只要还没被
+      // 本线程派发，队列里就还挂着它，向别的进程请求激活会被系统挂起（前台短暂为
+      // NULL）⇒ 上屏在切前台那步失败。这里泵消息直到队列不再挂 WM_LBUTTONUP，
+      // 并留 30ms 缓冲给系统输入线程；这一帧残留的重绘/悬停消息也随泵一并派发干净。
+      // 排查崩溃期加的「等物理键松开 + 排空残留消息」两道保险已撤：§21.16 定性那轮
+      // 崩溃是验收脚本自伤、产品侧无缺陷，手势了结统一由 SettleMouseGesture 负责。
+      SettleMouseGesture(300, 30);
       ActivatePhraseAt(static_cast<int>(wp));
       return 0;
     }
