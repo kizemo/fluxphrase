@@ -160,6 +160,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
   // 6) 管理器窗口：懒创建；托盘「管理编辑器」/ 双击图标时显示。
   app::ManagerWindow manager;
   manager.SetSession(&session);
+  manager.SetInjectMode(cfg.inject_mode);
 
   // 7) 托盘宿主 + 消息循环。
   app::TrayHost host;

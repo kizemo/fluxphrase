@@ -11,6 +11,7 @@
 #include "CategoryDialog.h"
 #include "DragSort.h"
 #include "PhraseDialog.h"
+#include "TextSender.h"
 #include "UiSupport.h"
 #include "fluxmanager/DialogLogic.h"
 #include "fluxmanager/Layout.h"
@@ -21,6 +22,10 @@ namespace fluxphrase::app {
 namespace {
 
 constexpr wchar_t kWindowClass[] = L"FluxPhraseManagerWindow";
+// 双击上屏的解耦消息。comctl32 在自己的鼠标帧内派发 NM_DBLCLK；在通知栈上直接切前台
+// 并泵消息，剩余鼠标/重绘消息会被重入派回 ListView（排查期间观测到过 AppCrash）。
+// 双击只投递本消息，等鼠标帧完整退栈后再真正上屏。
+constexpr UINT kMsgDeliverRow = WM_APP + 1;
 // _WIN32_WINNT=0x0600 下 commctrl.h 不提供 WM_DPICHANGED 宏（0x02E0），手写常量。
 constexpr UINT kDpiChangedMessage = 0x02E0;
 
@@ -93,11 +98,45 @@ HTREEITEM FindNodeByParam(HWND tree, HTREEITEM start, int64_t want) {
 
 }  // namespace
 
+namespace {
+
+// 本进程的窗口不是宿主：管理器自身、对话框、托盘窗口都要排除。
+bool IsOwnProcessWindow(HWND wnd) {
+  if (wnd == nullptr) return false;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(wnd, &pid);
+  return pid == GetCurrentProcessId();
+}
+
+// host 是否在前台：前台可能是 host 的子窗口（输入框）或被它拥有的弹窗。
+bool IsForegroundOf(HWND host) {
+  if (host == nullptr) return false;
+  HWND fg = GetForegroundWindow();
+  if (fg == nullptr) return false;
+  if (fg == host) return true;
+  return GetAncestor(fg, GA_ROOT) == host;
+}
+
+}  // namespace
+
+// WinEvent 回调是静态函数，需要一条回到实例的路；管理器窗口进程内唯一。
+// 析构时清空，避免回调打到已销毁的对象。
+static ManagerWindow* g_self = nullptr;
+
 ManagerWindow::~ManagerWindow() {
+  if (fg_hook_ != nullptr) {
+    UnhookWinEvent(fg_hook_);
+    fg_hook_ = nullptr;
+  }
   if (list_ != nullptr && list_proc_ != nullptr) {
     SetWindowLongPtrW(list_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(list_proc_));
     list_proc_ = nullptr;
   }
+  if (tree_ != nullptr && tree_proc_ != nullptr) {
+    SetWindowLongPtrW(tree_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(tree_proc_));
+    tree_proc_ = nullptr;
+  }
+  if (g_self == this) g_self = nullptr;
   if (font_ != nullptr) {
     DeleteObject(font_);
     font_ = nullptr;
@@ -118,6 +157,9 @@ int ManagerWindow::SystemDpi() const {
 
 bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
   if (hwnd_ != nullptr) {
+    // 从宿主点回管理器时前台已是自己，缓存里必须留着上一个外部窗口；
+    // IsOwnProcessWindow 会挡掉自己，所以这里照记不误。
+    NoteExternalForeground(GetForegroundWindow());
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
     return true;
@@ -156,10 +198,153 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     if (error != nullptr) *error = L"管理器窗口创建失败";
     return false;
   }
+  // 建窗前记一次前台：随后的 SetForegroundWindow 会把前台换成自己。
+  NoteExternalForeground(GetForegroundWindow());
   ShowWindow(hwnd_, SW_SHOW);
   UpdateWindow(hwnd_);
   SetForegroundWindow(hwnd_);
+  if (g_self == nullptr) g_self = this;
+  // 之后用户点进任何外部窗口，WinEvent 都会把宿主更新成最新的那个。
+  if (fg_hook_ == nullptr) {
+    fg_hook_ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
+                               &ManagerWindow::OnForegroundEvent, 0, 0,
+                               WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  }
   return true;
+}
+
+// ---- 上屏（M4 前置能力；本轮按用户要求提前落地）----
+
+void ManagerWindow::NoteExternalForeground(HWND hwnd) {
+  if (hwnd == nullptr) return;
+  if (IsOwnProcessWindow(hwnd)) return;  // 自己的窗口不是宿主
+  host_window_ = hwnd;
+}
+
+void CALLBACK ManagerWindow::OnForegroundEvent(HWINEVENTHOOK, DWORD event, HWND hwnd,
+                                               LONG id_object, LONG id_child, DWORD, DWORD) {
+  if (event != EVENT_SYSTEM_FOREGROUND) return;
+  if (id_object != OBJID_WINDOW || id_child != CHILDID_SELF) return;
+  if (g_self == nullptr) return;
+  g_self->NoteExternalForeground(hwnd);
+}
+
+HWND ManagerWindow::ResolveHostWindow() const {
+  if (host_window_ == nullptr || !IsWindow(host_window_)) return nullptr;
+  if (IsOwnProcessWindow(host_window_)) return nullptr;
+  return host_window_;
+}
+
+bool ManagerWindow::WaitForForeground(HWND host, int timeout_ms) {
+  if (host == nullptr) return false;
+  const ULONGLONG deadline = GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
+  // 纯轮询，绝不泵消息。
+  // 实测归因（§21.14 与 §21.15）：把 NM_DBLCLK 改成 PostMessageW 解耦后，崩溃点一字未变，
+  // 仍是 COMCTL32.dll 0x1184ba / 0xc000041d。说明病灶不是「通知栈重入」本身，而是双击后的
+  // 竞态窗口里任何一次 PeekMessageW + DispatchMessageW —— 它会把这一帧残留的鼠标/重绘消息
+  // 当场派回 comctl32。切前台是跨线程操作，本线程不需要泵消息配合；排队消息留给主循环，
+  // 等本函数退出后再正常派发，顺序和栈都回到 comctl32 期望的样子。
+  for (;;) {
+    if (IsForegroundOf(host)) return true;
+    if (GetTickCount64() >= deadline) return false;
+    Sleep(5);
+  }
+}
+
+bool ManagerWindow::DeliverText(const std::wstring& text) {
+  if (hwnd_ == nullptr || text.empty()) return false;
+  HWND host = ResolveHostWindow();
+  if (host == nullptr) {
+    if (status_ != nullptr) {
+      SetStatusText(status_, L"上屏失败：没有记录到宿主窗口，请先点一下要输入的输入框再打开 FluxPhrase");
+    }
+    return false;
+  }
+
+  // F15 实证顺序：交还焦点 → 隐藏本窗口 → 注入。顺序不能换：
+  // 焦点还留在本窗口时注入，内容会打进自己。
+  SetForegroundWindow(host);
+  bool ready = WaitForForeground(host, 300);
+  if (!ready) {
+    // 前台锁：本进程刚刚还是前台，切换偶尔被拒；重试一次（best-effort）。
+    SetForegroundWindow(host);
+    ready = WaitForForeground(host, 300);
+  }
+  if (!ready) {
+    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：没能把焦点交还给原窗口");
+    return false;
+  }
+  // 复核：等待期间用户可能已把焦点挪到别的窗口。此时既不该隐藏自己（会被当成崩溃），
+  // 更不能注入——SendTextToForeground 打的是「当前前台」，盲打会把内容写进别人窗口。
+  if (!IsForegroundOf(host)) {
+    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：焦点已切到其他窗口，已取消");
+    return false;
+  }
+
+  // 双击路径可能把 ListView 的鼠标捕获一路带到这里：先把捕获交还系统，让 comctl32 在
+  // 窗口还活着的时候走完 WM_CAPTURECHANGED。（排查崩溃期间加的保险；§21.15 当时把
+  // 「带着捕获隐藏窗口」判为 COMCTL32 0x1184ba 的触发条件，§21.16 已把那轮崩溃改判为
+  // 验收脚本跨进程回读状态栏自伤 ⇒ 本句现在是否仍必要未验证，先保留。
+  // Enter 路径本来就没有捕获，这一句对它无副作用。
+  if (list_ != nullptr && GetCapture() == list_) ReleaseCapture();
+  ShowWindow(hwnd_, SW_HIDE);  // 自动关闭：常驻托盘，只隐藏不销毁（与 WM_CLOSE 同语义）
+  // 隐藏前台窗口可能让前台短暂变成 0 或别人：注入前再确认一次，否则内容会打到任意窗口。
+  if (!WaitForForeground(host, 120)) {
+    ShowWindow(hwnd_, SW_SHOW);
+    SetForegroundWindow(hwnd_);
+    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：隐藏后焦点未能交还给原窗口");
+    return false;
+  }
+  std::wstring used;
+  if (!SendTextToForeground(text, inject_mode_, &used)) {
+    ShowWindow(hwnd_, SW_SHOW);
+    SetForegroundWindow(hwnd_);
+    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：无法写入宿主窗口");
+    return false;
+  }
+  return true;
+}
+
+bool ManagerWindow::ActivatePhraseAt(int row) {
+  if (session_ == nullptr || list_ == nullptr || row < 0) return false;
+  if (row >= ListView_GetItemCount(list_)) return false;
+  LVITEMW item{};
+  item.mask = LVIF_PARAM;
+  item.iItem = row;
+  if (!ListView_GetItem(list_, &item)) return false;
+  const int64_t id = static_cast<int64_t>(item.lParam);
+  const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
+  if (phrase == nullptr || phrase->content.empty()) {
+    if (status_ != nullptr) SetStatusText(status_, L"这条短语没有可以上屏的内容");
+    return false;
+  }
+  return DeliverText(phrase->content);
+}
+
+bool ManagerWindow::SendSelectedPhrase() {
+  if (session_ == nullptr || list_ == nullptr) return false;
+  int row = ListView_GetNextItem(list_, -1, LVNI_SELECTED);
+  if (row < 0) row = ListView_GetNextItem(list_, -1, LVNI_FOCUSED);
+  if (row < 0 && ListView_GetItemCount(list_) > 0) row = 0;
+  return ActivatePhraseAt(row);
+}
+
+void ManagerWindow::FocusTree() {
+  if (tree_ == nullptr) return;
+  HTREEITEM sel = TreeView_GetSelection(tree_);
+  if (sel == nullptr) sel = TreeView_GetRoot(tree_);
+  if (sel != nullptr) TreeView_SelectItem(tree_, sel);
+  SetFocus(tree_);
+}
+
+void ManagerWindow::FocusList() {
+  if (list_ == nullptr) return;
+  SetFocus(list_);
+  // RefreshList 不设选中；焦点进列表时补第一行，保证「上下调整选中」总有起点。
+  if (ListView_GetItemCount(list_) > 0 && ListView_GetNextItem(list_, -1, LVNI_SELECTED) < 0) {
+    ListView_SetItemState(list_, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    ListView_EnsureVisible(list_, 0, FALSE);
+  }
 }
 
 LRESULT CALLBACK ManagerWindow::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -282,6 +467,34 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       return 0;
     }
 
+    case kMsgDeliverRow: {
+      // 双击已从 comctl32 的鼠标帧解耦到这里：栈上不再有 comctl32 帧。
+      // 下面两道保险是排查崩溃期间加的（当时怀疑 comctl32 在「持有捕获、按键未释放、
+      // 窗口却消失」时继续跑它的鼠标状态机）。§21.16 已把那轮崩溃定性为验收脚本
+      // 跨进程回读状态栏自伤、产品侧无缺陷 ⇒ 这两道保险是否仍必要未验证，先保留，
+      // 待独立实验判定后再决定去留。
+      // 前提不变：NM_DBLCLK 到达时第二个 WM_LBUTTONDOWN 已被处理，ListView 已 SetCapture，
+      // 物理键还没松。这个状态下切前台或隐藏窗口最危险。两条硬前提，缺一不可：
+      //  ① 等物理键真的松开。GetAsyncKeyState 读硬件状态，不依赖消息队列，不需要泵消息；
+      //  ② 趁窗口仍可见、按键已松开，把这一帧残留的消息（双击序列最后一个 WM_LBUTTONUP、
+      //     重绘、悬停）当场派发干净，别把它们留到 SW_HIDE 之后去打一个已消失的 listview。
+      for (int waited = 0; waited < 1000; waited += 5) {
+        if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) break;
+        Sleep(5);
+      }
+      MSG pending;
+      while (PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE)) {
+        if (pending.message == WM_QUIT) {
+          PostQuitMessage(static_cast<int>(pending.wParam));
+          return 0;
+        }
+        TranslateMessage(&pending);
+        DispatchMessageW(&pending);
+      }
+      ActivatePhraseAt(static_cast<int>(wp));
+      return 0;
+    }
+
     case WM_NOTIFY: {
       auto* hdr = reinterpret_cast<NMHDR*>(lp);
       if (hdr == nullptr) return 0;
@@ -291,6 +504,15 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       }
       // 原地拖拽起点：LVN_BEGINDRAG 的 lParam 是 NMLISTVIEW（官方文档：只有 iItem 有效，
       // 其余成员为 0），它才是被拖行的权威来源；起点坐标另取 GetCursorPos，仅供插入线几何用。
+      // 双击行 = 上屏（用户核心交互）。lParam 是 NMITEMACTIVATE，iItem = 双击行。
+      if (hdr->hwndFrom == list_ && hdr->code == NM_DBLCLK) {
+        auto* nmia = reinterpret_cast<LPNMITEMACTIVATE>(lp);
+        const int row = nmia != nullptr ? nmia->iItem : -1;
+        // 不在这里直接上屏：本通知仍在 comctl32 的鼠标派发帧内，切前台+泵消息会
+        // 重入 comctl32（见 kMsgDeliverRow 注释）。只把行号投递出去，立即退栈。
+        if (row >= 0) PostMessageW(hwnd, kMsgDeliverRow, static_cast<WPARAM>(row), 0);
+        return 0;
+      }
       if (hdr->hwndFrom == list_ && hdr->code == LVN_BEGINDRAG) {
         auto* nmv = reinterpret_cast<LPNMLISTVIEW>(lp);
         POINT screen{};
@@ -337,6 +559,10 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       return 0;
 
     case WM_DESTROY:
+      if (fg_hook_ != nullptr) {
+        UnhookWinEvent(fg_hook_);
+        fg_hook_ = nullptr;
+      }
       if (hwnd_ == hwnd) hwnd_ = nullptr;
       return 0;
 
@@ -419,6 +645,13 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
     list_proc_ = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(list_, GWLP_WNDPROC,
                           reinterpret_cast<LONG_PTR>(&ManagerWindow::ListSubclassProc)));
+  }
+
+  if (tree_ != nullptr) {
+    // 左右切焦点必须吃掉树自己的 VK_LEFT（折叠）/VK_RIGHT（展开）语义，故同样子类化。
+    tree_proc_ = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(tree_, GWLP_WNDPROC,
+                          reinterpret_cast<LONG_PTR>(&ManagerWindow::TreeSubclassProc)));
   }
 
   empty_ = CreateWindowExW(0, L"STATIC", L"",
@@ -915,11 +1148,67 @@ LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
   if (parent != nullptr) {
     self = reinterpret_cast<ManagerWindow*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
   }
-  if (self != nullptr && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) &&
-      (wp == VK_UP || wp == VK_DOWN) && (GetKeyState(VK_MENU) & 0x8000) != 0) {
-    if (self->OnSortHotkey(wp == VK_UP ? -1 : +1)) return 0;
+  if (self != nullptr && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)) {
+    const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
+    const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    // Alt+Up / Alt+Down：排序（Task 6）。
+    if ((wp == VK_UP || wp == VK_DOWN) && alt) {
+      if (self->OnSortHotkey(wp == VK_UP ? -1 : +1)) return 0;
+    }
+    if (!alt && !ctrl) {
+      // 左右 = 焦点在「短语列表」与「分类树」之间切换。报表视图下左右本来只挪列，
+      // 用户要的焦点切换收不到任何消息，所以这里直接吃掉。
+      if (wp == VK_LEFT) {
+        self->FocusTree();
+        return 0;
+      }
+      if (wp == VK_RIGHT) {
+        self->FocusList();
+        return 0;
+      }
+      // 回车 = 上屏（无需鼠标双击）。失败时状态栏已给原因，仍消费按键避免系统提示音。
+      if (wp == VK_RETURN) {
+        self->SendSelectedPhrase();
+        return 0;
+      }
+      if (wp == VK_ESCAPE) {
+        ShowWindow(self->hwnd_, SW_HIDE);
+        return 0;
+      }
+    }
   }
   WNDPROC original = self != nullptr ? self->list_proc_ : nullptr;
+  if (original != nullptr) return CallWindowProcW(original, hwnd, msg, wp, lp);
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+LRESULT CALLBACK ManagerWindow::TreeSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  HWND parent = GetParent(hwnd);
+  ManagerWindow* self = nullptr;
+  if (parent != nullptr) {
+    self = reinterpret_cast<ManagerWindow*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
+  }
+  if (self != nullptr && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) &&
+      (GetKeyState(VK_MENU) & 0x8000) == 0 && (GetKeyState(VK_CONTROL) & 0x8000) == 0) {
+    // 上下留给树自己（上下选分类、展开折叠）；左右一律切焦点：右离开树去列表。
+    if (wp == VK_RIGHT) {
+      self->FocusList();
+      return 0;
+    }
+    if (wp == VK_LEFT) {
+      self->FocusTree();  // 已在树上：吃掉左键，避免它顺手折叠当前分类
+      return 0;
+    }
+    if (wp == VK_RETURN) {
+      self->FocusList();
+      return 0;
+    }
+    if (wp == VK_ESCAPE) {
+      ShowWindow(self->hwnd_, SW_HIDE);
+      return 0;
+    }
+  }
+  WNDPROC original = self != nullptr ? self->tree_proc_ : nullptr;
   if (original != nullptr) return CallWindowProcW(original, hwnd, msg, wp, lp);
   return DefWindowProcW(hwnd, msg, wp, lp);
 }

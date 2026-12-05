@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fluxmanager/Session.h"
@@ -24,6 +25,9 @@ class ManagerWindow {
   ManagerWindow& operator=(const ManagerWindow&) = delete;
 
   void SetSession(fluxmanager::Session* session) { session_ = session; }
+
+  // config.yaml 的 inject_mode："clipboard"（默认）/ "sendinput"。
+  void SetInjectMode(std::wstring mode) { inject_mode_ = std::move(mode); }
 
   // 注册窗口类（幂等）并按需创建窗口，随后显示到前台。失败返回 false 并写 *error。
   bool Show(HINSTANCE instance, std::wstring* error);
@@ -60,6 +64,23 @@ class ManagerWindow {
   void SelectPhrase(int64_t id);
   int SystemDpi() const;
 
+  // ---- 上屏（M4 前置；本轮按用户要求提前落地）----
+  // 双击列表行 / 列表内 Enter：把短语内容注入宿主窗口，随后隐藏本窗口（= 自动关闭）。
+  bool SendSelectedPhrase();
+  bool ActivatePhraseAt(int row);
+  bool DeliverText(const std::wstring& text);
+  // 宿主 = 最近一次「不属于本进程」的前台窗口：经 WinEvent 钩子持续记录，
+  // Show() 时再兜底记一次（用户点进本窗口后 GetForegroundWindow 只剩自己）。
+  HWND ResolveHostWindow() const;
+  static bool WaitForForeground(HWND host, int timeout_ms);
+  void NoteExternalForeground(HWND hwnd);
+  static void CALLBACK OnForegroundEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
+                                         LONG id_object, LONG id_child, DWORD thread, DWORD time);
+
+  // 键盘导航：左 = 分类树，右 = 短语列表；回车 = 上屏，Esc = 关闭。
+  void FocusTree();
+  void FocusList();
+
   // ---- 排序（Task 6）----
   // 1104 / 1105：scope 一律按「被移动短语自身 category_id 的全量成员」构造（D-4），
   // 顺序未变（已在边界）则零副作用：不写盘、不改选中。
@@ -78,6 +99,8 @@ class ManagerWindow {
 
   // Alt+Up/Down 的键盘消息落在有焦点的列表控件上，父窗口收不到，故子类化列表截获。
   static LRESULT CALLBACK ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+  // 左右切换焦点要吃掉树自己的 VK_LEFT/VK_RIGHT 语义，故树也子类化。
+  static LRESULT CALLBACK TreeSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
   HWND hwnd_ = nullptr;
   HWND search_ = nullptr;
@@ -90,6 +113,11 @@ class ManagerWindow {
   bool syncing_tree_ = false;
   // 树当前选中分类的镜像：-1 全部、0 默认、>0 真实分类（命令路由用）。
   int64_t current_category_id_ = -1;
+
+  // 上屏簿记。
+  std::wstring inject_mode_ = L"clipboard";
+  HWND host_window_ = nullptr;  // 最近一次外部前台窗口
+  HWINEVENTHOOK fg_hook_ = nullptr;
 
   // 拖拽簿记：DragSort 纯函数负责决策，这里只保存「本次拖拽」的输入与状态。
   enum class DragKind { kNone, kList, kTree };
@@ -106,6 +134,7 @@ class ManagerWindow {
   bool drag_same_scope_ = true;          // 命中项是否同 scope（跨父级 = 只提示不执行）
   bool drag_mark_shown_ = false;         // 插入线是否需要清除
   WNDPROC list_proc_ = nullptr;          // 列表原窗口过程（析构时还原）
+  WNDPROC tree_proc_ = nullptr;          // 树原窗口过程（析构时还原）
 
   fluxmanager::Session* session_ = nullptr;
 };
