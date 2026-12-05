@@ -117,6 +117,42 @@ bool IsForegroundOf(HWND host) {
   return GetAncestor(fg, GA_ROOT) == host;
 }
 
+// §21.19：把挂起的消息派发干净，并等「鼠标手势彻底了结」这件事成立。
+// 背景：双击序列的最后一个 WM_LBUTTONUP 若还没被本线程派发（或系统输入线程还没把
+// 这次点击处理完），此时向别的进程请求「把前台交回来」会被系统挂起（前台短暂变成
+// NULL）⇒ 切前台那一步必然超时 ⇒ 上屏失败（实测约 1/8 概率，双击路径专属）。
+// 两个条件都要满足：
+//   ① 本线程队列里不再挂 WM_LBUTTONUP（= 左键松开已被本线程派发）；
+//   ② 再给系统一小段缓冲（min_settle_ms），让输入线程把这次点击彻底收尾。
+// GetAsyncKeyState 读的是全局物理状态、不反映本线程队列 ⇒ 队列侧只能直接探测消息。
+// 注意：不能用 GetQueueStatus() & QS_LBUTTON —— 本工程 WINVER 下 QS_LBUTTON 未声明、
+// GetQueueStatus 还需要显式 flags 参数（§21.19 门禁编译红就是这个原因）。
+bool PendingLeftButtonUp() {
+  MSG probe;
+  return PeekMessageW(&probe, nullptr, WM_LBUTTONUP, WM_LBUTTONUP, PM_NOREMOVE) != FALSE;
+}
+
+bool SettleMouseGesture(int timeout_ms, int min_settle_ms) {
+  const ULONGLONG deadline = GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
+  const ULONGLONG start = GetTickCount64();
+  for (;;) {
+    MSG msg;
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) {
+        PostQuitMessage(static_cast<int>(msg.wParam));
+        return false;
+      }
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+    const ULONGLONG now = GetTickCount64();
+    const bool quiet = !PendingLeftButtonUp();
+    if (quiet && (now - start) >= static_cast<ULONGLONG>(min_settle_ms)) return true;
+    if (now >= deadline) return false;
+    Sleep(5);
+  }
+}
+
 }  // namespace
 
 // WinEvent 回调是静态函数，需要一条回到实例的路；管理器窗口进程内唯一。
@@ -261,12 +297,22 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
     return false;
   }
 
+  // §21.19 实测（两轮红样本）：切前台这一步失败时前台窗口变成 NULL，激活请求被系统
+  // 挂起 600ms 也不生效。红样本的共同特征是「双击的最后一个 WM_LBUTTONUP 还没被本线程
+  // 派发」——此时本线程输入队列的 QS_LBUTTON 还置位，系统不接受「把前台交给别的进程」。
+  // ⇒ 请求激活之前必须先了结手势（泵消息，把挂起的 UP 派发掉）。
+  SettleMouseGesture(200, 0);
+  // 捕获一并交还（§21.15 起保留的防御）：让 comctl32 在窗口还活着的时候走完
+  // WM_CAPTURECHANGED。Enter 路径本来就没有捕获，这一句对它无副作用。
+  if (list_ != nullptr && GetCapture() == list_) ReleaseCapture();
+
   // F15 实证顺序：交还焦点 → 隐藏本窗口 → 注入。顺序不能换：
   // 焦点还留在本窗口时注入，内容会打进自己。
   SetForegroundWindow(host);
   bool ready = WaitForForeground(host, 300);
   if (!ready) {
-    // 前台锁：本进程刚刚还是前台，切换偶尔被拒；重试一次（best-effort）。
+    // 前台锁：本进程刚刚还是前台，切换偶尔被拒；再了结一次手势后重试（best-effort）。
+    SettleMouseGesture(300, 30);
     SetForegroundWindow(host);
     ready = WaitForForeground(host, 300);
   }
@@ -280,13 +326,6 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
     if (status_ != nullptr) SetStatusText(status_, L"上屏失败：焦点已切到其他窗口，已取消");
     return false;
   }
-
-  // 双击路径可能把 ListView 的鼠标捕获一路带到这里：先把捕获交还系统，让 comctl32 在
-  // 窗口还活着的时候走完 WM_CAPTURECHANGED。（排查崩溃期间加的保险；§21.15 当时把
-  // 「带着捕获隐藏窗口」判为 COMCTL32 0x1184ba 的触发条件，§21.16 已把那轮崩溃改判为
-  // 验收脚本跨进程回读状态栏自伤 ⇒ 本句现在是否仍必要未验证，先保留。
-  // Enter 路径本来就没有捕获，这一句对它无副作用。
-  if (list_ != nullptr && GetCapture() == list_) ReleaseCapture();
   ShowWindow(hwnd_, SW_HIDE);  // 自动关闭：常驻托盘，只隐藏不销毁（与 WM_CLOSE 同语义）
   // 隐藏前台窗口可能让前台短暂变成 0 或别人：注入前再确认一次，否则内容会打到任意窗口。
   if (!WaitForForeground(host, 120)) {
@@ -491,6 +530,11 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         TranslateMessage(&pending);
         DispatchMessageW(&pending);
       }
+      // ③ 等鼠标手势彻底了结（§21.19）：双击序列的最后一个 WM_LBUTTONUP 可能在
+      //    上面那次排空之后才到；只要它还没被本线程派发，队列里就还挂着 WM_LBUTTONUP，
+      //    向别的进程请求激活会被系统挂起（前台短暂为 NULL）⇒ 上屏在切前台那步失败。
+      //    这里照旧泵消息，直到队列里不再挂 WM_LBUTTONUP，并留 30ms 缓冲给系统输入线程。
+      const bool settled = SettleMouseGesture(300, 30);
       ActivatePhraseAt(static_cast<int>(wp));
       return 0;
     }
