@@ -128,6 +128,27 @@ void Layout(SettingsDialogState* state) {
   }
 }
 
+// 存在未提交的热键修改：正在捕获 / 停在占位符 / 已捕获新组合但还没点「保存」。
+bool HotkeyEditPending(const SettingsDialogState* state) {
+  return state->hotkey_capturing || state->hotkey_dirty ||
+         state->hotkey_text != state->seed_hotkey;
+}
+
+// Esc：放弃本次热键修改、退出捕获态并把字段恢复成打开卡片时的原值（seed）；
+// 卡片本身不关，用户改的其它项仍可保存（再按一次 Esc 才取消整卡）。
+// 必须恢复到 seed_hotkey 而不是 hotkey_text：捕获成功那一刻 hotkey_text 已被
+// 覆写成新组合（见 HotkeySubclassProc），冲突未保存时按 Esc 也要回到原值。
+void AbandonHotkeyEdit(SettingsDialogState* state) {
+  if (state == nullptr) return;
+  state->hotkey_capturing = false;
+  state->hotkey_dirty = false;
+  state->hotkey_text = state->seed_hotkey;
+  if (state->hotkey != nullptr) {
+    SetWindowTextW(state->hotkey, state->seed_hotkey.c_str());
+  }
+  ShowHotkeyWarning(state, L"");
+}
+
 // 热键捕获：点击输入框 → 直接按下 Ctrl/Alt/Shift/Win + 键。
 // 捕获期间吞掉字符回显；捕获到合法组合后立刻探测冲突并红字提醒。
 LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id,
@@ -150,12 +171,8 @@ LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, U
       if (!state->hotkey_capturing) break;
       const UINT vk = static_cast<UINT>(wp);
       if (vk == VK_ESCAPE) {
-        // Esc：放弃本次热键修改、退出捕获态并把字段恢复成原值；卡片本身不关，
-        // 用户改的其它项仍可保存（再按一次 Esc 才由父窗口取消整卡）。
-        state->hotkey_capturing = false;
-        state->hotkey_dirty = false;
-        SetWindowTextW(hwnd, state->hotkey_text.c_str());
-        ShowHotkeyWarning(state, L"");
+        // 捕获控件自己收到 Esc（例如焦点不在对话框默认处理路径上）时同样放弃修改。
+        AbandonHotkeyEdit(state);
         return 0;
       }
       if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN ||
@@ -411,6 +428,16 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         return 0;
       }
       if (id == IDCANCEL) {
+        // 装机取证推翻了「键盘 Esc ⇒ IDCANCEL 且 lParam==0」的假设：真机上
+        // IsDialogMessageW 发出的那条 WM_COMMAND 的 lParam 不保证为 0（疑似直接
+        // 点击取消按钮），无法凭 lParam 区分键盘 Esc 与「取消」按钮点击。权威拦截
+        // 在模态循环的原始 WM_KEYDOWN 处（见 ShowSettingsDialog）；这里 lp==0 只
+        // 兜底合成消息。「取消」按钮点击（lParam==按钮句柄）仍按原语义整卡关闭。
+        if (lp == 0 && HotkeyEditPending(state)) {
+          AbandonHotkeyEdit(state);
+          SetFocus(state->hotkey);
+          return 0;
+        }
         state->done = true;
         return 0;
       }
@@ -428,6 +455,12 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
 
     case WM_KEYDOWN:
       if (wp == VK_ESCAPE) {
+        // 与 IDCANCEL 分支同口径：有未提交的热键修改时 Esc 只放弃修改，不关卡片。
+        if (HotkeyEditPending(state)) {
+          AbandonHotkeyEdit(state);
+          SetFocus(state->hotkey);
+          return 0;
+        }
         state->done = true;
         return 0;
       }
@@ -585,6 +618,16 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
     if (got <= 0) {
       PostQuitMessage(0);
       break;
+    }
+    // Esc 必须在原始按键处裁决：IsDialogMessageW 会把它翻成 IDCANCEL，而装机
+    // 取证证实那条 WM_COMMAND 的 lParam 不可靠，无法区分键盘与「取消」按钮。
+    // 有未提交的热键修改 ⇒ 只放弃修改不关卡；没有 ⇒ 走原路径取消整卡。
+    if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE &&
+        (msg.hwnd == state.hwnd || IsChild(state.hwnd, msg.hwnd)) &&
+        HotkeyEditPending(&state)) {
+      AbandonHotkeyEdit(&state);
+      if (state.hotkey != nullptr) SetFocus(state.hotkey);
+      continue;
     }
     if (!IsDialogMessageW(state.hwnd, &msg)) {
       TranslateMessage(&msg);
