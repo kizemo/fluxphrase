@@ -880,11 +880,15 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
   }
 
   tree_ = CreateWindowExW(0, WC_TREEVIEWW, L"",
-                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_SHOWSELALWAYS,
+                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_SHOWSELALWAYS |
+                              TVS_FULLROWSELECT,
                           0, 0, 0, 0, hwnd, id(kIdTree), inst, nullptr);
   if (tree_ != nullptr) {
     SendMessageW(tree_, TVM_SETBKCOLOR, 0, static_cast<LPARAM>(fluxui::kSidebarBg));
     SendMessageW(tree_, TVM_SETITEMHEIGHT, Scale(30, dpi_), 0);
+    // Task 19：整行选中（TVS_FULLROWSELECT）让右对齐计数落在强调色底上、不再白字压浅底；
+    //          每层缩进收到 14，嵌套分类不右漂。文字左起由 PaintChrome 动态量取后对齐「分类」头。
+    SendMessageW(tree_, TVM_SETINDENT, 0, static_cast<LPARAM>(Scale(14, dpi_)));
   }
 
   list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
@@ -1007,9 +1011,17 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
   FillRect(dc, &side, sb);
   DeleteObject(sb);
   fluxui::DrawLine(dc, side.right - 1, side.top, side.right - 1, side.bottom, fluxui::kSidebarEdge);
-  // 侧栏头「分类」。
-  RECT hr = {side.left + Scale(14, dpi_), side.top, side.right - Scale(8, dpi_),
-             side.top + metrics.sidebar_header};
+  // 侧栏头「分类」。Task 19：左起不用固定 14，而是量取树控件首个根项的文字矩形左缘，
+  // 让标题与分类文字共用同一条左基线（原生树文字左缘随主题/dpi 变化，量取才稳）。
+  int label_x = side.left + Scale(14, dpi_);
+  if (tree_ != nullptr) {
+    HTREEITEM first = TreeView_GetRoot(tree_);
+    RECT text_rc{};
+    if (first != nullptr && TreeView_GetItemRect(tree_, first, &text_rc, TRUE)) {
+      label_x = layout_.tree.left + text_rc.left;
+    }
+  }
+  RECT hr = {label_x, side.top, side.right - Scale(8, dpi_), side.top + metrics.sidebar_header};
   HGDIOBJ of = SelectObject(dc, sidebar_header_font_);
   SetTextColor(dc, fluxui::kTextSecondary);
   SetBkMode(dc, TRANSPARENT);
@@ -1048,30 +1060,18 @@ void ManagerWindow::DrawListItem(LPDRAWITEMSTRUCT dis) {
 
   wchar_t text[4096];
   ListView_GetItemText(list_, static_cast<int>(dis->itemID), 0, text, 4096);
-  // 换行→空格，单行省略；顺带计数（避免依赖 wcslen 的头文件）。
-  int chars = 0;
+  // 换行→空格，单行省略。
+  // Task 19：按用户裁决去掉「N 字」与「双击或 Enter 上屏」两行副文本，
+  // 每行只留短语正文，单行在整行内垂直居中（行高见 Layout 的 list_row_height）。
   for (wchar_t* p = text; *p; ++p) {
     if (*p == L'\n' || *p == L'\r') *p = L' ';
-    ++chars;
   }
   const int pad = fluxmanager::MetricsForDpi(dpi_).bottom_padding;
-  RECT tr = {rc.left + pad, rc.top + Scale(8, dpi_), rc.right - pad, rc.top + Scale(30, dpi_)};
+  RECT tr = {rc.left + pad, rc.top, rc.right - pad, rc.bottom};
   HGDIOBJ of = SelectObject(dc, list_text_font_);
   SetTextColor(dc, fluxui::kTextPrimary);
   SetBkMode(dc, TRANSPARENT);
   DrawTextW(dc, text, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-  SelectObject(dc, of);
-
-  wchar_t meta[128];
-  if (selected) {
-    swprintf_s(meta, L"%d 字 · 双击或 Enter 上屏", chars);
-  } else {
-    swprintf_s(meta, L"%d 字", chars);
-  }
-  RECT mr = {rc.left + pad, rc.bottom - Scale(22, dpi_), rc.right - pad, rc.bottom - Scale(4, dpi_)};
-  of = SelectObject(dc, meta_font_);
-  SetTextColor(dc, fluxui::kTextSecondary);
-  DrawTextW(dc, meta, -1, &mr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
   SelectObject(dc, of);
   // 不画焦点虚线。
 }

@@ -31,7 +31,8 @@ UiMetrics MetricsForDpi(int dpi) {
   m.sidebar_header = Scale(24, dpi);
   m.bottom_height = Scale(34, dpi);
   m.bottom_padding = Scale(14, dpi);
-  m.list_row_height = Scale(56, dpi);
+  // Task 19：列表行去掉「N 字」副文本后只留单行正文，行高由 56 收到 40（约 9+19+10）。
+  m.list_row_height = Scale(40, dpi);
   m.list_min_width = Scale(110, dpi);
   m.tree_min_width = Scale(90, dpi);
   return m;
@@ -88,10 +89,13 @@ ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   l.sidebar.right = std::min(w, side_w);
   l.sidebar.bottom = std::max(l.sidebar.top, l.status.top);
 
-  // 树：侧栏内缩 6，顶＝侧栏顶 + 头高（「分类」头由父窗画）。
-  const int inset = Scale(6, m.dpi);
-  l.tree.left = std::min(l.sidebar.right, l.sidebar.left + inset);
-  l.tree.right = std::max(l.tree.left, l.sidebar.right - inset);
+  // 树：侧栏内缩左 2 / 右 8，顶＝侧栏顶 + 头高（「分类」头由父窗画）。
+  // Task 19：左缘由 6 收到 2（原生树文字左起随之落到 ≈18，与 a-cupertino.html 的 .cat 文字左缘一致），
+  //           右缘由 6 放到 8，整行选中条不贴侧栏右缘线。
+  const int inset_l = Scale(2, m.dpi);
+  const int inset_r = Scale(8, m.dpi);
+  l.tree.left = std::min(l.sidebar.right, l.sidebar.left + inset_l);
+  l.tree.right = std::max(l.tree.left, l.sidebar.right - inset_r);
   l.tree.top = std::min(l.sidebar.bottom, l.sidebar.top + std::max(0, m.sidebar_header));
   l.tree.bottom = l.sidebar.bottom;
 
