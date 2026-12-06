@@ -17,65 +17,95 @@ UiMetrics MetricsForDpi(int dpi) {
   if (dpi <= 0) dpi = 96;
   UiMetrics m;
   m.dpi = dpi;
-  // 8/12/16 @96/120/144：斜率 8/48 = 1/6，线性取整。
-  m.padding = std::max(2, 8 + (dpi - 96) / 6);
-  m.gap = m.padding;
-  m.search_height = Scale(28, dpi);
-  m.status_height = Scale(24, dpi);
-  m.row_height = Scale(20, dpi);
-  m.tree_min_width = Scale(160, dpi);
+  m.toolbar_height = Scale(52, dpi);
+  m.toolbar_padding = Scale(14, dpi);
+  m.toolbar_gap = Scale(10, dpi);
+  m.search_width = Scale(300, dpi);
+  m.search_height = Scale(30, dpi);
+  m.button_height = Scale(30, dpi);
+  m.button_gap = Scale(8, dpi);
+  m.settings_width = Scale(30, dpi);
+  m.new_width = Scale(76, dpi);
+  m.sidebar_width = Scale(190, dpi);
+  m.sidebar_padding = Scale(8, dpi);
+  m.sidebar_header = Scale(24, dpi);
+  m.bottom_height = Scale(34, dpi);
+  m.bottom_padding = Scale(14, dpi);
+  m.list_row_height = Scale(56, dpi);
   m.list_min_width = Scale(120, dpi);
-  m.font_height = -Scale(12, dpi);
+  m.tree_min_width = Scale(100, dpi);
   return m;
 }
 
 ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   const int w = std::max(0, client_w);
   const int h = std::max(0, client_h);
-  const int pad = std::max(0, m.padding);
-  const int gap = std::max(0, m.gap);
-
   ManagerLayout l;
 
-  const int content_left = std::min(pad, w);
-  const int content_right = std::max(content_left, w - pad);
+  // toolbar 顶条。
+  l.toolbar.left = 0;
+  l.toolbar.top = 0;
+  l.toolbar.right = w;
+  l.toolbar.bottom = std::min(h, std::max(0, m.toolbar_height));
 
-  // 顶部搜索框：横跨内容区。
-  l.search.left = content_left;
-  l.search.right = content_right;
-  l.search.top = std::min(pad, h);
-  l.search.bottom = std::min(h, l.search.top + std::max(0, m.search_height));
+  const int pad = std::max(0, m.toolbar_padding);
+  const int btn_h = std::max(0, m.button_height);
+  const int btn_top = std::max(0, (l.toolbar.bottom - btn_h) / 2);
 
-  // 底部状态栏：整条横跨，始终在搜索框之下。
+  // 新建按钮右对齐；设置按钮在其左。
+  l.new_button.right = std::max(0, w - pad);
+  l.new_button.left = std::max(0, l.new_button.right - std::max(0, m.new_width));
+  l.new_button.top = btn_top;
+  l.new_button.bottom = std::min(l.toolbar.bottom, btn_top + btn_h);
+
+  l.settings_button.right = std::max(0, l.new_button.left - std::max(0, m.button_gap));
+  l.settings_button.left = std::max(0, l.settings_button.right - std::max(0, m.settings_width));
+  l.settings_button.top = btn_top;
+  l.settings_button.bottom = l.new_button.bottom;
+
+  // 搜索框左起，宽夹正，右界不越过设置按钮。
+  const int search_h = std::max(0, m.search_height);
+  const int search_top = std::max(0, (l.toolbar.bottom - search_h) / 2);
+  const int avail = l.settings_button.left - std::max(0, m.toolbar_gap) - pad;
+  const int search_w = std::max(0, std::min(std::max(0, m.search_width), avail));
+  l.search.left = std::min(pad, w);
+  l.search.right = std::min(w, l.search.left + search_w);
+  l.search.top = search_top;
+  l.search.bottom = std::min(l.toolbar.bottom, search_top + search_h);
+
+  // 底栏。
   l.status.left = 0;
   l.status.right = w;
   l.status.bottom = h;
-  l.status.top = std::max(l.search.bottom, h - std::max(0, m.status_height));
+  l.status.top = std::max(l.toolbar.bottom, h - std::max(0, m.bottom_height));
 
-  const int area_top = std::min(h, l.search.bottom + gap);
-  const int area_bottom = std::max(area_top, l.status.top - gap);
+  // 侧栏：宽 clamp(sidebar_width, tree_min, w - list_min)。
+  const int side_w = std::max(std::max(0, m.tree_min_width),
+                              std::min(std::max(0, m.sidebar_width),
+                                       std::max(0, w - std::max(0, m.list_min_width))));
+  l.sidebar.left = 0;
+  l.sidebar.top = l.toolbar.bottom;
+  l.sidebar.right = std::min(w, side_w);
+  l.sidebar.bottom = std::max(l.sidebar.top, l.status.top);
 
-  // 树宽：max(树最小宽, 客户区 28%)，但必须给列表留出最小宽 + 间距。
-  const int desired_tree = w * 28 / 100;
-  int tree_right = content_left + std::max(std::max(0, m.tree_min_width), desired_tree);
-  tree_right = std::min(tree_right, content_right - gap - std::max(0, m.list_min_width));
-  tree_right = std::max(content_left, tree_right);
+  // 树：侧栏内缩 6，顶＝侧栏顶 + 头高（「分类」头由父窗画）。
+  const int inset = Scale(6, m.dpi);
+  l.tree.left = std::min(l.sidebar.right, l.sidebar.left + inset);
+  l.tree.right = std::max(l.tree.left, l.sidebar.right - inset);
+  l.tree.top = std::min(l.sidebar.bottom, l.sidebar.top + std::max(0, m.sidebar_header));
+  l.tree.bottom = l.sidebar.bottom;
 
-  l.tree.left = content_left;
-  l.tree.top = area_top;
-  l.tree.right = tree_right;
-  l.tree.bottom = area_bottom;
+  // 列表：侧栏右 → 客户区右，toolbar 下 → 底栏上。
+  l.list.left = std::min(w, l.sidebar.right);
+  l.list.top = l.toolbar.bottom;
+  l.list.right = w;
+  l.list.bottom = std::max(l.list.top, l.status.top);
 
-  l.list.left = std::min(content_right, l.tree.right + gap);
-  l.list.top = area_top;
-  l.list.right = content_right;
-  l.list.bottom = area_bottom;
-
-  // 空态标签：水平居中于列表，宽取 min(列表宽, 320 逻辑像素)，垂直居中。
+  // 空态标签居中于列表。
   const int list_w = std::max(0, l.list.width());
   const int list_h = std::max(0, l.list.height());
   const int label_w = std::min(list_w, Scale(320, m.dpi));
-  const int label_h = std::min(list_h, std::max(m.row_height, m.search_height));
+  const int label_h = std::min(list_h, std::max(m.list_row_height, m.search_height));
   l.empty_label.left = l.list.left + (list_w - label_w) / 2;
   l.empty_label.right = l.empty_label.left + label_w;
   l.empty_label.top = l.list.top + (list_h - label_h) / 2;

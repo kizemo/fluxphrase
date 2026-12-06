@@ -1,9 +1,11 @@
 ﻿#include "ManagerWindow.h"
 
 #include <commctrl.h>
+#include <windowsx.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +15,7 @@
 #include "PhraseDialog.h"
 #include "TextSender.h"
 #include "UiSupport.h"
+#include "UiTheme.h"
 #include "fluxmanager/DialogLogic.h"
 #include "fluxmanager/Layout.h"
 #include "fluxmanager/Version.h"
@@ -46,6 +49,7 @@ constexpr int kCmdCategoryNew = 1201;
 constexpr int kCmdCategoryRename = 1202;
 constexpr int kCmdCategoryDelete = 1203;
 constexpr int kCmdAbout = 1301;
+constexpr int kCmdSettings = 1401;  // M3：工具栏齿轮（设置卡入口）
 
 // 分类递归深度上限：损坏数据可能形成环，避免栈溢出。
 constexpr int kMaxCategoryDepth = 32;
@@ -95,6 +99,9 @@ HTREEITEM FindNodeByParam(HWND tree, HTREEITEM start, int64_t want) {
   }
   return nullptr;
 }
+
+// M3：96dpi 逻辑像素 → 当前 dpi 物理像素（MulDiv 四舍五入）。
+int Scale(int value, int dpi) { return MulDiv(value, dpi, 96); }
 
 }  // namespace
 
@@ -172,10 +179,36 @@ ManagerWindow::~ManagerWindow() {
     SetWindowLongPtrW(tree_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(tree_proc_));
     tree_proc_ = nullptr;
   }
+  if (search_ != nullptr && search_proc_ != nullptr) {
+    SetWindowLongPtrW(search_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(search_proc_));
+    search_proc_ = nullptr;
+  }
+  if (settings_btn_ != nullptr && button_proc_ != nullptr) {
+    SetWindowLongPtrW(settings_btn_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(button_proc_));
+  }
+  if (new_btn_ != nullptr && button_proc_ != nullptr) {
+    SetWindowLongPtrW(new_btn_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(button_proc_));
+  }
+  button_proc_ = nullptr;
   if (g_self == this) g_self = nullptr;
   if (font_ != nullptr) {
     DeleteObject(font_);
     font_ = nullptr;
+  }
+  HFONT extra_fonts[] = {list_text_font_, meta_font_, button_font_, sidebar_header_font_,
+                         search_icon_font_, gear_icon_font_, plus_icon_font_};
+  for (HFONT f : extra_fonts) {
+    if (f != nullptr) DeleteObject(f);
+  }
+  list_text_font_ = meta_font_ = button_font_ = sidebar_header_font_ = nullptr;
+  search_icon_font_ = gear_icon_font_ = plus_icon_font_ = nullptr;
+  if (bg_brush_ != nullptr) {
+    DeleteObject(bg_brush_);
+    bg_brush_ = nullptr;
+  }
+  if (search_bg_brush_ != nullptr) {
+    DeleteObject(search_bg_brush_);
+    search_bg_brush_ = nullptr;
   }
   if (hwnd_ != nullptr) {
     DestroyWindow(hwnd_);
@@ -212,28 +245,40 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
 
   dpi_ = SystemDpi();
 
+  // M3：苹果风底色画刷（窗口类背景 + WM_CTLCOLOR* 共用）。
+  if (bg_brush_ == nullptr) bg_brush_ = CreateSolidBrush(fluxui::kWindowBg);
+  if (search_bg_brush_ == nullptr) search_bg_brush_ = CreateSolidBrush(fluxui::kSearchBg);
+
   WNDCLASSEXW wc{};
   wc.cbSize = static_cast<UINT>(sizeof(wc));
-  wc.style = CS_HREDRAW | CS_VREDRAW;
+  wc.style = CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW;
   wc.lpfnWndProc = &ManagerWindow::WndProc;
   wc.hInstance = instance;
   wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.hbrBackground = reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_WINDOW + 1));
+  wc.hbrBackground = bg_brush_ != nullptr
+                         ? bg_brush_
+                         : reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_WINDOW + 1));
   wc.lpszClassName = kWindowClass;
   if (RegisterClassExW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
     if (error != nullptr) *error = L"管理器窗口类注册失败";
     return false;
   }
 
-  const int w = 900 * dpi_ / 96;
-  const int h = 600 * dpi_ / 96;
-  hwnd_ = CreateWindowExW(0, kWindowClass, L"FluxPhrase 短语管理器", WS_OVERLAPPEDWINDOW,
-                          CW_USEDEFAULT, CW_USEDEFAULT, w, h, nullptr, nullptr, instance, this);
+  // M3：780×540 逻辑尺寸、工作区居中；WS_POPUP 无边框无标题栏，圆角由 RebuildRegion 裁。
+  const int w = Scale(780, dpi_);
+  const int h = Scale(540, dpi_);
+  RECT wa{};
+  SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+  const int x = wa.left + ((wa.right - wa.left) - w) / 2;
+  const int y = wa.top + ((wa.bottom - wa.top) - h) / 2;
+  hwnd_ = CreateWindowExW(0, kWindowClass, L"FluxPhrase 短语管理器", WS_POPUP | WS_CLIPCHILDREN,
+                          x, y, w, h, nullptr, nullptr, instance, this);
   if (hwnd_ == nullptr) {
     if (error != nullptr) *error = L"管理器窗口创建失败";
     return false;
   }
+  RebuildRegion();
   // 建窗前记一次前台：随后的 SetForegroundWindow 会把前台换成自己。
   NoteExternalForeground(GetForegroundWindow());
   ShowWindow(hwnd_, SW_SHOW);
@@ -247,6 +292,15 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
                                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
   }
   return true;
+}
+
+// M3：Alt+. / 托盘双击的开关语义——可见且在前台 ⇒ 隐藏（退到托盘）；否则唤起。
+bool ManagerWindow::ToggleVisible(HINSTANCE instance, std::wstring* error) {
+  if (hwnd_ != nullptr && IsWindowVisible(hwnd_) && IsForegroundOf(hwnd_)) {
+    ShowWindow(hwnd_, SW_HIDE);
+    return true;
+  }
+  return Show(instance, error);
 }
 
 // ---- 上屏（M4 前置能力；本轮按用户要求提前落地）----
@@ -401,10 +455,8 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
   switch (msg) {
     case WM_CREATE:
       dpi_ = SystemDpi();
-      BuildMenu(hwnd);
       CreateChildren(hwnd);
-      font_ = CreateUiFont(dpi_);
-      ApplyFont(font_);
+      ApplyFont();
       RefreshTree();
       RefreshList();
       RefreshEmptyState();
@@ -419,10 +471,7 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case kDpiChangedMessage: {
       const int new_dpi = static_cast<int>(HIWORD(wp));
       if (new_dpi > 0) dpi_ = new_dpi;
-      HFONT old = font_;
-      font_ = CreateUiFont(dpi_);
-      ApplyFont(font_);
-      if (old != nullptr) DeleteObject(old);
+      ApplyFont();
       const RECT* suggested = reinterpret_cast<const RECT*>(lp);
       if (suggested != nullptr) {
         SetWindowPos(hwnd, nullptr, suggested->left, suggested->top,
@@ -446,8 +495,19 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       // 空态标签：透明背景 + 次要文字色，落在窗口底色上。
       HDC dc = reinterpret_cast<HDC>(wp);
       SetBkMode(dc, TRANSPARENT);
-      SetTextColor(dc, GetSysColor(COLOR_GRAYTEXT));
-      return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+      SetTextColor(dc, fluxui::kTextSecondary);
+      return reinterpret_cast<LRESULT>(bg_brush_);
+    }
+
+    case WM_CTLCOLOREDIT: {
+      // M3 搜索框：搜索底色 + 主文字色（圆角背景由控件自身 region 裁剪）。
+      if (reinterpret_cast<HWND>(lp) == search_) {
+        HDC dc = reinterpret_cast<HDC>(wp);
+        SetTextColor(dc, fluxui::kTextPrimary);
+        SetBkColor(dc, fluxui::kSearchBg);
+        return reinterpret_cast<LRESULT>(search_bg_brush_);
+      }
+      break;
     }
 
     case WM_COMMAND: {
@@ -490,16 +550,13 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         case kCmdAbout:
           ShowAbout();
           return 0;
+        case kCmdSettings:
+          if (on_open_settings_) on_open_settings_();
+          return 0;
         default:
           break;
       }
       // 1001/1002（导入导出）留给 Task 7。
-      return 0;
-    }
-
-    case WM_INITMENUPOPUP: {
-      // lParam 低字 = 弹出菜单索引；高字非 0 表示系统（窗口）菜单，不处理。
-      if (HIWORD(lp) == 0) OnInitMenuPopup(reinterpret_cast<HMENU>(wp));
       return 0;
     }
 
@@ -548,6 +605,81 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         OnTreeBeginDrag(hdr);
         return 0;
       }
+      // M3：树自绘（选中蓝底白字 + 右对齐计数）。普通窗口过程直接返回 CDRF 值
+      // （DWLP_MSGRESULT 机制只适用于 DefDlgProc 对话框，本窗口类无 cbWndExtra）。
+      if (hdr->hwndFrom == tree_ && hdr->code == NM_CUSTOMDRAW) {
+        return TreeCustomDraw(reinterpret_cast<NMTVCUSTOMDRAW*>(lp));
+      }
+      // M3：右键菜单替代菜单栏。先选中命中节点/行，再在屏幕坐标弹菜单。
+      if (hdr->hwndFrom == tree_ && hdr->code == NM_RCLICK) {
+        POINT pt{};
+        GetCursorPos(&pt);
+        POINT client = pt;
+        ScreenToClient(tree_, &client);
+        TVHITTESTINFO ht{};
+        ht.pt = client;
+        const HTREEITEM hit = TreeView_HitTest(tree_, &ht);
+        if (hit != nullptr) TreeView_SelectItem(tree_, hit);
+        ShowTreeContextMenu(pt);
+        return 0;
+      }
+      if (hdr->hwndFrom == list_ && hdr->code == NM_RCLICK) {
+        auto* nmia = reinterpret_cast<LPNMITEMACTIVATE>(lp);
+        if (nmia != nullptr && nmia->iItem >= 0) {
+          ListView_SetItemState(list_, nmia->iItem, LVIS_SELECTED | LVIS_FOCUSED,
+                                LVIS_SELECTED | LVIS_FOCUSED);
+        }
+        POINT pt{};
+        GetCursorPos(&pt);
+        ShowListContextMenu(pt);
+        return 0;
+      }
+      return 0;
+    }
+
+    // M3：toolbar 空白可拖动（WS_POPUP 无标题栏，HTCAPTION 交系统处理移动）。
+    case WM_NCHITTEST: {
+      const LRESULT hit = DefWindowProcW(hwnd, msg, wp, lp);
+      POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+      ScreenToClient(hwnd, &pt);
+      const RECT toolbar = {layout_.toolbar.left, layout_.toolbar.top, layout_.toolbar.right,
+                            layout_.toolbar.bottom};
+      if (PtInRect(&toolbar, pt) && ChildWindowFromPoint(hwnd, pt) == hwnd) {
+        return HTCAPTION;
+      }
+      return hit;
+    }
+
+    // M3：ownerdraw 列表行高。
+    case WM_MEASUREITEM: {
+      auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+      if (mis != nullptr && mis->CtlType == ODT_LISTVIEW) {
+        mis->itemHeight = static_cast<UINT>(fluxmanager::MetricsForDpi(dpi_).list_row_height);
+        return TRUE;
+      }
+      break;
+    }
+
+    // M3：ownerdraw 列表行 / 工具栏按钮。
+    case WM_DRAWITEM: {
+      auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+      if (dis != nullptr && dis->CtlType == ODT_LISTVIEW) {
+        DrawListItem(dis);
+        return TRUE;
+      }
+      if (dis != nullptr && dis->CtlType == ODT_BUTTON) {
+        DrawButton(dis);
+        return TRUE;
+      }
+      break;
+    }
+
+    // M3：父窗 chrome（背景/侧栏/分隔线/底栏）。
+    case WM_PAINT: {
+      PAINTSTRUCT ps{};
+      HDC dc = BeginPaint(hwnd, &ps);
+      PaintChrome(hwnd, dc);
+      EndPaint(hwnd, &ps);
       return 0;
     }
 
@@ -593,39 +725,6 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
   return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-void ManagerWindow::BuildMenu(HWND hwnd) {
-  HMENU bar = CreateMenu();
-  if (bar == nullptr) return;
-
-  HMENU file = CreatePopupMenu();
-  AppendMenuW(file, MF_STRING, 1001, L"导入(&I)…\tCtrl+I");
-  AppendMenuW(file, MF_STRING, 1002, L"导出(&E)…\tCtrl+E");
-  AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(file, MF_STRING, kCmdExit, L"退出(&X)");
-  AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(file), L"文件(&F)");
-
-  HMENU phrase = CreatePopupMenu();
-  AppendMenuW(phrase, MF_STRING, 1101, L"新建短语(&N)…");
-  AppendMenuW(phrase, MF_STRING, 1102, L"编辑短语(&E)…");
-  AppendMenuW(phrase, MF_STRING, 1103, L"删除短语(&D)");
-  AppendMenuW(phrase, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(phrase, MF_STRING, kCmdPhraseUp, L"上移(&U)");
-  AppendMenuW(phrase, MF_STRING, kCmdPhraseDown, L"下移(&W)");
-  AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(phrase), L"短语(&P)");
-
-  HMENU category = CreatePopupMenu();
-  AppendMenuW(category, MF_STRING, 1201, L"新建分类(&N)…");
-  AppendMenuW(category, MF_STRING, 1202, L"重命名分类(&R)…");
-  AppendMenuW(category, MF_STRING, 1203, L"删除分类(&D)");
-  AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(category), L"分类(&C)");
-
-  HMENU help = CreatePopupMenu();
-  AppendMenuW(help, MF_STRING, 1301, L"关于 FluxPhrase(&A)");
-  AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"帮助(&H)");
-
-  SetMenu(hwnd, bar);
-}
-
 void ManagerWindow::CreateChildren(HWND hwnd) {
   const auto inst =
       reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(hwnd, GWLP_HINSTANCE));
@@ -633,33 +732,55 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
     return reinterpret_cast<HMENU>(static_cast<INT_PTR>(value));
   };
 
-  search_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
+  // M3：搜索框平铺无边框；左边距给放大镜留位，圆角 region 在 Layout() 里随尺寸设置。
+  search_ = CreateWindowExW(0, L"EDIT", L"",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 0, 0, hwnd,
                             id(kIdSearch), inst, nullptr);
   if (search_ != nullptr) {
-    SendMessageW(search_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"搜索短语…"));
+    SendMessageW(search_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"搜索短语"));
+    SendMessageW(search_, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(Scale(30, dpi_), 0));
+    search_proc_ = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(search_, GWLP_WNDPROC,
+                          reinterpret_cast<LONG_PTR>(&ManagerWindow::SearchSubclassProc)));
   }
 
-  tree_ = CreateWindowExW(WS_EX_CLIENTEDGE, WC_TREEVIEWW, L"",
-                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_HASLINES |
-                              TVS_LINESATROOT | TVS_SHOWSELALWAYS,
-                          0, 0, 0, 0, hwnd, id(kIdTree), inst, nullptr);
+  // M3：工具栏右侧 设置(齿轮 1401) / 新建(蓝底白字 1101)，均 ownerdraw。
+  settings_btn_ = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 0,
+                                  0, hwnd, id(kCmdSettings), inst, nullptr);
+  new_btn_ = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 0, 0,
+                             hwnd, id(1101), inst, nullptr);
+  if (settings_btn_ != nullptr) {
+    // 两个按钮同为 BUTTON 类，原过程一致：button_proc_ 只存一份，new_btn_ 复用。
+    button_proc_ = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(settings_btn_, GWLP_WNDPROC,
+                          reinterpret_cast<LONG_PTR>(&ManagerWindow::ButtonSubclassProc)));
+    if (new_btn_ != nullptr) {
+      SetWindowLongPtrW(new_btn_, GWLP_WNDPROC,
+                        reinterpret_cast<LONG_PTR>(&ManagerWindow::ButtonSubclassProc));
+    }
+  }
 
-  list_ = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
-                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS, 0, 0,
-                          0, 0, hwnd, id(kIdList), inst, nullptr);
+  tree_ = CreateWindowExW(0, WC_TREEVIEWW, L"",
+                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_SHOWSELALWAYS,
+                          0, 0, 0, 0, hwnd, id(kIdTree), inst, nullptr);
+  if (tree_ != nullptr) {
+    SendMessageW(tree_, TVM_SETBKCOLOR, 0, static_cast<LPARAM>(fluxui::kSidebarBg));
+    SendMessageW(tree_, TVM_SETITEMHEIGHT, Scale(30, dpi_), 0);
+  }
+
+  list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
+                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER |
+                              LVS_OWNERDRAWFIXED | LVS_SHOWSELALWAYS | LVS_SINGLESEL,
+                          0, 0, 0, 0, hwnd, id(kIdList), inst, nullptr);
   if (list_ != nullptr) {
     ListView_SetExtendedListViewStyle(list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+    // M3：单列全宽（Layout 时 SetColumnWidth），行内容由 DrawListItem 自绘。
     LVCOLUMNW col{};
     col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
     col.pszText = const_cast<LPWSTR>(L"短语");
-    col.cx = 420 * dpi_ / 96;
+    col.cx = Scale(420, dpi_);
     col.iSubItem = 0;
     ListView_InsertColumn(list_, 0, &col);
-    col.pszText = const_cast<LPWSTR>(L"编码");
-    col.cx = 160 * dpi_ / 96;
-    col.iSubItem = 1;
-    ListView_InsertColumn(list_, 1, &col);
     // 子类化列表：Alt+Up / Alt+Down 的键盘消息只投递给有焦点的子窗口，
     // 父窗口收不到（main.cpp 无 accel 表，消息循环也无 TranslateAcceleratorW）。
     // 原过程存进 list_proc_，析构时还原；不使用 GWLP_USERDATA（ListView 自己占用）。
@@ -679,23 +800,40 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
                            WS_CHILD | SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX, 0, 0, 0, 0, hwnd,
                            id(kIdEmpty), inst, nullptr);
   if (empty_ != nullptr) {
-    SetWindowTextW(empty_,
-                   L"暂无短语：用「短语 → 新建短语」添加，或用「文件 → 导入」导入 Fluxing 数据。");
+    SetWindowTextW(empty_, L"暂无短语：点右上角『新建』添加，或用右键菜单导入。");
   }
 
-  status_ = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, hwnd,
-                            id(kIdStatus), inst, nullptr);
-  if (status_ != nullptr) {
-    int parts[1] = {-1};
-    SendMessageW(status_, SB_SETPARTS, 1, reinterpret_cast<LPARAM>(parts));
-  }
+  // M3：2005 改隐藏 STATIC；文本经 SetStatusText 写入，底栏由父窗 PaintChrome 绘制。
+  status_ = CreateWindowExW(0, L"STATIC", L"", WS_CHILD, 0, 0, 0, 0, hwnd, id(kIdStatus), inst,
+                            nullptr);
 }
 
-void ManagerWindow::ApplyFont(HFONT font) {
-  if (font == nullptr) return;
-  HWND kids[] = {search_, tree_, list_, empty_, status_};
+void ManagerWindow::ApplyFont() {
+  // 先建新再删旧，避免控件短暂持有悬空字体。
+  HFONT fresh = CreateUiFont(dpi_);
+  if (fresh != nullptr) {
+    if (font_ != nullptr) DeleteObject(font_);
+    font_ = fresh;
+  }
+  HFONT* extras[] = {&list_text_font_, &meta_font_, &button_font_, &sidebar_header_font_,
+                     &search_icon_font_, &gear_icon_font_, &plus_icon_font_};
+  for (HFONT* slot : extras) {
+    if (*slot != nullptr) {
+      DeleteObject(*slot);
+      *slot = nullptr;
+    }
+  }
+  list_text_font_ = fluxui::MakeFont(dpi_, 14);
+  meta_font_ = fluxui::MakeFont(dpi_, 11);
+  button_font_ = fluxui::MakeFont(dpi_, 13, FW_SEMIBOLD);
+  sidebar_header_font_ = fluxui::MakeFont(dpi_, 11, FW_SEMIBOLD);
+  search_icon_font_ = fluxui::MakeFont(dpi_, 14, FW_NORMAL, L"Segoe MDL2 Assets");
+  gear_icon_font_ = fluxui::MakeFont(dpi_, 16, FW_NORMAL, L"Segoe MDL2 Assets");
+  plus_icon_font_ = fluxui::MakeFont(dpi_, 12, FW_NORMAL, L"Segoe MDL2 Assets");
+  // list 为 ownerdraw（DrawListItem 内自选字体）；status 隐藏不画。
+  HWND kids[] = {search_, tree_, empty_};
   for (HWND kid : kids) {
-    if (kid != nullptr) SendMessageW(kid, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+    if (kid != nullptr) SendMessageW(kid, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
   }
 }
 
@@ -704,21 +842,187 @@ void ManagerWindow::Layout() {
   RECT rc{};
   if (!GetClientRect(hwnd_, &rc)) return;
   const fluxmanager::UiMetrics metrics = fluxmanager::MetricsForDpi(dpi_);
-  const fluxmanager::ManagerLayout layout =
-      fluxmanager::ComputeLayout(rc.right - rc.left, rc.bottom - rc.top, metrics);
+  layout_ = fluxmanager::ComputeLayout(rc.right - rc.left, rc.bottom - rc.top, metrics);
   const auto place = [](HWND kid, const fluxmanager::UiRect& r) {
     if (kid == nullptr) return;
     MoveWindow(kid, r.left, r.top, r.width(), r.height(), TRUE);
   };
-  place(search_, layout.search);
-  place(tree_, layout.tree);
-  place(list_, layout.list);
-  place(empty_, layout.empty_label);
-  place(status_, layout.status);
+  place(search_, layout_.search);
+  place(settings_btn_, layout_.settings_button);
+  place(new_btn_, layout_.new_button);
+  place(tree_, layout_.tree);
+  place(list_, layout_.list);
+  place(empty_, layout_.empty_label);
+  place(status_, layout_.status);
+  if (list_ != nullptr) ListView_SetColumnWidth(list_, 0, layout_.list.width());
+  // 搜索框圆角 region（MoveWindow 之后设置；region 交窗口所有，勿 DeleteObject）。
+  if (search_ != nullptr) {
+    HRGN rgn = CreateRoundRectRgn(0, 0, layout_.search.width() + 1, layout_.search.height() + 1,
+                                  Scale(8, dpi_) * 2, Scale(8, dpi_) * 2);
+    if (rgn != nullptr) SetWindowRgn(search_, rgn, TRUE);
+  }
+  RebuildRegion();
+  InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void ManagerWindow::RebuildRegion() {
+  if (hwnd_ == nullptr) return;
+  RECT rc{};
+  if (!GetClientRect(hwnd_, &rc)) return;
+  const int radius = Scale(12, dpi_) * 2;  // CreateRoundRectRgn 用椭圆直径口径
+  HRGN rgn = CreateRoundRectRgn(0, 0, rc.right + 1, rc.bottom + 1, radius, radius);
+  if (rgn != nullptr) SetWindowRgn(hwnd_, rgn, TRUE);
+}
+
+void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
+  RECT client{};
+  GetClientRect(hwnd, &client);
+  const fluxmanager::UiMetrics metrics = fluxmanager::MetricsForDpi(dpi_);
+  HBRUSH bg = CreateSolidBrush(fluxui::kWindowBg);
+  FillRect(dc, &client, bg);
+  DeleteObject(bg);
+  // 侧栏底 + 右缘线（UiRect 非 RECT，显式构造）。
+  const RECT side = {layout_.sidebar.left, layout_.sidebar.top, layout_.sidebar.right,
+                     layout_.sidebar.bottom};
+  HBRUSH sb = CreateSolidBrush(fluxui::kSidebarBg);
+  FillRect(dc, &side, sb);
+  DeleteObject(sb);
+  fluxui::DrawLine(dc, side.right - 1, side.top, side.right - 1, side.bottom, fluxui::kSidebarEdge);
+  // 侧栏头「分类」。
+  RECT hr = {side.left + Scale(14, dpi_), side.top, side.right - Scale(8, dpi_),
+             side.top + metrics.sidebar_header};
+  HGDIOBJ of = SelectObject(dc, sidebar_header_font_);
+  SetTextColor(dc, fluxui::kTextSecondary);
+  SetBkMode(dc, TRANSPARENT);
+  DrawTextW(dc, L"分类", -1, &hr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+  SelectObject(dc, of);
+  // toolbar 下边线。
+  fluxui::DrawLine(dc, 0, layout_.toolbar.bottom - 1, client.right, layout_.toolbar.bottom - 1,
+                   fluxui::kDivider);
+  // 底栏：左快捷键提示 + 右状态文本（2005 隐藏 STATIC）。
+  const RECT bottom = {layout_.status.left, layout_.status.top, layout_.status.right,
+                       layout_.status.bottom};
+  fluxui::DrawLine(dc, 0, bottom.top, client.right, bottom.top, fluxui::kDivider);
+  const int bp = metrics.bottom_padding;
+  RECT hint = {bp, bottom.top, client.right / 2, bottom.bottom};
+  of = SelectObject(dc, meta_font_);
+  SetTextColor(dc, fluxui::kTextSecondary);
+  DrawTextW(dc, L"↑↓ 选择 · Enter 上屏 · Esc 收起 · Alt+. 唤起/隐藏", -1, &hint,
+            DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+  wchar_t status_text[512] = L"";
+  if (status_ != nullptr) GetWindowTextW(status_, status_text, 512);
+  RECT sr = {client.right / 2, bottom.top, client.right - bp, bottom.bottom};
+  DrawTextW(dc, status_text, -1, &sr, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX);
+  SelectObject(dc, of);
+}
+
+void ManagerWindow::DrawListItem(LPDRAWITEMSTRUCT dis) {
+  if (dis->itemID == static_cast<UINT>(-1)) return;
+  HDC dc = dis->hDC;
+  RECT rc = dis->rcItem;
+  const bool selected = (dis->itemState & ODS_SELECTED) != 0;
+  HBRUSH bg = CreateSolidBrush(selected ? fluxui::kSelection : fluxui::kWindowBg);
+  FillRect(dc, &rc, bg);
+  DeleteObject(bg);
+  fluxui::DrawLine(dc, rc.left, rc.bottom - 1, rc.right, rc.bottom - 1, fluxui::kRowDivider);
+
+  wchar_t text[4096];
+  ListView_GetItemText(list_, static_cast<int>(dis->itemID), 0, text, 4096);
+  // 换行→空格，单行省略；顺带计数（避免依赖 wcslen 的头文件）。
+  int chars = 0;
+  for (wchar_t* p = text; *p; ++p) {
+    if (*p == L'\n' || *p == L'\r') *p = L' ';
+    ++chars;
+  }
+  const int pad = fluxmanager::MetricsForDpi(dpi_).bottom_padding;
+  RECT tr = {rc.left + pad, rc.top + Scale(8, dpi_), rc.right - pad, rc.top + Scale(30, dpi_)};
+  HGDIOBJ of = SelectObject(dc, list_text_font_);
+  SetTextColor(dc, fluxui::kTextPrimary);
+  SetBkMode(dc, TRANSPARENT);
+  DrawTextW(dc, text, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+  SelectObject(dc, of);
+
+  wchar_t meta[128];
+  if (selected) {
+    swprintf_s(meta, L"%d 字 · 双击或 Enter 上屏", chars);
+  } else {
+    swprintf_s(meta, L"%d 字", chars);
+  }
+  RECT mr = {rc.left + pad, rc.bottom - Scale(22, dpi_), rc.right - pad, rc.bottom - Scale(4, dpi_)};
+  of = SelectObject(dc, meta_font_);
+  SetTextColor(dc, fluxui::kTextSecondary);
+  DrawTextW(dc, meta, -1, &mr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+  SelectObject(dc, of);
+  // 不画焦点虚线。
+}
+
+void ManagerWindow::DrawButton(LPDRAWITEMSTRUCT dis) {
+  HDC dc = dis->hDC;
+  RECT rc = dis->rcItem;
+  const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+  if (dis->CtlID == 1101) {  // 新建：蓝底白字 + 加号
+    fluxui::FillRoundRect(dc, rc, Scale(7, dpi_), fluxui::kAccent);
+    RECT gr = {rc.left + Scale(10, dpi_), rc.top, rc.left + Scale(26, dpi_), rc.bottom};
+    fluxui::DrawGlyph(dc, plus_icon_font_, fluxui::kGlyphPlus, gr, RGB(255, 255, 255));
+    RECT tr = {rc.left + Scale(26, dpi_), rc.top, rc.right - Scale(6, dpi_), rc.bottom};
+    HGDIOBJ of = SelectObject(dc, button_font_);
+    SetTextColor(dc, RGB(255, 255, 255));
+    SetBkMode(dc, TRANSPARENT);
+    DrawTextW(dc, L"新建", -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, of);
+  } else {  // 设置：透明底齿轮
+    fluxui::FillRoundRect(dc, rc, Scale(7, dpi_), pressed ? fluxui::kSelection : fluxui::kWindowBg);
+    fluxui::DrawGlyph(dc, gear_icon_font_, fluxui::kGlyphGear, rc, fluxui::kIconGray);
+  }
+}
+
+LRESULT ManagerWindow::TreeCustomDraw(NMTVCUSTOMDRAW* cd) {
+  switch (cd->nmcd.dwDrawStage) {
+    case CDDS_PREPAINT: return CDRF_NOTIFYITEMDRAW;
+    case CDDS_ITEMPREPAINT: {
+      const bool selected = (cd->nmcd.uItemState & CDIS_SELECTED) != 0;
+      if (selected) {
+        cd->clrText = RGB(255, 255, 255);
+        cd->clrTextBk = fluxui::kAccent;
+      } else {
+        cd->clrText = fluxui::kTextPrimary;
+        cd->clrTextBk = fluxui::kSidebarBg;
+      }
+      return CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT;
+    }
+    case CDDS_ITEMPOSTPAINT: {
+      // 右对齐计数。
+      const auto id = static_cast<int64_t>(cd->nmcd.lItemlParam);
+      auto it = tree_counts_.find(id);
+      if (it != tree_counts_.end()) {
+        wchar_t buf[32];
+        swprintf_s(buf, L"%d", it->second);
+        RECT rc = cd->nmcd.rc;
+        rc.right -= Scale(8, dpi_);
+        const bool selected = (cd->nmcd.uItemState & CDIS_SELECTED) != 0;
+        HGDIOBJ of = SelectObject(cd->nmcd.hdc, meta_font_);
+        SetTextColor(cd->nmcd.hdc, selected ? fluxui::kCountOnAccent : fluxui::kTextSecondary);
+        SetBkMode(cd->nmcd.hdc, TRANSPARENT);
+        DrawTextW(cd->nmcd.hdc, buf, -1, &rc, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX);
+        SelectObject(cd->nmcd.hdc, of);
+      }
+      return CDRF_DODEFAULT;
+    }
+  }
+  return CDRF_DODEFAULT;
 }
 
 void ManagerWindow::RefreshTree() {
   if (tree_ == nullptr || session_ == nullptr) return;
+
+  // M3：分类计数（根 -1=总数、0=默认直属、各分类=直属），TreeCustomDraw 右对齐绘制。
+  tree_counts_.clear();
+  int total = 0;
+  for (const phrasecore::Phrase& p : session_->library().phrases) {
+    ++total;
+    ++tree_counts_[p.category_id];
+  }
+  tree_counts_[-1] = total;
 
   // 记住当前选中项的分类 id，重填后还原（找不到则回到根）。
   int64_t want = -1;
@@ -782,10 +1086,7 @@ void ManagerWindow::RefreshList() {
     item.iItem = row;
     item.pszText = const_cast<LPWSTR>(p->content.c_str());
     item.lParam = static_cast<LPARAM>(p->id);
-    const int inserted = ListView_InsertItem(list_, &item);
-    if (inserted >= 0 && !p->code.empty()) {
-      ListView_SetItemText(list_, inserted, 1, const_cast<LPWSTR>(p->code.c_str()));
-    }
+    ListView_InsertItem(list_, &item);  // M3：单列；code 字段保留但不再展示
     ++row;
   }
   SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
@@ -819,22 +1120,7 @@ void ManagerWindow::OnSearchChanged() {
   }
   if (session_ != nullptr) session_->SetSearch(query);
 
-  // 搜索态下排序无意义：禁用 1104/1105（计划 §10 Task 4 第 5 条）。
-  // 1104/1105 位于「短语」子菜单，EnableMenuItem 不递归子菜单，必须逐个子菜单下发。
-  if (hwnd_ != nullptr) {
-    HMENU bar = GetMenu(hwnd_);
-    if (bar != nullptr) {
-      const UINT flag = query.empty() ? MF_ENABLED : MF_GRAYED;
-      const int count = GetMenuItemCount(bar);
-      for (int i = 0; i < count; ++i) {
-        HMENU sub = GetSubMenu(bar, i);
-        if (sub == nullptr) continue;
-        EnableMenuItem(sub, kCmdPhraseUp, MF_BYCOMMAND | flag);
-        EnableMenuItem(sub, kCmdPhraseDown, MF_BYCOMMAND | flag);
-      }
-      DrawMenuBar(hwnd_);
-    }
-  }
+  // M3：菜单栏已撤；搜索态排序禁用改由 ShowListContextMenu 灰化 1104/1105 承担。
 
   RefreshList();
   RefreshEmptyState();
@@ -872,16 +1158,40 @@ bool ConfirmDestructive(HWND owner, const wchar_t* instruction, const std::wstri
 
 }  // namespace
 
-void ManagerWindow::OnInitMenuPopup(HMENU menu) {
+void ManagerWindow::ShowListContextMenu(POINT pt) {
+  if (list_ == nullptr) return;
+  POINT client = pt;
+  ScreenToClient(list_, &client);
+  LVHITTESTINFO hit{};
+  hit.pt = client;
+  const int row = ListView_HitTest(list_, &hit);
+  HMENU menu = CreatePopupMenu();
   if (menu == nullptr) return;
-  const bool has_phrase = SelectedPhraseId() > 0;
-  const bool has_category = current_category_id_ > 0;  // 全部/默认分类不可编辑
-  EnableMenuItem(menu, kCmdPhraseEdit, MF_BYCOMMAND | (has_phrase ? MF_ENABLED : MF_GRAYED));
-  EnableMenuItem(menu, kCmdPhraseDelete, MF_BYCOMMAND | (has_phrase ? MF_ENABLED : MF_GRAYED));
-  EnableMenuItem(menu, kCmdCategoryRename,
-                 MF_BYCOMMAND | (has_category ? MF_ENABLED : MF_GRAYED));
-  EnableMenuItem(menu, kCmdCategoryDelete,
-                 MF_BYCOMMAND | (has_category ? MF_ENABLED : MF_GRAYED));
+  if (row >= 0) {
+    AppendMenuW(menu, MF_STRING, 1102, L"编辑短语");
+    AppendMenuW(menu, MF_STRING, 1103, L"删除短语");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    const bool search = GetWindowTextLengthW(search_) > 0;
+    AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseUp, L"上移");
+    AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseDown, L"下移");
+  } else {
+    AppendMenuW(menu, MF_STRING, 1101, L"新建短语");
+  }
+  SetForegroundWindow(hwnd_);
+  TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, hwnd_, nullptr);
+  DestroyMenu(menu);
+}
+
+void ManagerWindow::ShowTreeContextMenu(POINT pt) {
+  HMENU menu = CreatePopupMenu();
+  if (menu == nullptr) return;
+  AppendMenuW(menu, MF_STRING, 1201, L"新建分类");
+  const bool editable = current_category_id_ > 0;  // 全部/默认分类不可重命名/删除
+  AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1202, L"重命名分类");
+  AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1203, L"删除分类");
+  SetForegroundWindow(hwnd_);
+  TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, hwnd_, nullptr);
+  DestroyMenu(menu);
 }
 
 int64_t ManagerWindow::SelectedPhraseId() const {
@@ -1196,6 +1506,11 @@ LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
         ShowWindow(self->hwnd_, SW_HIDE);
         return 0;
       }
+      // M3：Delete = 删除选中短语（走 WM_COMMAND 1103，确认/状态逻辑复用）。
+      if (wp == VK_DELETE) {
+        SendMessageW(self->hwnd_, WM_COMMAND, static_cast<WPARAM>(1103), 0);
+        return 0;
+      }
     }
   }
   WNDPROC original = self != nullptr ? self->list_proc_ : nullptr;
@@ -1230,6 +1545,50 @@ LRESULT CALLBACK ManagerWindow::TreeSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
     }
   }
   WNDPROC original = self != nullptr ? self->tree_proc_ : nullptr;
+  if (original != nullptr) return CallWindowProcW(original, hwnd, msg, wp, lp);
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+LRESULT CALLBACK ManagerWindow::SearchSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  HWND parent = GetParent(hwnd);
+  ManagerWindow* self = nullptr;
+  if (parent != nullptr) {
+    self = reinterpret_cast<ManagerWindow*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
+  }
+  if (self != nullptr && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wp == VK_ESCAPE) {
+    ShowWindow(self->hwnd_, SW_HIDE);
+    return 0;
+  }
+  WNDPROC original = self != nullptr ? self->search_proc_ : nullptr;
+  const LRESULT result = original != nullptr ? CallWindowProcW(original, hwnd, msg, wp, lp)
+                                             : DefWindowProcW(hwnd, msg, wp, lp);
+  if (msg == WM_PAINT && self != nullptr && self->search_icon_font_ != nullptr) {
+    // EDIT 无 ownerdraw：原过程画完后叠加放大镜图标（左边距已在 EM_SETMARGINS 留出）。
+    HDC dc = GetDC(hwnd);
+    if (dc != nullptr) {
+      RECT rc{};
+      GetClientRect(hwnd, &rc);
+      const RECT gr = {rc.left + Scale(8, self->dpi_), rc.top, rc.left + Scale(28, self->dpi_),
+                       rc.bottom};
+      fluxui::DrawGlyph(dc, self->search_icon_font_, fluxui::kGlyphSearch, gr,
+                        fluxui::kTextSecondary);
+      ReleaseDC(hwnd, dc);
+    }
+  }
+  return result;
+}
+
+LRESULT CALLBACK ManagerWindow::ButtonSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  HWND parent = GetParent(hwnd);
+  ManagerWindow* self = nullptr;
+  if (parent != nullptr) {
+    self = reinterpret_cast<ManagerWindow*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
+  }
+  if (self != nullptr && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wp == VK_ESCAPE) {
+    ShowWindow(self->hwnd_, SW_HIDE);
+    return 0;
+  }
+  WNDPROC original = self != nullptr ? self->button_proc_ : nullptr;
   if (original != nullptr) return CallWindowProcW(original, hwnd, msg, wp, lp);
   return DefWindowProcW(hwnd, msg, wp, lp);
 }

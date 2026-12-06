@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-// 管理器主窗口：菜单 + 搜索 + 分类树 + 短语列表 + 空态 + 状态栏。
+// 管理器主窗口：工具栏 + 搜索 + 分类树 + 短语列表 + 空态 + 底栏（Cupertino 无边框卡片）。
 // 窗口懒创建、关闭仅隐藏（常驻托盘）；Session 由 main 持有，窗口只借用。
 
 #include <windows.h>
@@ -8,10 +8,13 @@
 #include <commctrl.h>
 
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "fluxmanager/Layout.h"
 #include "fluxmanager/Session.h"
 
 namespace fluxphrase::app {
@@ -32,7 +35,13 @@ class ManagerWindow {
   // 注册窗口类（幂等）并按需创建窗口，随后显示到前台。失败返回 false 并写 *error。
   bool Show(HINSTANCE instance, std::wstring* error);
 
+  // Alt+. 热键 / 托盘双击：可见且在前台 ⇒ 隐藏；否则 Show。
+  bool ToggleVisible(HINSTANCE instance, std::wstring* error);
+
+  void SetOnOpenSettings(std::function<void()> fn) { on_open_settings_ = std::move(fn); }
+
   HWND hwnd() const { return hwnd_; }
+  int dpi() const { return dpi_; }
 
   // Alt+Up / Alt+Down（或 Ctrl+Shift+Up/Down）：delta = -1 上移、+1 下移。
   // 返回 true 表示消息已消费。public 只为让列表子类化过程能回调，不对外提供语义。
@@ -43,16 +52,15 @@ class ManagerWindow {
   LRESULT HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
   void CreateChildren(HWND hwnd);
-  void ApplyFont(HFONT font);
-  void BuildMenu(HWND hwnd);
+  void ApplyFont();
   void Layout();
+  void RebuildRegion();  // 圆角 region（WM_SIZE / DPI 变化后重建）
   void RefreshTree();
   void RefreshList();
   void RefreshStatus();
   void RefreshEmptyState();
   void OnSearchChanged();
   void OnTreeSelection(NMTREEVIEWW* tv);
-  void OnInitMenuPopup(HMENU menu);
   void NewPhrase();
   void EditPhrase();
   void DeletePhrase();
@@ -63,6 +71,14 @@ class ManagerWindow {
   int64_t SelectedPhraseId() const;
   void SelectPhrase(int64_t id);
   int SystemDpi() const;
+
+  // ---- Cupertino 自绘（toolbar / 侧栏 / 底栏 / ownerdraw 行与按钮 / 树计数）----
+  void PaintChrome(HWND hwnd, HDC dc);
+  void DrawListItem(LPDRAWITEMSTRUCT dis);
+  void DrawButton(LPDRAWITEMSTRUCT dis);
+  LRESULT TreeCustomDraw(NMTVCUSTOMDRAW* cd);
+  void ShowListContextMenu(POINT screen_pt);
+  void ShowTreeContextMenu(POINT screen_pt);
 
   // ---- 上屏（M4 前置；本轮按用户要求提前落地）----
   // 双击列表行 / 列表内 Enter：把短语内容注入宿主窗口，随后隐藏本窗口（= 自动关闭）。
@@ -101,6 +117,10 @@ class ManagerWindow {
   static LRESULT CALLBACK ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
   // 左右切换焦点要吃掉树自己的 VK_LEFT/VK_RIGHT 语义，故树也子类化。
   static LRESULT CALLBACK TreeSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+  // 搜索框：Esc 收起窗口；WM_PAINT 后叠加放大镜图标。
+  static LRESULT CALLBACK SearchSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+  // 工具栏按钮：Esc 收起窗口（ownerdraw 按钮自身不处理键盘）。
+  static LRESULT CALLBACK ButtonSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
   HWND hwnd_ = nullptr;
   HWND search_ = nullptr;
@@ -108,11 +128,26 @@ class ManagerWindow {
   HWND list_ = nullptr;
   HWND empty_ = nullptr;
   HWND status_ = nullptr;
+  HWND settings_btn_ = nullptr;
+  HWND new_btn_ = nullptr;
   HFONT font_ = nullptr;
+  HFONT list_text_font_ = nullptr;       // 14px 行正文
+  HFONT meta_font_ = nullptr;            // 11px 计数/底栏
+  HFONT button_font_ = nullptr;          // 13px semibold
+  HFONT sidebar_header_font_ = nullptr;  // 11px semibold「分类」
+  HFONT search_icon_font_ = nullptr;     // MDL2 14 放大镜
+  HFONT gear_icon_font_ = nullptr;       // MDL2 16 齿轮
+  HFONT plus_icon_font_ = nullptr;       // MDL2 12 加号
+  HBRUSH bg_brush_ = nullptr;            // #F5F5F7
+  HBRUSH search_bg_brush_ = nullptr;     // #E9E9EE
   int dpi_ = 96;
   bool syncing_tree_ = false;
   // 树当前选中分类的镜像：-1 全部、0 默认、>0 真实分类（命令路由用）。
   int64_t current_category_id_ = -1;
+
+  std::function<void()> on_open_settings_;
+  fluxmanager::ManagerLayout layout_;   // 缓存供 paint/hittest
+  std::map<int64_t, int> tree_counts_;  // 分类计数（RefreshTree 填）
 
   // 上屏簿记。
   std::wstring inject_mode_ = L"clipboard";
@@ -135,6 +170,8 @@ class ManagerWindow {
   bool drag_mark_shown_ = false;         // 插入线是否需要清除
   WNDPROC list_proc_ = nullptr;          // 列表原窗口过程（析构时还原）
   WNDPROC tree_proc_ = nullptr;          // 树原窗口过程（析构时还原）
+  WNDPROC search_proc_ = nullptr;        // 搜索框原窗口过程（析构时还原）
+  WNDPROC button_proc_ = nullptr;        // 按钮原窗口过程（两按钮共用，析构时还原）
 
   fluxmanager::Session* session_ = nullptr;
 };

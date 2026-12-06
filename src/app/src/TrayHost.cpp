@@ -15,6 +15,7 @@ TrayHost::~TrayHost() {
   // Remove 幂等：内部 NIM_DELETE 并释放 HICON。
   tray_.Remove();
   if (hwnd_ != nullptr) {
+    UnregisterHotKey(hwnd_, 1);  // 幂等；WM_DESTROY 亦注销。
     DestroyWindow(hwnd_);
     hwnd_ = nullptr;
   }
@@ -41,6 +42,8 @@ bool TrayHost::Start(std::wstring* error) {
   }
   // TrayIcon::Add 内部生成 16px 占位图标并 NIM_ADD（实际 API 不收外部 HICON）。
   if (!tray_.Add(hwnd_, kTrayCallbackMessage, error)) return false;
+  // Alt+. 全局热键：失败非致命（如已被其他程序占用），托盘功能不受影响。
+  RegisterHotKey(hwnd_, 1, MOD_ALT, VK_OEM_PERIOD);
   return true;
 }
 
@@ -69,6 +72,10 @@ LRESULT CALLBACK TrayHost::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 LRESULT TrayHost::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  if (msg == WM_HOTKEY && wp == 1) {
+    if (on_toggle_manager_) on_toggle_manager_();
+    return 0;
+  }
   if (msg == kTrayCallbackMessage) {
     // 传统托盘回调（NOTIFYICONDATAW.uVersion = 0）：lParam 是鼠标消息。
     const UINT mouse = static_cast<UINT>(lp);
@@ -88,8 +95,9 @@ LRESULT TrayHost::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         DestroyWindow(hwnd);  // ⇒ WM_DESTROY ⇒ PostQuitMessage
       } else if (cmd == static_cast<int>(fluxphrase::tray::MenuCommand::kOpenManager)) {
         if (on_open_manager_) on_open_manager_();
+      } else if (cmd == static_cast<int>(fluxphrase::tray::MenuCommand::kOpenSettings)) {
+        if (on_open_settings_) on_open_settings_();
       }
-      // kOpenSettings：M5 交付前为空操作。
     }
     return 0;
   }
@@ -109,6 +117,7 @@ LRESULT TrayHost::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   if (msg == WM_DESTROY) {
+    UnregisterHotKey(hwnd_, 1);  // 幂等；析构 DestroyWindow 前亦注销。
     hwnd_ = nullptr;
     PostQuitMessage(0);
     return 0;

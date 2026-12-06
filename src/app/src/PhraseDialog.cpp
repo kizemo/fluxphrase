@@ -3,10 +3,12 @@
 #include <commctrl.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 #include <vector>
 
 #include "UiSupport.h"
+#include "UiTheme.h"
 #include "fluxmanager/DialogLogic.h"
 
 namespace fluxmanager {
@@ -35,7 +37,16 @@ struct PhraseDialogState {
   HWND error = nullptr;
   HWND ok = nullptr;
   HWND cancel = nullptr;
+  HWND count = nullptr;
+  HWND footer_line = nullptr;
   HFONT font = nullptr;
+  HFONT title_font = nullptr;
+  HFONT label_font = nullptr;
+  HFONT button_font = nullptr;
+  HBRUSH bg_brush = nullptr;
+  HBRUSH field_brush = nullptr;
+  HBRUSH divider_brush = nullptr;
+  int footer_top = 0;
   int dpi = 96;
   bool editing = false;
   bool done = false;
@@ -114,62 +125,57 @@ void Layout(PhraseDialogState* state) {
   RECT rc{};
   if (!GetClientRect(state->hwnd, &rc)) return;
   const int width = rc.right;
-  const int height = rc.bottom;
-  const int margin = Scale(12, state->dpi);
-  const int label_height = Scale(16, state->dpi);
-  const int row_height = Scale(24, state->dpi);
-  const int gap = Scale(8, state->dpi);
-  const int button_width = Scale(80, state->dpi);
-  const int button_height = Scale(26, state->dpi);
-  const int error_height = Scale(20, state->dpi);
+  const int pad = Scale(16, state->dpi);
+  const int label_h = Scale(14, state->dpi);
+  const int field_h = Scale(32, state->dpi);
+  const int content_h = Scale(158, state->dpi);
+  const int button_w = Scale(80, state->dpi);
+  const int button_h = Scale(32, state->dpi);
+  const int button_gap = Scale(10, state->dpi);
+  const int inner_w = width - 2 * pad;
 
-  const int button_y = height - margin - button_height;
-  const int error_y = button_y - gap - error_height;
-  const int row_y = error_y - gap - row_height;
-  const int content_y = margin + label_height + Scale(2, state->dpi);
-  int content_height = row_y - gap - content_y;
-  if (content_height < row_height) content_height = row_height;
-
+  // 卡片几何（逻辑 px@96dpi，客户 400×486）：页眉 46 / 分类标签 60 组合 78 /
+  // 内容标签 122 框 140..298 / 计数 302 / 编码标签 326 框 344 / 错误 384 / 脚线 430。
+  if (state->category_label != nullptr) {
+    MoveWindow(state->category_label, pad, Scale(60, state->dpi), inner_w, label_h, TRUE);
+  }
+  if (state->category != nullptr) {
+    SendMessageW(state->category, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1),
+                 Scale(30, state->dpi));
+    MoveWindow(state->category, pad, Scale(78, state->dpi), inner_w, Scale(200, state->dpi),
+               TRUE);
+  }
   if (state->content_label != nullptr) {
-    MoveWindow(state->content_label, margin, margin, width - 2 * margin, label_height, TRUE);
+    MoveWindow(state->content_label, pad, Scale(122, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->content != nullptr) {
-    MoveWindow(state->content, margin, content_y, width - 2 * margin, content_height, TRUE);
+    MoveWindow(state->content, pad, Scale(140, state->dpi), inner_w, content_h, TRUE);
   }
-
-  const int code_label_width = Scale(36, state->dpi);
+  if (state->count != nullptr) {
+    MoveWindow(state->count, pad, Scale(302, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
+  }
   if (state->code_label != nullptr) {
-    MoveWindow(state->code_label, margin, row_y + Scale(4, state->dpi), code_label_width,
-               label_height, TRUE);
+    MoveWindow(state->code_label, pad, Scale(326, state->dpi), inner_w, label_h, TRUE);
   }
-  const int code_x = margin + code_label_width + Scale(6, state->dpi);
-  const int code_width = Scale(150, state->dpi);
   if (state->code != nullptr) {
-    MoveWindow(state->code, code_x, row_y, code_width, row_height, TRUE);
+    MoveWindow(state->code, pad, Scale(344, state->dpi), inner_w, field_h, TRUE);
   }
-
-  const int category_label_x = code_x + code_width + Scale(16, state->dpi);
-  if (state->category_label != nullptr) {
-    MoveWindow(state->category_label, category_label_x, row_y + Scale(4, state->dpi),
-               code_label_width, label_height, TRUE);
-  }
-  const int category_x = category_label_x + code_label_width + Scale(6, state->dpi);
-  if (state->category != nullptr) {
-    const int category_width = width - margin - category_x;
-    MoveWindow(state->category, category_x, row_y, category_width, Scale(200, state->dpi), TRUE);
-  }
-
   if (state->error != nullptr) {
-    MoveWindow(state->error, margin, error_y, width - 2 * margin, error_height, TRUE);
+    MoveWindow(state->error, pad, Scale(384, state->dpi), inner_w, Scale(18, state->dpi), TRUE);
+  }
+  state->footer_top = Scale(430, state->dpi);
+  if (state->footer_line != nullptr) {
+    MoveWindow(state->footer_line, 0, state->footer_top, width, 1, TRUE);
   }
 
-  const int cancel_x = width - margin - button_width;
-  const int ok_x = cancel_x - gap - button_width;
+  const int button_y = state->footer_top + Scale(12, state->dpi);
+  const int cancel_x = width - pad - button_w;
+  const int ok_x = cancel_x - button_gap - button_w;
   if (state->ok != nullptr) {
-    MoveWindow(state->ok, ok_x, button_y, button_width, button_height, TRUE);
+    MoveWindow(state->ok, ok_x, button_y, button_w, button_h, TRUE);
   }
   if (state->cancel != nullptr) {
-    MoveWindow(state->cancel, cancel_x, button_y, button_width, button_height, TRUE);
+    MoveWindow(state->cancel, cancel_x, button_y, button_w, button_h, TRUE);
   }
 }
 
@@ -226,29 +232,38 @@ void CreateChildren(PhraseDialogState* state) {
   };
   const DWORD base = WS_CHILD | WS_VISIBLE;
 
-  state->content_label = CreateWindowExW(0, L"STATIC", L"内容", base | SS_LEFT, 0, 0, 0, 0,
-                                         state->hwnd, nullptr, instance, nullptr);
-  state->content = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                                   base | WS_TABSTOP | ES_LEFT | ES_MULTILINE | ES_AUTOVSCROLL |
-                                       ES_WANTRETURN | WS_VSCROLL,
-                                   0, 0, 0, 0, state->hwnd, id(kIdContent), instance, nullptr);
-  state->code_label = CreateWindowExW(0, L"STATIC", L"编码", base | SS_LEFT, 0, 0, 0, 0,
-                                      state->hwnd, nullptr, instance, nullptr);
-  state->code = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                                base | WS_TABSTOP | ES_LEFT | ES_AUTOHSCROLL, 0, 0, 0, 0,
-                                state->hwnd, id(kIdCode), instance, nullptr);
-  state->category_label = CreateWindowExW(0, L"STATIC", L"分类", base | SS_LEFT, 0, 0, 0, 0,
-                                          state->hwnd, nullptr, instance, nullptr);
   state->category = CreateWindowExW(
       0, WC_COMBOBOXW, L"", base | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
       0, 0, 0, 0, state->hwnd, id(kIdCategory), instance, nullptr);
+  state->content_label = CreateWindowExW(0, L"STATIC", L"内容", base | SS_LEFT | SS_NOPREFIX,
+                                         0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
+  state->content = CreateWindowExW(0, L"EDIT", L"",
+                                   base | WS_TABSTOP | ES_LEFT | ES_MULTILINE | ES_AUTOVSCROLL |
+                                       ES_WANTRETURN | WS_VSCROLL,
+                                   0, 0, 0, 0, state->hwnd, id(kIdContent), instance, nullptr);
+  state->count = CreateWindowExW(0, L"STATIC", L"", base | SS_RIGHT | SS_NOPREFIX, 0, 0, 0, 0,
+                                 state->hwnd, nullptr, instance, nullptr);
+  state->code_label = CreateWindowExW(0, L"STATIC", L"编码", base | SS_LEFT | SS_NOPREFIX,
+                                      0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
+  state->code = CreateWindowExW(0, L"EDIT", L"",
+                                base | WS_TABSTOP | ES_LEFT | ES_AUTOHSCROLL, 0, 0, 0, 0,
+                                state->hwnd, id(kIdCode), instance, nullptr);
+  state->category_label = CreateWindowExW(0, L"STATIC", L"分类", base | SS_LEFT | SS_NOPREFIX,
+                                          0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->error = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0,
                                  state->hwnd, id(kIdError), instance, nullptr);
-  state->ok = CreateWindowExW(0, L"BUTTON", L"确定",
-                              base | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 0, 0, state->hwnd,
-                              id(IDOK), instance, nullptr);
-  state->cancel = CreateWindowExW(0, L"BUTTON", L"取消", base | WS_TABSTOP | BS_PUSHBUTTON, 0, 0,
+  state->footer_line = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
+                                       0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
+  state->ok = CreateWindowExW(0, L"BUTTON", L"保存",
+                              base | WS_TABSTOP | BS_OWNERDRAW | BS_DEFPUSHBUTTON, 0, 0, 0, 0,
+                              state->hwnd, id(IDOK), instance, nullptr);
+  state->cancel = CreateWindowExW(0, L"BUTTON", L"取消", base | WS_TABSTOP | BS_OWNERDRAW, 0, 0,
                                   0, 0, state->hwnd, id(IDCANCEL), instance, nullptr);
+  // CBS_DROPDOWNLIST 窗口矩形含下拉列表高度（原 200）；压到 z 序底，避免其擦除覆盖兄弟标签/字段。
+  if (state->category != nullptr) {
+    SetWindowPos(state->category, HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
 
   if (state->content != nullptr) {
     SetWindowSubclass(state->content, ContentSubclassProc, 1, 0);
@@ -259,25 +274,91 @@ void CreateChildren(PhraseDialogState* state) {
 }
 
 void ApplyFont(PhraseDialogState* state) {
-  if (state->font == nullptr) return;
-  HWND children[] = {state->content_label, state->content, state->code_label,
-                     state->code,          state->category_label, state->category,
-                     state->error,         state->ok,             state->cancel};
-  for (HWND child : children) {
-    if (child != nullptr) {
+  const HWND body[] = {state->content, state->code, state->category, state->error};
+  for (HWND child : body) {
+    if (child != nullptr && state->font != nullptr) {
       SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->font), TRUE);
     }
   }
+  const HWND labels[] = {state->content_label, state->code_label, state->category_label,
+                         state->count};
+  for (HWND child : labels) {
+    if (child != nullptr && state->label_font != nullptr) {
+      SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->label_font), TRUE);
+    }
+  }
+}
+
+// 父窗只绘白底＋页眉（标题居中＋下边线）；标签/计数/脚线均为子控件，规避组合框高矩形裁剪。
+void PaintCard(PhraseDialogState* state, HWND hwnd) {
+  PAINTSTRUCT ps{};
+  HDC dc = BeginPaint(hwnd, &ps);
+  RECT client{};
+  GetClientRect(hwnd, &client);
+  FillRect(dc, &client, state->bg_brush);
+  RECT header{0, 0, client.right, Scale(46, state->dpi)};
+  HGDIOBJ old_font = SelectObject(dc, state->title_font);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, fluxui::kTextPrimary);
+  DrawTextW(dc, state->editing ? L"编辑短语" : L"新建短语", -1, &header,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  SelectObject(dc, old_font);
+  fluxui::DrawLine(dc, 0, header.bottom, client.right, header.bottom, fluxui::kSelection);
+  EndPaint(hwnd, &ps);
+}
+
+void DrawDialogButton(PhraseDialogState* state, const DRAWITEMSTRUCT* dis) {
+  if (dis == nullptr) return;
+  RECT rc = dis->rcItem;
+  const int radius = Scale(8, state->dpi);
+  const bool is_ok = dis->CtlID == IDOK;
+  if (is_ok) {
+    fluxui::FillRoundRect(dis->hDC, rc, radius, fluxui::kAccent);
+  } else {
+    FillRect(dis->hDC, &rc, state->bg_brush);
+    HPEN pen = CreatePen(PS_SOLID, 1, fluxui::kCancelBorder);
+    HGDIOBJ old_pen = SelectObject(dis->hDC, pen);
+    HGDIOBJ old_brush = SelectObject(dis->hDC, GetStockObject(NULL_BRUSH));
+    RoundRect(dis->hDC, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
+    SelectObject(dis->hDC, old_brush);
+    SelectObject(dis->hDC, old_pen);
+    DeleteObject(pen);
+  }
+  HGDIOBJ old_font = SelectObject(dis->hDC, state->button_font);
+  SetBkMode(dis->hDC, TRANSPARENT);
+  SetTextColor(dis->hDC, is_ok ? RGB(255, 255, 255) : fluxui::kTextPrimary);
+  DrawTextW(dis->hDC, is_ok ? L"保存" : L"取消", -1, &rc,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  SelectObject(dis->hDC, old_font);
+}
+
+void UpdateCount(PhraseDialogState* state) {
+  if (state->count == nullptr) return;
+  const std::wstring text = GetControlText(state->content);
+  int n = 0;
+  for (wchar_t ch : text) {
+    if (ch != L'\r' && ch != L'\n') ++n;
+  }
+  wchar_t buf[32];
+  swprintf_s(buf, L"%d 字", n);
+  SetWindowTextW(state->count, buf);
 }
 
 LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
     case WM_CREATE:
       state->hwnd = hwnd;
-      state->font = fluxphrase::app::CreateUiFont(state->dpi);
+      state->bg_brush = CreateSolidBrush(RGB(255, 255, 255));
+      state->field_brush = CreateSolidBrush(fluxui::kWindowBg);
+      state->divider_brush = CreateSolidBrush(fluxui::kDivider);
+      state->font = fluxui::MakeFont(state->dpi, 13);
+      state->title_font = fluxui::MakeFont(state->dpi, 14, FW_SEMIBOLD);
+      state->label_font = fluxui::MakeFont(state->dpi, 11, FW_SEMIBOLD);
+      state->button_font = fluxui::MakeFont(state->dpi, 13, FW_SEMIBOLD);
       CreateChildren(state);
       ApplyFont(state);
       Layout(state);
+      UpdateCount(state);
       if (state->content != nullptr) SetFocus(state->content);
       return 0;
 
@@ -285,8 +366,19 @@ LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, 
       Layout(state);
       return 0;
 
+    case WM_ERASEBKGND:
+      return 1;
+
+    case WM_PAINT:
+      PaintCard(state, hwnd);
+      return 0;
+
     case WM_COMMAND: {
       const int id = LOWORD(wp);
+      if (HIWORD(wp) == EN_CHANGE && id == kIdContent) {
+        UpdateCount(state);
+        return 0;
+      }
       if (id == IDOK) {
         TryAccept(state);
         return 0;
@@ -294,6 +386,15 @@ LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, 
       if (id == IDCANCEL) {
         state->done = true;
         return 0;
+      }
+      break;
+    }
+
+    case WM_DRAWITEM: {
+      const auto* dis = reinterpret_cast<const DRAWITEMSTRUCT*>(lp);
+      if (dis != nullptr && (dis->CtlID == IDOK || dis->CtlID == IDCANCEL)) {
+        DrawDialogButton(state, dis);
+        return TRUE;
       }
       break;
     }
@@ -309,19 +410,32 @@ LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, 
       state->done = true;  // 视同取消；窗口由模态循环收尾销毁
       return 0;
 
+    case WM_CTLCOLOREDIT: {
+      HDC dc = reinterpret_cast<HDC>(wp);
+      SetBkColor(dc, fluxui::kWindowBg);
+      SetTextColor(dc, fluxui::kTextPrimary);
+      return reinterpret_cast<LRESULT>(state->field_brush);
+    }
+
     case WM_CTLCOLORSTATIC: {
       HDC dc = reinterpret_cast<HDC>(wp);
+      const HWND ctl = reinterpret_cast<HWND>(lp);
+      if (ctl == state->footer_line) {
+        return reinterpret_cast<LRESULT>(state->divider_brush);
+      }
       SetBkMode(dc, TRANSPARENT);
-      const bool is_error = reinterpret_cast<HWND>(lp) == state->error;
-      SetTextColor(dc, is_error ? RGB(192, 0, 0) : GetSysColor(COLOR_WINDOWTEXT));
-      return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+      SetTextColor(dc, ctl == state->error ? fluxui::kError : fluxui::kTextSecondary);
+      return reinterpret_cast<LRESULT>(state->bg_brush);
     }
 
     case WM_DESTROY:
-      if (state->font != nullptr) {
-        DeleteObject(state->font);
-        state->font = nullptr;
-      }
+      if (state->font != nullptr) { DeleteObject(state->font); state->font = nullptr; }
+      if (state->title_font != nullptr) { DeleteObject(state->title_font); state->title_font = nullptr; }
+      if (state->label_font != nullptr) { DeleteObject(state->label_font); state->label_font = nullptr; }
+      if (state->button_font != nullptr) { DeleteObject(state->button_font); state->button_font = nullptr; }
+      if (state->bg_brush != nullptr) { DeleteObject(state->bg_brush); state->bg_brush = nullptr; }
+      if (state->field_brush != nullptr) { DeleteObject(state->field_brush); state->field_brush = nullptr; }
+      if (state->divider_brush != nullptr) { DeleteObject(state->divider_brush); state->divider_brush = nullptr; }
       state->hwnd = nullptr;
       state->done = true;
       return 0;
@@ -353,8 +467,9 @@ void RegisterDialogClass(HINSTANCE instance) {
   wc.cbSize = static_cast<UINT>(sizeof(wc));
   wc.lpfnWndProc = &DialogProc;
   wc.hInstance = instance;
+  wc.style = CS_DROPSHADOW;
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.hbrBackground = reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_WINDOW + 1));
+  wc.hbrBackground = nullptr;
   wc.lpszClassName = kPhraseDialogClass;
   RegisterClassExW(&wc);  // 已注册（ERROR_CLASS_ALREADY_EXISTS）时忽略
 }
@@ -388,14 +503,12 @@ bool ShowPhraseDialog(HWND owner, int dpi, bool editing, const phrasecore::Libra
   state.result.code = seed.code;
   state.result.category_id = seed.category_id;
 
-  const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
-  const DWORD exstyle = WS_EX_DLGMODALFRAME;
-  RECT rc{0, 0, Scale(560, dpi), Scale(360, dpi)};
-  AdjustWindowRectEx(&rc, style, FALSE, exstyle);
+  const DWORD style = WS_POPUP | WS_CLIPCHILDREN;
+  const DWORD exstyle = 0;
+  const int width = Scale(400, dpi);
+  const int height = Scale(486, dpi);
   RECT owner_rect{};
   if (!GetWindowRect(owner, &owner_rect)) owner_rect = RECT{0, 0, 0, 0};
-  const int width = rc.right - rc.left;
-  const int height = rc.bottom - rc.top;
   const int x = owner_rect.left + ((owner_rect.right - owner_rect.left) - width) / 2;
   const int y = owner_rect.top + ((owner_rect.bottom - owner_rect.top) - height) / 2;
 
@@ -407,6 +520,10 @@ bool ShowPhraseDialog(HWND owner, int dpi, bool editing, const phrasecore::Libra
     EnableWindow(owner, TRUE);
     return false;
   }
+  SetWindowRgn(state.hwnd,
+               CreateRoundRectRgn(0, 0, width + 1, height + 1, Scale(12, dpi) * 2,
+                                  Scale(12, dpi) * 2),
+               TRUE);
 
   ShowWindow(state.hwnd, SW_SHOW);
   SetForegroundWindow(state.hwnd);

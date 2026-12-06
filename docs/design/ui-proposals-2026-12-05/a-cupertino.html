@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 A · Cupertino 苹果风</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1440px; height:810px; overflow:hidden; }
+  body {
+    font-family:-apple-system,"SF Pro Text","Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; color:#1D1D1F; position:relative;
+  }
+  .backdrop { position:absolute; inset:0;
+    background:
+      radial-gradient(900px 500px at 18% 8%, rgba(255,255,255,.75), rgba(255,255,255,0) 60%),
+      radial-gradient(800px 600px at 88% 96%, rgba(190,190,205,.5), rgba(190,190,205,0) 60%),
+      linear-gradient(160deg,#E9E9EE 0%,#DCDCE4 60%,#D2D2DC 100%);
+  }
+  .caption { position:absolute; top:24px; left:30px; }
+  .caption h1 { font-size:14px; font-weight:600; color:#3C3C43; letter-spacing:.01em; }
+  .caption p { font-size:11.5px; color:#6E6E73; margin-top:4px; }
+  .stamp { position:absolute; right:30px; bottom:22px; font-size:11px; color:#6E6E73; }
+  .stage { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:60px; }
+  .col { display:flex; flex-direction:column; }
+  .state-label { font-size:11px; color:#6E6E73; letter-spacing:.06em; margin-bottom:9px; }
+  .win { border-radius:12px; overflow:hidden; display:flex; flex-direction:column;
+    border:1px solid rgba(0,0,0,.07);
+    box-shadow:0 24px 60px rgba(20,20,40,.20), 0 2px 8px rgba(20,20,40,.08); }
+  .main { width:780px; height:540px; background:#F5F5F7; }
+  .toolbar { height:52px; flex:none; display:flex; align-items:center; gap:10px; padding:0 14px;
+    background:rgba(246,246,248,.92); border-bottom:1px solid #E2E2E7; }
+  .search { width:300px; height:30px; border-radius:8px; background:#E9E9EE; display:flex; align-items:center;
+    gap:7px; padding:0 10px; color:#6E6E73; font-size:13px; }
+  .search svg { flex:none; }
+  .tools { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .icon-btn { width:30px; height:30px; border-radius:7px; border:none; background:transparent;
+    color:#3C3C43; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .new-btn { height:30px; border:none; border-radius:7px; background:#0071E3; color:#fff;
+    font-size:13px; font-weight:590; padding:0 13px; display:flex; align-items:center; gap:6px;
+    font-family:inherit; cursor:pointer; }
+  .body { flex:1; display:flex; min-height:0; }
+  .side { width:190px; flex:none; background:#ECECF1; border-right:1px solid #E0E0E5; padding:10px 8px; }
+  .side-label { font-size:11px; font-weight:600; color:#6E6E73; padding:4px 10px 8px; letter-spacing:.02em; }
+  .cat { height:30px; border-radius:7px; padding:0 10px; display:flex; align-items:center;
+    justify-content:space-between; font-size:13px; color:#1D1D1F; margin-bottom:2px; }
+  .cat span { font-size:11px; color:#6E6E73; font-variant-numeric:tabular-nums; }
+  .cat.on { background:#0071E3; color:#fff; font-weight:590; }
+  .cat.on span { color:rgba(255,255,255,.85); }
+  .list { flex:1; background:#fff; overflow:hidden; padding-top:4px; }
+  .row { padding:9px 16px 10px; border-bottom:1px solid #F0F0F3; }
+  .row .p { font-size:14px; line-height:1.45; color:#1D1D1F; }
+  .row .m { font-size:11px; color:#6E6E73; margin-top:3px; }
+  .row.on { background:#E8E8ED; }
+  .foot { height:34px; flex:none; border-top:1px solid #E2E2E7; background:#F5F5F7;
+    display:flex; align-items:center; justify-content:space-between; padding:0 14px;
+    font-size:11px; color:#6E6E73; }
+  kbd { font-family:inherit; font-size:10px; background:#fff; border:1px solid #D9D9DE;
+    border-bottom-width:2px; border-radius:4px; padding:1px 5px; color:#3C3C43; }
+  .edit { width:400px; background:#fff; }
+  .edit-head { height:46px; flex:none; display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:600; border-bottom:1px solid #E8E8ED; }
+  .edit-body { padding:16px 18px 6px; }
+  .field { margin-bottom:14px; }
+  .field label { display:block; font-size:11px; font-weight:590; color:#6E6E73; margin-bottom:6px; }
+  .select { height:32px; border:1px solid #D9D9DE; border-radius:7px; background:#fff;
+    display:flex; align-items:center; justify-content:space-between; padding:0 10px;
+    font-size:13px; color:#1D1D1F; }
+  .select svg { color:#6E6E73; }
+  .textarea { height:158px; border:1px solid #D9D9DE; border-radius:8px; background:#fff;
+    padding:10px 12px; font-size:13.5px; line-height:1.65; color:#1D1D1F; }
+  .caret { display:inline-block; width:1.5px; height:15px; background:#007AFF; vertical-align:-3px; margin-left:1px; }
+  .count { font-size:11px; color:#6E6E73; text-align:right; margin-top:6px; }
+  .edit-foot { flex:none; margin-top:auto; padding:13px 18px; border-top:1px solid #E8E8ED;
+    display:flex; justify-content:flex-end; gap:10px; }
+  .cancel { height:30px; padding:0 15px; border-radius:7px; background:#fff; border:1px solid #D2D2D7;
+    color:#1D1D1F; font-size:13px; font-family:inherit; cursor:pointer; }
+  .save { height:30px; padding:0 17px; border-radius:7px; background:#0071E3; border:none;
+    color:#fff; font-size:13px; font-weight:590; font-family:inherit; cursor:pointer; }
+  .edit { height:452px; }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+<div class="caption">
+  <h1>方案 A · Cupertino 苹果风</h1>
+  <p>浅色半透明侧栏 · 系统蓝强调 · 圆角卡片 · 发丝分隔线</p>
+</div>
+<div class="stage">
+  <div class="col">
+    <div class="state-label">主界面</div>
+    <section class="win main">
+      <div class="toolbar">
+        <div class="search">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+          搜索短语
+        </div>
+        <div class="tools">
+          <button class="icon-btn" title="设置">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button class="new-btn">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+            新建
+          </button>
+        </div>
+      </div>
+      <div class="body">
+        <nav class="side">
+          <div class="side-label">分类</div>
+          <div class="cat">全部短语<span>24</span></div>
+          <div class="cat on">客服话术<span>9</span></div>
+          <div class="cat">日常沟通<span>8</span></div>
+          <div class="cat">邮件模板<span>4</span></div>
+          <div class="cat">签名档<span>3</span></div>
+        </nav>
+        <div class="list">
+          <div class="row on"><div class="p">您好，很高兴为您服务，请问有什么可以帮您？</div><div class="m">22 字 · 双击或 Enter 上屏</div></div>
+          <div class="row"><div class="p">感谢您的耐心等待，这就为您核实。</div><div class="m">16 字</div></div>
+          <div class="row"><div class="p">抱歉给您带来不便，我们会尽快处理。</div><div class="m">17 字</div></div>
+          <div class="row"><div class="p">您的问题已记录，稍后会有专员与您联系。</div><div class="m">19 字</div></div>
+          <div class="row"><div class="p">请问方便提供一下订单号吗？</div><div class="m">13 字</div></div>
+          <div class="row"><div class="p">感谢您的理解与支持，祝您生活愉快！</div><div class="m">17 字</div></div>
+        </div>
+      </div>
+      <div class="foot">
+        <div><kbd>↑</kbd> <kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 上屏 · <kbd>Esc</kbd> 收起至托盘</div>
+        <div><kbd>Alt</kbd>+<kbd>.</kbd> 唤起 / 隐藏</div>
+      </div>
+    </section>
+  </div>
+  <div class="col">
+    <div class="state-label">编辑界面</div>
+    <section class="win edit">
+      <div class="edit-head">编辑短语</div>
+      <div class="edit-body">
+        <div class="field">
+          <label>分类</label>
+          <div class="select">客服话术
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
+          </div>
+        </div>
+        <div class="field">
+          <label>短语内容</label>
+          <div class="textarea">您好，很高兴为您服务，请问有什么可以帮您？<span class="caret"></span></div>
+          <div class="count">22 / 500</div>
+        </div>
+      </div>
+      <div class="edit-foot">
+        <button class="cancel">取消</button>
+        <button class="save">保存</button>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="stamp">示例数据 · 1440 × 810</div>
+</body>
+</html>

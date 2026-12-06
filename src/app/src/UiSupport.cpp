@@ -26,7 +26,9 @@ HFONT CreateUiFont(int dpi) {
 
 void SetStatusText(HWND status, const std::wstring& text) {
   if (status == nullptr) return;
-  SendMessageW(status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(text.c_str()));
+  SetWindowTextW(status, text.c_str());
+  HWND parent = GetParent(status);
+  if (parent != nullptr) InvalidateRect(parent, nullptr, FALSE);
 }
 
 int TaskDialogWrap(HWND owner, const wchar_t* title, const wchar_t* main_instruction,

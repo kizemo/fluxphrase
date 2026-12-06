@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 B · Swiss 瑞士网格</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1440px; height:810px; overflow:hidden; }
+  body {
+    font-family:"Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; color:#111; position:relative; background:#F4F4F4;
+  }
+  .backdrop { position:absolute; inset:0; background:#F4F4F4;
+    background-image:linear-gradient(rgba(17,17,17,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(17,17,17,.045) 1px, transparent 1px);
+    background-size:48px 48px; }
+  .caption { position:absolute; top:24px; left:30px; }
+  .caption h1 { font-size:14px; font-weight:700; letter-spacing:.02em; color:#111; }
+  .caption p { font-size:11.5px; color:#555; margin-top:4px; }
+  .stamp { position:absolute; right:30px; bottom:22px; font-size:11px; color:#555; letter-spacing:.04em; }
+  .stage { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:64px; }
+  .col { display:flex; flex-direction:column; }
+  .state-label { font-size:10px; font-weight:700; letter-spacing:.18em; color:#555; margin-bottom:10px; }
+  .win { background:#fff; border:1.5px solid #111; display:flex; flex-direction:column; }
+  .main { width:800px; height:540px; }
+  .toolbar { height:56px; flex:none; display:flex; align-items:center; gap:16px; padding:0 18px;
+    border-bottom:1.5px solid #111; }
+  .brand { font-size:15px; font-weight:700; letter-spacing:.06em; }
+  .brand em { font-style:normal; color:#E30613; }
+  .search { margin-left:auto; width:250px; height:32px; display:flex; align-items:center; gap:8px;
+    border-bottom:2px solid #111; color:#555; font-size:13px; padding-bottom:2px; }
+  .search svg { color:#111; flex:none; }
+  .icon-btn { width:32px; height:32px; border:1.5px solid #111; background:#fff; color:#111;
+    display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .new-btn { height:32px; border:none; background:#E30613; color:#fff; font-size:12px; font-weight:700;
+    letter-spacing:.08em; padding:0 14px; display:flex; align-items:center; gap:7px;
+    font-family:inherit; cursor:pointer; }
+  .body { flex:1; display:flex; min-height:0; }
+  .side { width:200px; flex:none; border-right:1.5px solid #111; padding:14px 0; }
+  .side-label { font-size:10px; font-weight:700; letter-spacing:.18em; color:#555; padding:0 18px 10px; }
+  .cat { height:38px; display:flex; align-items:center; gap:10px; padding:0 18px; font-size:13px; }
+  .cat i { font-style:normal; font-size:11px; color:#555; font-variant-numeric:tabular-nums; width:18px; }
+  .cat span { margin-left:auto; font-size:11px; color:#555; font-variant-numeric:tabular-nums; }
+  .cat.on { background:#111; color:#fff; font-weight:700; }
+  .cat.on i, .cat.on span { color:#fff; }
+  .list { flex:1; overflow:hidden; }
+  .row { display:flex; align-items:baseline; gap:14px; padding:12px 18px; border-bottom:1px solid #111; }
+  .row i { font-style:normal; font-size:11px; color:#555; width:20px; flex:none; font-variant-numeric:tabular-nums; }
+  .row .p { font-size:14px; line-height:1.4; flex:1; }
+  .row .m { font-size:10px; letter-spacing:.08em; color:#555; flex:none; }
+  .row.on { background:#F0F0F0; }
+  .row.on i { color:#E30613; font-weight:700; }
+  .foot { height:36px; flex:none; border-top:1.5px solid #111; display:flex; align-items:center;
+    justify-content:space-between; padding:0 18px; font-size:10px; letter-spacing:.1em; color:#555; }
+  .foot b { color:#111; font-weight:700; }
+  .edit { width:400px; height:466px; }
+  .edit-head { height:48px; flex:none; display:flex; align-items:center; justify-content:space-between;
+    padding:0 18px; border-bottom:1.5px solid #111; }
+  .edit-head h2 { font-size:14px; font-weight:700; letter-spacing:.04em; }
+  .edit-head span { font-size:10px; letter-spacing:.18em; color:#E30613; font-weight:700; }
+  .edit-body { padding:18px; }
+  .field { margin-bottom:20px; }
+  .field label { display:block; font-size:10px; font-weight:700; letter-spacing:.16em; color:#555; margin-bottom:8px; }
+  .select { height:34px; border-bottom:2px solid #111; display:flex; align-items:center;
+    justify-content:space-between; font-size:13px; padding-bottom:2px; }
+  .textarea { height:150px; border:1.5px solid #111; padding:10px 12px; font-size:13.5px; line-height:1.65; }
+  .caret { display:inline-block; width:1.5px; height:15px; background:#E30613; vertical-align:-3px; margin-left:1px; }
+  .count { font-size:10px; letter-spacing:.1em; color:#555; text-align:right; margin-top:7px; }
+  .edit-foot { margin-top:auto; padding:14px 18px; border-top:1.5px solid #111;
+    display:flex; justify-content:flex-end; gap:10px; }
+  .cancel { height:32px; padding:0 16px; background:#fff; border:1.5px solid #111; color:#111;
+    font-size:12px; font-weight:700; letter-spacing:.08em; font-family:inherit; cursor:pointer; }
+  .save { height:32px; padding:0 18px; background:#E30613; border:none; color:#fff;
+    font-size:12px; font-weight:700; letter-spacing:.08em; font-family:inherit; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+<div class="caption">
+  <h1>方案 B · SWISS 瑞士网格</h1>
+  <p>纯白 + 黑 + 信号红 · 直角 · 编号索引 · 表格式列表</p>
+</div>
+<div class="stage">
+  <div class="col">
+    <div class="state-label">主界面 / MAIN</div>
+    <section class="win main">
+      <div class="toolbar">
+        <div class="brand">FLUX<em>·</em>短语</div>
+        <div class="search">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+          搜索短语
+        </div>
+        <button class="icon-btn" title="设置">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button class="new-btn">
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+          新建
+        </button>
+      </div>
+      <div class="body">
+        <nav class="side">
+          <div class="side-label">分类 / INDEX</div>
+          <div class="cat"><i>01</i>全部短语<span>24</span></div>
+          <div class="cat on"><i>02</i>客服话术<span>09</span></div>
+          <div class="cat"><i>03</i>日常沟通<span>08</span></div>
+          <div class="cat"><i>04</i>邮件模板<span>04</span></div>
+          <div class="cat"><i>05</i>签名档<span>03</span></div>
+        </nav>
+        <div class="list">
+          <div class="row on"><i>01</i><div class="p">您好，很高兴为您服务，请问有什么可以帮您？</div><div class="m">22 字</div></div>
+          <div class="row"><i>02</i><div class="p">感谢您的耐心等待，这就为您核实。</div><div class="m">16 字</div></div>
+          <div class="row"><i>03</i><div class="p">抱歉给您带来不便，我们会尽快处理。</div><div class="m">17 字</div></div>
+          <div class="row"><i>04</i><div class="p">您的问题已记录，稍后会有专员与您联系。</div><div class="m">19 字</div></div>
+          <div class="row"><i>05</i><div class="p">请问方便提供一下订单号吗？</div><div class="m">13 字</div></div>
+          <div class="row"><i>06</i><div class="p">感谢您的理解与支持，祝您生活愉快！</div><div class="m">17 字</div></div>
+        </div>
+      </div>
+      <div class="foot">
+        <div><b>↑↓</b> 选择 · <b>ENTER</b> 上屏 · <b>ESC</b> 收起至托盘</div>
+        <div><b>ALT+.</b> 唤起 / 隐藏</div>
+      </div>
+    </section>
+  </div>
+  <div class="col">
+    <div class="state-label">编辑界面 / EDIT</div>
+    <section class="win edit">
+      <div class="edit-head"><h2>编辑短语</h2><span>EDIT</span></div>
+      <div class="edit-body">
+        <div class="field">
+          <label>分类 / CATEGORY</label>
+          <div class="select">02 · 客服话术
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
+          </div>
+        </div>
+        <div class="field">
+          <label>短语内容 / CONTENT</label>
+          <div class="textarea">您好，很高兴为您服务，请问有什么可以帮您？<span class="caret"></span></div>
+          <div class="count">22 / 500</div>
+        </div>
+      </div>
+      <div class="edit-foot">
+        <button class="cancel">取消</button>
+        <button class="save">保存</button>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="stamp">示例数据 · 1440 × 810</div>
+</body>
+</html>

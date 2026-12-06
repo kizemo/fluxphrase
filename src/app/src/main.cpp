@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ManagerWindow.h"
+#include "SettingsDialog.h"
 #include "TrayHost.h"
 #include "fluxconfig/Config.h"
 #include "fluxlogging/Logging.h"
@@ -30,7 +31,7 @@ constexpr wchar_t kUsage[] =
     L"  FluxPhrase.exe --help            显示本帮助并退出（退出码 0）\r\n"
     L"\r\n"
     L"配置: %APPDATA%\\FluxPhrase\\config.yaml\r\n"
-    L"      log_level: debug/info/warn/error（默认 error；改配置需重启生效）\r\n"
+    L"      log_level: debug/info/warn/error（默认 error；设置卡保存后即时生效）\r\n"
     L"日志: %LOCALAPPDATA%\\FluxPhrase\\logs\\fluxphrase.log\r\n";
 
 // 真实命令行参数（不含 argv[0]，符合 ParseCommandLine 契约）。
@@ -169,6 +170,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     if (!manager.Show(GetModuleHandleW(nullptr), &window_error)) {
       MessageBoxW(nullptr, window_error.c_str(), L"FluxPhrase", MB_OK | MB_ICONERROR);
     }
+  });
+
+  // 设置卡：管理器设置按钮（1401）与托盘「设置」菜单共用；保存后即时生效。
+  auto open_settings = [&]() {
+    app::SettingsDialogResult res;
+    const std::wstring dir = opts.data_dir.empty() ? config::DefaultConfigDir() : opts.data_dir;
+    if (!app::ShowSettingsDialog(manager.hwnd(), manager.dpi(), cfg, dir, &res)) return;
+    cfg.inject_mode = res.inject_mode;
+    cfg.log_level = res.log_level;
+    if (!cfg_path.empty()) config::SaveConfig(cfg_path, cfg);
+    manager.SetInjectMode(cfg.inject_mode);
+    logging::Level parsed = logging::Level::kError;
+    if (logging::ParseLevel(config::LogLevelName(cfg.log_level), &parsed)) logger.SetMinLevel(parsed);
+  };
+  manager.SetOnOpenSettings(open_settings);
+  host.SetOnOpenSettings(open_settings);
+  host.SetOnToggleManager([&manager]() {
+    std::wstring e;
+    manager.ToggleVisible(GetModuleHandleW(nullptr), &e);
   });
   if (!host.Start(&err)) {
     logger.Write(logging::Level::kError, L"托盘宿主启动失败: " + err);

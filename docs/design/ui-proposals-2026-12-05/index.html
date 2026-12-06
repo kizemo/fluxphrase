@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>FluxPhrase 界面设计 · 5 套候选稿</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; background:#F6F6F4; color:#1C1C1E; padding:40px 48px 56px; }
+  header { max-width:1344px; margin:0 auto 26px; }
+  h1 { font-size:22px; font-weight:700; letter-spacing:.01em; }
+  .sub { font-size:13px; color:#55555A; margin-top:8px; line-height:1.7; }
+  .req { max-width:1344px; margin:0 auto 30px; font-size:12.5px; color:#3C3C42;
+    background:#fff; border:1px solid #E4E4E0; border-radius:10px; padding:14px 18px; line-height:1.9; }
+  .req b { font-weight:600; }
+  .grid { max-width:1344px; margin:0 auto; display:grid; grid-template-columns:1fr 1fr; gap:26px; }
+  .card { background:#fff; border:1px solid #E4E4E0; border-radius:12px; overflow:hidden;
+    box-shadow:0 2px 10px rgba(30,30,40,.05); }
+  .card img { width:100%; display:block; border-bottom:1px solid #ECECE8; }
+  .card .txt { padding:16px 18px 18px; }
+  .card h2 { font-size:15.5px; font-weight:700; }
+  .card h2 a { color:#1C1C1E; text-decoration:none; }
+  .card h2 a:hover { text-decoration:underline; }
+  .card p { font-size:12.5px; color:#55555A; margin-top:7px; line-height:1.75; }
+  .card .open { display:inline-block; margin-top:11px; font-size:12px; color:#0066CC; text-decoration:none; }
+  .card .open:hover { text-decoration:underline; }
+  .wide { grid-column:1 / -1; display:flex; align-items:center; }
+  .wide img { width:56%; border-bottom:none; border-right:1px solid #ECECE8; }
+  .wide .txt { flex:1; }
+  footer { max-width:1344px; margin:30px auto 0; font-size:11.5px; color:#6E6E73; line-height:1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FluxPhrase 界面优化 · 5 套候选设计稿</h1>
+  <div class="sub">2026-12-05 · M2 收口后的 UI 设计阶段 · 每稿同屏展示「主界面 + 编辑界面」两个状态 · 示例数据</div>
+</header>
+<div class="req">
+  <b>全部 5 稿共同满足：</b>分类侧栏 / 短语列表 / 编辑界面（含保存、取消）/ 新建按钮 / 设置按钮；
+  无菜单栏、无 Windows 蓝色顶栏、无右上角最小化关闭按钮；<b>Esc 收起至托盘</b>、<b>Alt+. 唤起</b>、↑↓ 导航 + Enter / 双击上屏的提示均在界面底部；整体极简。
+</div>
+<div class="grid">
+  <div class="card">
+    <img src="shots/a-cupertino.png" alt="方案 A Cupertino 苹果风">
+    <div class="txt">
+      <h2><a href="a-cupertino.html">方案 A · Cupertino 苹果风</a></h2>
+      <p>浅色半透明侧栏、系统蓝强调、圆角卡片、发丝分隔线。最接近 macOS 原生应用的观感，用户指定必含的一版。</p>
+      <a class="open" href="a-cupertino.html">打开完整稿 →</a>
+    </div>
+  </div>
+  <div class="card">
+    <img src="shots/b-swiss.png" alt="方案 B Swiss 瑞士网格">
+    <div class="txt">
+      <h2><a href="b-swiss.html">方案 B · Swiss 瑞士网格</a></h2>
+      <p>纯白 + 黑 + 信号红，直角、编号分类索引、表格式列表。信息密度最高、最「工具感」，扫读效率优先。</p>
+      <a class="open" href="b-swiss.html">打开完整稿 →</a>
+    </div>
+  </div>
+  <div class="card">
+    <img src="shots/c-graphite.png" alt="方案 C Graphite 石墨暗色">
+    <div class="txt">
+      <h2><a href="c-graphite.html">方案 C · Graphite 石墨暗色</a></h2>
+      <p>暖炭深底 + 哑光琥珀强调（无霓虹无光晕）。为夜间长时间打字场景设计，低刺激、耐看。</p>
+      <a class="open" href="c-graphite.html">打开完整稿 →</a>
+    </div>
+  </div>
+  <div class="card">
+    <img src="shots/d-zen.png" alt="方案 D Zen 禅意留白">
+    <div class="txt">
+      <h2><a href="d-zen.html">方案 D · Zen 禅意留白</a></h2>
+      <p>冷纸白 + 墨色 + 朱砂印章点缀，宋体短语、稿纸横线编辑区、大留白。中文短语工具的文化母题，最安静的一版。</p>
+      <a class="open" href="d-zen.html">打开完整稿 →</a>
+    </div>
+  </div>
+  <div class="card wide">
+    <img src="shots/e-palette.png" alt="方案 E Palette 命令面板">
+    <div class="txt">
+      <h2><a href="e-palette.html">方案 E · Palette 命令面板</a></h2>
+      <p>从产品本体机制出发：Alt+. 唤起的磨砂悬浮面板压在桌面之上，搜索优先、分类 chips、选中行行尾 ⏎ 上屏提示，编辑是第二层浮层。最贴近「输入法配套快捷工具」的使用直觉，窗口存在感最弱。</p>
+      <a class="open" href="e-palette.html">打开完整稿 →</a>
+    </div>
+  </div>
+</div>
+<footer>
+  截图由 Edge headless 以 1440×810 渲染；HTML 稿为自包含静态高保真稿（无外部依赖），可直接用浏览器打开。
+  稿件是视觉目标而非实现承诺：Win32 自绘或 WebView2 的落地路线待选定方向后评估。详见同目录 README.md。
+</footer>
+</body>
+</html>
