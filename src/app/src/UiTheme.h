@@ -7,6 +7,7 @@
 
 #include <commctrl.h>
 
+#include <cmath>
 #include <cwchar>
 
 namespace fluxui {
@@ -57,6 +58,47 @@ inline void FillRoundRect(HDC dc, const RECT& rc, int radius, COLORREF color) {
   SelectObject(dc, op);
   DeleteObject(br);
   DeleteObject(pen);
+}
+
+// 把 rc 内「上下各内缩 inset、带 radius 圆角的矩形」以外的部分（上下留白带 + 四角楔形）
+// 全用 bg 填掉，剩下的就是一颗内缩圆角胶囊。
+// 用于「原生控件已经把整块区域涂成实心矩形」的场合（treeview 选中条）：
+// 不接管绘制主体、不碰命中测试，只做边角蒙版 ⇒ 风险远低于 CDRF_SKIPDEFAULT 全自绘。
+// 注意：in 之外的整条横带也必须蒙，否则胶囊上下会残留两条直边、看起来像角被「切」掉。
+inline void MaskInsetRounded(HDC dc, const RECT& rc, int inset, int radius, COLORREF bg) {
+  if (inset < 0) return;
+  const RECT in{rc.left, rc.top + inset, rc.right, rc.bottom - inset};
+  const int w = in.right - in.left;
+  const int h = in.bottom - in.top;
+  const int r = radius;
+  if (w <= 0 || h <= 0) return;
+  HBRUSH br = CreateSolidBrush(bg);
+  HGDIOBJ ob = SelectObject(dc, br);
+  if (inset > 0) {
+    const RECT top{rc.left, rc.top, rc.right, rc.top + inset};
+    const RECT bot{rc.left, rc.bottom - inset, rc.right, rc.bottom};
+    FillRect(dc, &top, br);
+    FillRect(dc, &bot, br);
+  }
+  if (r > 0 && w > 2 * r && h > 2 * r) {
+    for (int i = 0; i < r; ++i) {
+      const double dy = static_cast<double>(r) - 0.5 - i;  // 行中心到圆心纵向距离
+      double sq = static_cast<double>(r) * r - dy * dy;
+      if (sq < 0.0) sq = 0.0;
+      const int cut = r - static_cast<int>(std::sqrt(sq) + 0.5);  // 本行需蒙掉的宽度
+      if (cut <= 0) continue;
+      const RECT top_l{in.left, in.top + i, in.left + cut, in.top + i + 1};
+      const RECT top_r{in.right - cut, in.top + i, in.right, in.top + i + 1};
+      const RECT bot_l{in.left, in.bottom - 1 - i, in.left + cut, in.bottom - i};
+      const RECT bot_r{in.right - cut, in.bottom - 1 - i, in.right, in.bottom - i};
+      FillRect(dc, &top_l, br);
+      FillRect(dc, &top_r, br);
+      FillRect(dc, &bot_l, br);
+      FillRect(dc, &bot_r, br);
+    }
+  }
+  SelectObject(dc, ob);
+  DeleteObject(br);
 }
 
 inline void DrawGlyph(HDC dc, HFONT font, const wchar_t* glyph, const RECT& rc,

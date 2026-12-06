@@ -1111,6 +1111,20 @@ LRESULT ManagerWindow::TreeCustomDraw(NMTVCUSTOMDRAW* cd) {
       return CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT;
     }
     case CDDS_ITEMPOSTPAINT: {
+      // Task 20：选中条改「圆角胶囊」。原生已经按 TVS_FULLROWSELECT 把整行涂成 accent，
+      // 这里把「上下内缩 2px、半径 7 的圆角矩形」之外的部分（上下留白带 + 四角楔形）蒙回侧栏底色。
+      // 不接管主体绘制（不用 CDRF_SKIPDEFAULT）⇒ 展开/折叠按钮、命中测试、键盘行为保持原生。
+      if ((cd->nmcd.uItemState & CDIS_SELECTED) != 0) {
+        // 左右边界一律钉到控件客户区：TVS_FULLROWSELECT 的高亮本就是整行宽，
+        // 不依赖 nmcd.rc 是「整行」还是「文字区」⇒ 胶囊不会在行内被切出内凹缺口。
+        RECT row = cd->nmcd.rc;
+        RECT client = {0, 0, 0, 0};
+        GetClientRect(tree_, &client);
+        row.left = client.left;
+        row.right = client.right;
+        fluxui::MaskInsetRounded(cd->nmcd.hdc, row, Scale(2, dpi_), Scale(7, dpi_),
+                                 fluxui::kSidebarBg);
+      }
       // 右对齐计数。
       const auto id = static_cast<int64_t>(cd->nmcd.lItemlParam);
       auto it = tree_counts_.find(id);
