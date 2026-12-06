@@ -41,6 +41,7 @@ struct UiMetrics {
   int list_row_height = 56;
   int list_min_width = 110;
   int tree_min_width = 90;
+  int sidebar_add_size = 18;  // 侧栏「分类」头右端的「+」按钮边长
 };
 
 struct ManagerLayout {
@@ -49,6 +50,7 @@ struct ManagerLayout {
   UiRect settings_button;
   UiRect new_button;
   UiRect sidebar;
+  UiRect sidebar_add;  // 侧栏「分类」头右侧的「+」按钮
   UiRect tree;
   UiRect list;
   UiRect status;

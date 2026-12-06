@@ -190,6 +190,10 @@ ManagerWindow::~ManagerWindow() {
   if (new_btn_ != nullptr && button_proc_ != nullptr) {
     SetWindowLongPtrW(new_btn_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(button_proc_));
   }
+  if (add_category_btn_ != nullptr && button_proc_ != nullptr) {
+    SetWindowLongPtrW(add_category_btn_, GWLP_WNDPROC,
+                      reinterpret_cast<LONG_PTR>(button_proc_));
+  }
   button_proc_ = nullptr;
   if (g_self == this) g_self = nullptr;
   if (font_ != nullptr) {
@@ -921,6 +925,15 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
     }
   }
 
+  // 侧栏「分类」头右端的「+」：复用右键菜单「新建分类」（1201）的命令路径，不新增语义。
+  // 头行由父窗自绘，但「+」必须是真控件才可点；无 WS_TABSTOP，不进 Tab 环。
+  add_category_btn_ = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                                      0, 0, 0, 0, hwnd, id(kCmdCategoryNew), inst, nullptr);
+  if (add_category_btn_ != nullptr && button_proc_ != nullptr) {
+    SetWindowLongPtrW(add_category_btn_, GWLP_WNDPROC,
+                      reinterpret_cast<LONG_PTR>(&ManagerWindow::ButtonSubclassProc));
+  }
+
   tree_ = CreateWindowExW(0, WC_TREEVIEWW, L"",
                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_SHOWSELALWAYS |
                               TVS_FULLROWSELECT,
@@ -1015,6 +1028,7 @@ void ManagerWindow::Layout() {
   place(search_, layout_.search);
   place(settings_btn_, layout_.settings_button);
   place(new_btn_, layout_.new_button);
+  place(add_category_btn_, layout_.sidebar_add);
   place(tree_, layout_.tree);
   place(list_, layout_.list);
   place(empty_, layout_.empty_label);
@@ -1063,7 +1077,13 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
       label_x = layout_.tree.left + text_rc.left;
     }
   }
-  RECT hr = {label_x, side.top, side.right - Scale(8, dpi_), side.top + metrics.sidebar_header};
+  // 有「+」时头行右缘让位，标题不被按钮压住（无按钮时仍是原 8px 内缩）。
+  int hr_right = side.right - Scale(8, dpi_);
+  if (add_category_btn_ != nullptr && layout_.sidebar_add.width() > 0) {
+    hr_right = layout_.sidebar_add.left - Scale(4, dpi_);
+  }
+  hr_right = std::max(label_x, hr_right);
+  RECT hr = {label_x, side.top, hr_right, side.top + metrics.sidebar_header};
   HGDIOBJ of = SelectObject(dc, sidebar_header_font_);
   SetTextColor(dc, fluxui::kTextSecondary);
   SetBkMode(dc, TRANSPARENT);
@@ -1154,6 +1174,12 @@ void ManagerWindow::DrawButton(LPDRAWITEMSTRUCT dis) {
   HDC dc = dis->hDC;
   RECT rc = dis->rcItem;
   const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+  if (dis->hwndItem == add_category_btn_) {  // 侧栏「+」：浅底加号，按下加深
+    fluxui::FillRoundRect(dc, rc, Scale(6, dpi_),
+                          pressed ? fluxui::kSelection : fluxui::kSidebarBg);
+    fluxui::DrawGlyph(dc, plus_icon_font_, fluxui::kGlyphPlus, rc, fluxui::kIconGray);
+    return;
+  }
   if (dis->CtlID == 1101) {  // 新建：蓝底白字 + 加号
     fluxui::FillRoundRect(dc, rc, Scale(7, dpi_), fluxui::kAccent);
     RECT gr = {rc.left + Scale(10, dpi_), rc.top, rc.left + Scale(26, dpi_), rc.bottom};

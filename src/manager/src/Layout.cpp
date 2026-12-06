@@ -35,6 +35,7 @@ UiMetrics MetricsForDpi(int dpi) {
   m.list_row_height = Scale(40, dpi);
   m.list_min_width = Scale(110, dpi);
   m.tree_min_width = Scale(90, dpi);
+  m.sidebar_add_size = Scale(18, dpi);
   return m;
 }
 
@@ -98,6 +99,15 @@ ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   l.tree.right = std::max(l.tree.left, l.sidebar.right - inset_r);
   l.tree.top = std::min(l.sidebar.bottom, l.sidebar.top + std::max(0, m.sidebar_header));
   l.tree.bottom = l.sidebar.bottom;
+
+  // 侧栏「+」：落在「分类」头行内，右缘对齐树整行选中条右缘，垂直居中于头高。
+  // 头行由父窗自绘，但「+」必须是真控件才能点击。
+  const int add_size = std::max(0, m.sidebar_add_size);
+  l.sidebar_add.right = std::max(l.sidebar.left, l.tree.right);
+  l.sidebar_add.left = std::max(l.sidebar.left, l.sidebar_add.right - add_size);
+  l.sidebar_add.top =
+      l.sidebar.top + std::max(0, (std::max(0, m.sidebar_header) - add_size) / 2);
+  l.sidebar_add.bottom = std::min(l.sidebar.bottom, l.sidebar_add.top + add_size);
 
   // 列表：侧栏右 → 客户区右，toolbar 下 → 底栏上。
   l.list.left = std::min(w, l.sidebar.right);
