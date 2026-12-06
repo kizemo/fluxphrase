@@ -21,6 +21,8 @@ struct SettingsDialogResult {
   std::wstring inject_mode;                 // "clipboard" / "sendinput"
   fluxphrase::config::LogLevel log_level = fluxphrase::config::LogLevel::kError;
   std::wstring hotkey;                      // 全局热键文本（"Alt+."）
+  // 界面语言："auto"（跟随系统）/ "zh-CN" / "en-US"。
+  std::wstring language;
 };
 
 // hotkey_active：打开设置卡时，当前全局热键是否真的注册成功。

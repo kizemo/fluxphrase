@@ -1,4 +1,5 @@
-﻿#include "CategoryDialog.h"
+﻿#include "fluxconfig/I18n.h"
+#include "CategoryDialog.h"
 
 #include <commctrl.h>
 
@@ -95,7 +96,7 @@ void FillParentCombo(CategoryDialogState* state) {
   if (state->parent == nullptr || state->library == nullptr) return;
   SendMessageW(state->parent, CB_RESETCONTENT, 0, 0);
   state->parent_ids.clear();
-  SendMessageW(state->parent, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"（顶级）"));
+  SendMessageW(state->parent, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(L"（顶级）")));
   state->parent_ids.push_back(0);
   AddCategoryLevel(state->parent, *state->library, 0, 0, state->self_id, &state->parent_ids);
 
@@ -205,9 +206,9 @@ void TryAccept(CategoryDialogState* state) {
 
   if (state->library != nullptr &&
       IsDuplicateCategoryName(*state->library, parent_id, name, state->editing ? state->self_id : 0)) {
-    const std::wstring text = L"同一父级下已存在名为「" + name + L"」的分类。仍要保存吗？";
-    if (!Confirm(state->hwnd, L"分类名称重复", text)) {
-      ShowError(state, L"名称与同级分类重复");
+    const std::wstring text = Tr(L"同一父级下已存在名为「") + name + Tr(L"」的分类。仍要保存吗？");
+    if (!Confirm(state->hwnd, Tr(L"分类名称重复"), text)) {
+      ShowError(state, Tr(L"名称与同级分类重复"));
       if (state->name != nullptr) SetFocus(state->name);
       return;
     }
@@ -231,21 +232,21 @@ void CreateChildren(CategoryDialogState* state) {
   state->parent = CreateWindowExW(
       0, WC_COMBOBOXW, L"", base | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED,
       0, 0, 0, 0, state->hwnd, id(kIdParent), instance, nullptr);
-  state->name_label = CreateWindowExW(0, L"STATIC", L"名称", base | SS_LEFT | SS_NOPREFIX,
+  state->name_label = CreateWindowExW(0, L"STATIC", Tr(L"名称"), base | SS_LEFT | SS_NOPREFIX,
                                       0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->name = CreateWindowExW(0, L"EDIT", L"",
                                 base | WS_TABSTOP | ES_LEFT | ES_AUTOHSCROLL, 0, 0, 0, 0,
                                 state->hwnd, id(kIdName), instance, nullptr);
-  state->parent_label = CreateWindowExW(0, L"STATIC", L"父级分类", base | SS_LEFT | SS_NOPREFIX,
+  state->parent_label = CreateWindowExW(0, L"STATIC", Tr(L"父级分类"), base | SS_LEFT | SS_NOPREFIX,
                                         0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->error = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0,
                                  state->hwnd, id(kIdError), instance, nullptr);
   state->footer_line = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
                                        0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->ok = CreateWindowExW(0, L"BUTTON", L"保存",
+  state->ok = CreateWindowExW(0, L"BUTTON", Tr(L"保存"),
                               base | WS_TABSTOP | BS_OWNERDRAW | BS_DEFPUSHBUTTON, 0, 0, 0, 0,
                               state->hwnd, id(IDOK), instance, nullptr);
-  state->cancel = CreateWindowExW(0, L"BUTTON", L"取消", base | WS_TABSTOP | BS_OWNERDRAW, 0, 0,
+  state->cancel = CreateWindowExW(0, L"BUTTON", Tr(L"取消"), base | WS_TABSTOP | BS_OWNERDRAW, 0, 0,
                                   0, 0, state->hwnd, id(IDCANCEL), instance, nullptr);
   // CBS_DROPDOWNLIST 窗口矩形含下拉列表高度（原 200）；压到 z 序底，避免其擦除覆盖兄弟标签/字段。
   if (state->parent != nullptr) {
@@ -285,7 +286,7 @@ void PaintCard(CategoryDialogState* state, HWND hwnd) {
   HGDIOBJ old_font = SelectObject(dc, state->title_font);
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, fluxui::kTextPrimary);
-  DrawTextW(dc, state->editing ? L"重命名分类" : L"新建分类", -1, &header,
+  DrawTextW(dc, state->editing ? Tr(L"重命名分类") : Tr(L"新建分类"), -1, &header,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   SelectObject(dc, old_font);
   fluxui::DrawLine(dc, 0, header.bottom, client.right, header.bottom, fluxui::kSelection);
@@ -312,7 +313,7 @@ void DrawDialogButton(CategoryDialogState* state, const DRAWITEMSTRUCT* dis) {
   HGDIOBJ old_font = SelectObject(dis->hDC, state->button_font);
   SetBkMode(dis->hDC, TRANSPARENT);
   SetTextColor(dis->hDC, is_ok ? RGB(255, 255, 255) : fluxui::kTextPrimary);
-  DrawTextW(dis->hDC, is_ok ? L"保存" : L"取消", -1, &rc,
+  DrawTextW(dis->hDC, is_ok ? Tr(L"保存") : Tr(L"取消"), -1, &rc,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   SelectObject(dis->hDC, old_font);
 }
@@ -368,6 +369,18 @@ LRESULT HandleMessage(CategoryDialogState* state, HWND hwnd, UINT msg, WPARAM wp
       if (id == IDCANCEL) {
         state->done = true;
         return 0;
+      }
+      break;
+    }
+
+    case WM_MEASUREITEM: {
+      // 根因：组合框是 CBS_OWNERDRAWFIXED，CB_SETITEMHEIGHT(-1, …) 只设「选中栏」高度；
+      // 下拉列表里每一项的高度来自 WM_MEASUREITEM。不处理它 ⇒ itemHeight 保持 0
+      // ⇒ 展开后一项也画不出来（用户看到的就是「只有蓝色空框，没有选项」）。
+      auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+      if (mis != nullptr && mis->CtlType == ODT_COMBOBOX) {
+        mis->itemHeight = static_cast<UINT>(Scale(30, state->dpi));
+        return TRUE;
       }
       break;
     }
@@ -505,7 +518,7 @@ bool ShowCategoryDialog(HWND owner, int dpi, bool editing, const phrasecore::Lib
 
   EnableWindow(owner, FALSE);
   state.hwnd = CreateWindowExW(exstyle, kCategoryDialogClass,
-                               editing ? L"重命名分类" : L"新建分类", style, x, y, width, height,
+                               editing ? Tr(L"重命名分类") : Tr(L"新建分类"), style, x, y, width, height,
                                owner, nullptr, instance, &state);
   if (state.hwnd == nullptr) {
     EnableWindow(owner, TRUE);

@@ -1,4 +1,5 @@
-﻿#include "fluxtray/Tray.h"
+﻿#include "fluxconfig/I18n.h"
+#include "fluxtray/Tray.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -29,9 +30,9 @@ void SetError(std::wstring* error, const wchar_t* what, DWORD code) {
   try {
     std::wstring msg(what);
     if (code != 0) {
-      msg += L"（错误码 ";
+      msg += Tr(L"（错误码 ");
       msg += std::to_wstring(static_cast<unsigned long>(code));
-      msg += L"）";
+      msg += Tr(L"）");
     }
     *error = msg;
   } catch (...) {
@@ -64,7 +65,7 @@ bool SingleInstanceGuard::Acquire(std::wstring* error) {
   HANDLE h = CreateMutexW(nullptr, TRUE, kSingleInstanceMutexName);
   if (h == nullptr) {
     const DWORD err = GetLastError();
-    SetError(error, L"创建单实例互斥体失败", err);
+    SetError(error, Tr(L"创建单实例互斥体失败"), err);
     return false;
   }
   // GetLastError 必须在 CreateMutexW 之后立即取，中间不能夹别的 API 调用。
@@ -74,7 +75,7 @@ bool SingleInstanceGuard::Acquire(std::wstring* error) {
     // CloseHandle 不改变互斥体的归属；绝不能调 ReleaseMutex（那会误解别人的锁）。
     // 这份句柄必须关：否则命名对象仍然存活，后续 CreateMutexW 仍会报 183。
     CloseHandle(h);
-    SetError(error, L"已有实例在运行：命名互斥体已存在（ERROR_ALREADY_EXISTS）", err);
+    SetError(error, Tr(L"已有实例在运行：命名互斥体已存在（ERROR_ALREADY_EXISTS）"), err);
     return false;
   }
 
@@ -195,7 +196,7 @@ bool TrayIcon::Add(HWND owner, UINT callback_message, std::wstring* error) {
   data_.uCallbackMessage = callback_message;
   data_.hIcon = CreateAppIcon(kTrayIconSize);
   if (data_.hIcon == nullptr) {
-    SetError(error, L"生成托盘图标失败", 0);
+    SetError(error, Tr(L"生成托盘图标失败"), 0);
     return false;
   }
   wcsncpy_s(data_.szTip, kTrayTip, _TRUNCATE);
@@ -204,7 +205,7 @@ bool TrayIcon::Add(HWND owner, UINT callback_message, std::wstring* error) {
     const DWORD err = GetLastError();
     DestroyIcon(data_.hIcon);
     data_.hIcon = nullptr;
-    SetError(error, L"注册托盘图标失败（Shell_NotifyIcon NIM_ADD）", err);
+    SetError(error, Tr(L"注册托盘图标失败（Shell_NotifyIcon NIM_ADD）"), err);
     return false;
   }
   added_ = true;
@@ -248,9 +249,9 @@ int TrayIcon::ShowContextMenu(HWND owner, HWND foreground) {
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) return -1;
     // 三项一律 MF_STRING：管理编辑器 / 设置 / 退出在 M1 都要可点。
-    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenManager), L"管理编辑器");
-    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenSettings), L"设置");
-    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kExit), L"退出");
+    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenManager), Tr(L"管理编辑器"));
+    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenSettings), Tr(L"设置"));
+    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kExit), Tr(L"退出"));
 
     // 必须先把 owner 提到前台，否则菜单在失去焦点后不会自动消失。
     SetForegroundWindow(owner);

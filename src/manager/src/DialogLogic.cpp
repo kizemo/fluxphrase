@@ -1,4 +1,5 @@
-﻿#include "fluxmanager/DialogLogic.h"
+﻿#include "fluxconfig/I18n.h"
+#include "fluxmanager/DialogLogic.h"
 
 #include <cwctype>
 
@@ -26,7 +27,7 @@ std::wstring Trim(const std::wstring& text) {
 
 FieldError ValidatePhraseText(const std::wstring& text, std::wstring* message) {
   if (Trim(text).empty()) {
-    SetMessage(message, L"短语内容不能为空。");
+    SetMessage(message, Tr(L"短语内容不能为空。"));
     return FieldError::EmptyContent;
   }
   return FieldError::None;
@@ -35,7 +36,7 @@ FieldError ValidatePhraseText(const std::wstring& text, std::wstring* message) {
 FieldError ValidateCode(const std::wstring& code, std::wstring* message) {
   for (const wchar_t ch : code) {
     if (ch == L'\r' || ch == L'\n') {
-      SetMessage(message, L"编码不能包含换行。");
+      SetMessage(message, Tr(L"编码不能包含换行。"));
       return FieldError::MultilineContent;
     }
   }
@@ -44,7 +45,7 @@ FieldError ValidateCode(const std::wstring& code, std::wstring* message) {
 
 FieldError ValidateCategoryName(const std::wstring& name, std::wstring* message) {
   if (Trim(name).empty()) {
-    SetMessage(message, L"分类名称不能为空。");
+    SetMessage(message, Tr(L"分类名称不能为空。"));
     return FieldError::EmptyCategoryName;
   }
   return FieldError::None;

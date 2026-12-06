@@ -2,6 +2,7 @@
 // SubSystem=Windows（EntryPointName=wWinMainCRTStartup），无控制台；
 // --help 优先附着父进程控制台输出用法，无控制台时退化为弹窗。
 
+#include "fluxconfig/I18n.h"
 #include <windows.h>
 #include <shellapi.h>
 
@@ -23,17 +24,37 @@
 
 namespace {
 
-constexpr wchar_t kUsage[] =
-    L"FluxPhrase — 系统级短语宿主（M2：管理器窗口）\r\n"
+// --help 在读配置之前处理，语言只能按系统首选语言二选一（配置里的 language 尚未加载）。
+constexpr wchar_t kUsageZh[] =
+    L"FluxPhrase — 系统级短语宿主（1.0.0：管理器窗口）\r\n"
     L"\r\n"
     L"用法:\r\n"
     L"  FluxPhrase.exe                   启动并常驻托盘（单实例；已有实例时静默退出，退出码 0）\r\n"
     L"  FluxPhrase.exe --data-dir <目录> 使用指定目录下的 config.yaml 与 phrases.yaml\r\n"
     L"  FluxPhrase.exe --help            显示本帮助并退出（退出码 0）\r\n"
     L"\r\n"
-    L"配置: %APPDATA%\\FluxPhrase\\config.yaml\r\n"
+    L"配置: <程序目录>\\config.yaml（该目录不可写时回落 %APPDATA%\\FluxPhrase）\r\n"
     L"      log_level: debug/info/warn/error（默认 error；设置卡保存后即时生效）\r\n"
+    L"      language: auto/zh-CN/en-US（默认 auto，跟随系统）\r\n"
     L"日志: %LOCALAPPDATA%\\FluxPhrase\\logs\\fluxphrase.log\r\n";
+
+constexpr wchar_t kUsageEn[] =
+    L"FluxPhrase - system-wide phrase host (1.0.0: manager window)\r\n"
+    L"\r\n"
+    L"Usage:\r\n"
+    L"  FluxPhrase.exe                   Start and stay in the tray (single instance; exits\r\n"
+    L"                                   silently with code 0 if an instance is running)\r\n"
+    L"  FluxPhrase.exe --data-dir <dir>  Use config.yaml and phrases.yaml in the given dir\r\n"
+    L"  FluxPhrase.exe --help            Show this help and exit (exit code 0)\r\n"
+    L"\r\n"
+    L"Config: <install dir>\\config.yaml (falls back to %APPDATA%\\FluxPhrase if not writable)\r\n"
+    L"        log_level: debug/info/warn/error (default error; applies after saving)\r\n"
+    L"        language: auto/zh-CN/en-US (default auto, follows the system)\r\n"
+    L"Log:    %LOCALAPPDATA%\\FluxPhrase\\logs\\fluxphrase.log\r\n";
+
+const wchar_t* UsageText() {
+  return fluxphrase::i18n::SystemPrefersChinese() ? kUsageZh : kUsageEn;
+}
 
 // 真实命令行参数（不含 argv[0]，符合 ParseCommandLine 契约）。
 // 必须走 GetCommandLineW()：wWinMain 的 lpCmdLine 已经去掉程序名，
@@ -57,13 +78,14 @@ bool WantsHelp(const std::vector<std::wstring>& args) {
 }
 
 void PrintUsage() {
+  const wchar_t* usage = UsageText();
   if (AttachConsole(ATTACH_PARENT_PROCESS)) {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD written = 0;
-    WriteConsoleW(out, kUsage, static_cast<DWORD>(std::wcslen(kUsage)), &written, nullptr);
+    WriteConsoleW(out, usage, static_cast<DWORD>(std::wcslen(usage)), &written, nullptr);
     FreeConsole();
   } else {
-    MessageBoxW(nullptr, kUsage, L"FluxPhrase", MB_OK | MB_ICONINFORMATION);
+    MessageBoxW(nullptr, usage, L"FluxPhrase", MB_OK | MB_ICONINFORMATION);
   }
 }
 
@@ -89,9 +111,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     // 只开日志、不碰配置写入；级别固定 error，保证该行任何配置下都落盘。
     logging::Logger second;
     second.Open(logging::DefaultLogPath(), logging::Level::kError);
-    std::wstring msg = L"检测到已有实例，静默退出（退出码 0）";
+    std::wstring msg = Tr(L"检测到已有实例，静默退出（退出码 0）");
     if (!err.empty()) {
-      msg += L"；";
+      msg += Tr(L"；");
       msg += err;
     }
     second.Write(logging::Level::kError, msg);
@@ -116,10 +138,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
 
   // 3) 配置：缺失 ⇒ SaveConfig 写默认；损坏（文件存在但 Load 失败）⇒ BackupAndWriteDefault。
   config::Config cfg;
-  const std::wstring cfg_path = opts.data_dir.empty()
-                                    ? config::DefaultConfigPath()
-                                    : fluxmanager::JoinPath(opts.data_dir, L"config.yaml");
-  if (!cfg_path.empty()) {  // 取不到 APPDATA 时返回空串：跳过读写，用内存默认值
+  // 1.0.0 起程序与用户数据同目录：未给 --data-dir 时优先用 exe 所在目录（不可写才回落 APPDATA，
+  // 由 DefaultDataDir 内部判定）。DefaultConfigPath 保留旧语义供既有测试使用。
+  std::wstring cfg_path;
+  if (!opts.data_dir.empty()) {
+    cfg_path = fluxmanager::JoinPath(opts.data_dir, L"config.yaml");
+  } else {
+    const std::wstring data_dir = config::DefaultDataDir();
+    if (!data_dir.empty()) cfg_path = fluxmanager::JoinPath(data_dir, L"config.yaml");
+  }
+  if (!cfg_path.empty()) {  // 取不到可写目录时返回空串：跳过读写，用内存默认值
     if (!config::LoadConfig(cfg_path, cfg)) {
       if (GetFileAttributesW(cfg_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
         config::BackupAndWriteDefault(cfg_path, cfg);
@@ -127,6 +155,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
         config::SaveConfig(cfg_path, cfg);
       }
     }
+  }
+
+  // 语言：配置 auto（默认）⇒ 跟随系统首选语言；zh*/en* ⇒ 显式指定。
+  // 必须早于任何 Tr() 取词：后续窗口/日志文案都读当前语言。
+  {
+    const i18n::Language kSystem = i18n::SystemPreferredLanguage();
+    i18n::Language chosen = kSystem;
+    const std::wstring& tag = cfg.language;
+    if (!tag.empty() && tag != L"auto") {
+      bool ok = false;
+      const i18n::Language parsed = i18n::ParseLanguageTag(tag, &ok);
+      if (ok) chosen = parsed;
+    }
+    i18n::SetLanguage(chosen);
   }
 
   // 全局热键：配置优先，缺省 Alt+.（设置卡里可改）。
@@ -142,7 +184,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     if (logging::ParseLevel(config::LogLevelName(cfg.log_level), &parsed)) level = parsed;
   }
   logger.Open(logging::DefaultLogPath(), level);
-  logger.Write(level, L"FluxPhrase 启动，单实例已获取");
+  logger.Write(level, Tr(L"FluxPhrase 启动，单实例已获取"));
 
   // 5) 短语库：缺文件视为空库（不备份、不写盘）；损坏则备份后按空库继续。
   std::wstring lib_path;
@@ -158,7 +200,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     if (!phrasecore::LoadLibrary(lib_path, library)) {
       phrasecore::BackupCorruptFile(lib_path);
       library = phrasecore::Library{};
-      logger.Write(level, L"短语库解析失败，已备份并回退空库: " + lib_path);
+      logger.Write(level, Tr(L"短语库解析失败，已备份并回退空库: ") + lib_path);
     }
   }
   fluxmanager::Session session(library, lib_path);
@@ -180,7 +222,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
   // 设置卡：管理器设置按钮（1401）与托盘「设置」菜单共用；保存后即时生效。
   auto open_settings = [&]() {
     app::SettingsDialogResult res;
-    const std::wstring dir = opts.data_dir.empty() ? config::DefaultConfigDir() : opts.data_dir;
+    const std::wstring dir = opts.data_dir.empty() ? config::DefaultDataDir() : opts.data_dir;
     // 热键探测：真注册一次再注销，能识别「被别的程序占用」。
     const app::HotkeyTestFn test_hotkey = [&host](const std::wstring& text,
                                                    std::wstring* error) {
@@ -198,6 +240,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     }
     cfg.inject_mode = res.inject_mode;
     cfg.log_level = res.log_level;
+    // 语言：换语言后立刻重建可见文案（菜单与气泡在弹出时现查 Tr()，无需处理）。
+    if (!res.language.empty()) {
+      const bool changed = res.language != cfg.language;
+      cfg.language = res.language;
+      if (changed) {
+        i18n::Language chosen = i18n::SystemPreferredLanguage();
+        if (cfg.language != L"auto") {
+          bool ok = false;
+          const i18n::Language parsed = i18n::ParseLanguageTag(cfg.language, &ok);
+          if (ok) chosen = parsed;
+        }
+        i18n::SetLanguage(chosen);
+        manager.ReloadTexts();
+      }
+    }
     // 换全局热键：应用失败（被别人抢走）⇒ 保留原热键并弹窗 + 气泡提醒。
     const std::wstring new_hotkey = res.hotkey.empty() ? hotkey_text : res.hotkey;
     if (new_hotkey != hotkey_text) {
@@ -205,10 +262,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
       const app::HotkeyStatus st = host.ApplyHotkey(new_hotkey, &hotkey_error);
       if (st != app::HotkeyStatus::kOk) {
         MessageBoxW(manager.hwnd(),
-                     (L"无法应用新的全局热键 " + new_hotkey + L"：\n" + hotkey_error +
-                      L"\n\n原热键 " + hotkey_text + L" 保持不变。")
+                     (Tr(L"无法应用新的全局热键 ") + new_hotkey + Tr(L"：\n") + hotkey_error +
+                      Tr(L"\n\n原热键 ") + hotkey_text + Tr(L" 保持不变。"))
                          .c_str(),
-                     L"快捷键未生效", MB_OK | MB_ICONWARNING);
+                     Tr(L"快捷键未生效"), MB_OK | MB_ICONWARNING);
         host.NotifyHotkeyConflict(new_hotkey);
       } else {
         hotkey_text = new_hotkey;
@@ -228,7 +285,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     manager.ToggleVisible(GetModuleHandleW(nullptr), &e);
   });
   if (!host.Start(&err)) {
-    logger.Write(logging::Level::kError, L"托盘宿主启动失败: " + err);
+    logger.Write(logging::Level::kError, Tr(L"托盘宿主启动失败: ") + err);
     return 3;
   }
   // 全局热键：默认 Alt+.（设置卡里可改）。被别的程序占用 ⇒ 气泡提醒 + 日志。
@@ -236,23 +293,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     std::wstring hotkey_error;
     const app::HotkeyStatus st = host.ApplyHotkey(hotkey_text, &hotkey_error);
     if (st != app::HotkeyStatus::kOk) {
-      logger.Write(level, L"全局热键未生效（" + hotkey_text + L"）：" + hotkey_error);
+      logger.Write(level, Tr(L"全局热键未生效（") + hotkey_text + Tr(L"）：") + hotkey_error);
       host.NotifyHotkeyConflict(hotkey_text);
     }
   }
   manager.SetHotkeyText(hotkey_text);
-  logger.Write(level, L"托盘图标已注册");
+  logger.Write(level, Tr(L"托盘图标已注册"));
 
   // 探针可见性：给了 --data-dir 且未要求导入/导出时，启动即显示管理器窗口。
   // Task 7 的 headless 分支（--import/--export）必须优先于此。
   if (!opts.data_dir.empty() && opts.import_path.empty() && opts.export_path.empty()) {
     std::wstring window_error;
     if (!manager.Show(GetModuleHandleW(nullptr), &window_error)) {
-      logger.Write(logging::Level::kError, L"管理器窗口创建失败: " + window_error);
+      logger.Write(logging::Level::kError, Tr(L"管理器窗口创建失败: ") + window_error);
     }
   }
 
   const int rc = host.Run();
-  logger.Write(level, L"FluxPhrase 退出");
+  logger.Write(level, Tr(L"FluxPhrase 退出"));
   return rc;
 }

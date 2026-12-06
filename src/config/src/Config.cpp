@@ -58,6 +58,31 @@ void EnsureParentDir(const std::wstring& path) {
   // 已存在即视为就绪；其它错误留给随后的文件打开去暴露。
 }
 
+// 程序所在目录（不含尾分隔符）；取不到返回空串。
+std::wstring ExeDir() {
+  constexpr DWORD kBufLen = 4096;
+  wchar_t buf[kBufLen];
+  const DWORD n = GetModuleFileNameW(nullptr, buf, kBufLen);
+  if (n == 0 || n >= kBufLen) return std::wstring();
+  const std::wstring path(buf, n);
+  const size_t pos = path.find_last_of(L'\\');
+  if (pos == std::wstring::npos) return std::wstring();
+  return path.substr(0, pos);
+}
+
+// 目录可写探针：在目标目录建一个临时文件再关掉（FILE_FLAG_DELETE_ON_CLOSE 自动清理）。
+// 装到 Program Files 且未授权普通用户写入时这里返回 false，调用方回落 %APPDATA%。
+bool DirectoryWritable(const std::wstring& dir) {
+  if (dir.empty()) return false;
+  const std::wstring probe = dir + L"\\.fluxphrase-write-probe";
+  const HANDLE h =
+      CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                  FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  CloseHandle(h);
+  return true;
+}
+
 // 备份名用的本地时间戳，例如 20261203-210233。
 std::wstring TimestampSuffix() {
   const time_t now = time(nullptr);
@@ -79,6 +104,7 @@ bool WriteConfigYaml(std::ostream& out, const Config& cfg) {
          << ToUtf8(LogLevelName(cfg.log_level));
   emitter << YAML::Key << "hotkey" << YAML::Value << ToUtf8(cfg.hotkey);
   emitter << YAML::Key << "inject_mode" << YAML::Value << ToUtf8(cfg.inject_mode);
+  emitter << YAML::Key << "language" << YAML::Value << ToUtf8(cfg.language);
   emitter << YAML::Key << "panel_x" << YAML::Value << cfg.panel_x;
   emitter << YAML::Key << "panel_y" << YAML::Value << cfg.panel_y;
   emitter << YAML::EndMap;
@@ -148,6 +174,14 @@ std::wstring DefaultConfigPath() {
   return dir + L"\\config.yaml";
 }
 
+std::wstring DefaultDataDir() {
+  // 1.0.0：默认与程序同目录（安装器把目标目录授权给 Users，普通用户可写）；
+  // 不可写（绿色拷贝到只读位置、装在受保护目录且未授权）⇒ 回落 %APPDATA%。
+  const std::wstring exe_dir = ExeDir();
+  if (!exe_dir.empty() && DirectoryWritable(exe_dir)) return exe_dir;
+  return DefaultConfigDir();
+}
+
 bool SaveConfig(const std::wstring& path, const Config& cfg) {
   std::ostringstream buf;
   if (!WriteConfigYaml(buf, cfg)) return false;  // 序列化失败时不触碰旧文件
@@ -207,6 +241,13 @@ bool LoadConfig(const std::wstring& path, Config& out) {
     if (root["inject_mode"] && root["inject_mode"].IsScalar()) {
       try {
         tmp.inject_mode = FromUtf8(root["inject_mode"].as<std::string>());
+      } catch (const YAML::Exception&) {
+      }
+    }
+    if (root["language"] && root["language"].IsScalar()) {
+      try {
+        const std::wstring raw = FromUtf8(root["language"].as<std::string>());
+        if (!raw.empty()) tmp.language = raw;  // 取值校验留给 i18n::ParseLanguageTag
       } catch (const YAML::Exception&) {
       }
     }

@@ -1,4 +1,5 @@
-﻿#include "PhraseDialog.h"
+﻿#include "fluxconfig/I18n.h"
+#include "PhraseDialog.h"
 
 #include <commctrl.h>
 
@@ -19,9 +20,14 @@ namespace {
 constexpr wchar_t kPhraseDialogClass[] = L"FluxPhrasePhraseDialog";
 
 constexpr int kIdContent = 3001;
-constexpr int kIdCode = 3002;
 constexpr int kIdCategory = 3003;
 constexpr int kIdError = 3004;
+
+// 分类下拉末尾的哨兵项：选中它即请求新建分类（仅当回调非空时才加进下拉）。
+constexpr wchar_t kNewCategoryLabel[] = L"＋ 新建分类…";
+
+// CBN_SELCHANGE 里不能就地弹窗（下拉仍握着鼠标捕获），延后到下拉关闭后处理。
+constexpr UINT kMsgCategoryPicked = WM_APP + 2;
 
 // 损坏数据可能形成环，限制递归深度。
 constexpr int kMaxCategoryDepth = 32;
@@ -31,8 +37,6 @@ struct PhraseDialogState {
   HWND owner = nullptr;
   HWND content_label = nullptr;
   HWND content = nullptr;
-  HWND code_label = nullptr;
-  HWND code = nullptr;
   HWND category_label = nullptr;
   HWND category = nullptr;
   HWND error = nullptr;
@@ -57,6 +61,10 @@ struct PhraseDialogState {
   std::wstring seed_code;
   int64_t seed_category_id = 0;
   std::vector<int64_t> category_ids;
+  // 「＋ 新建分类…」回调（为空则下拉只列既有分类，如下拉框用于编辑短语时）。
+  PhraseDialogCreateCategory create_category = nullptr;
+  void* create_context = nullptr;
+  int64_t pending_category_id = 0;  // 当前选中分类 id；选中哨兵项时不变
   PhraseDialogResult result;
 };
 
@@ -95,30 +103,35 @@ void AddCategoryLevel(HWND combo, const phrasecore::Library& library, int64_t pa
   }
 }
 
-void FillCategoryCombo(PhraseDialogState* state) {
+void FillCategoryCombo(PhraseDialogState* state, int64_t preferred_id) {
   if (state->category == nullptr || state->library == nullptr) return;
   SendMessageW(state->category, CB_RESETCONTENT, 0, 0);
   state->category_ids.clear();
-  SendMessageW(state->category, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"默认分类"));
+  SendMessageW(state->category, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(L"默认分类")));
   state->category_ids.push_back(0);
   AddCategoryLevel(state->category, *state->library, 0, 0, &state->category_ids);
+  // 哨兵项必须最后加：它的下标恒等于 category_ids.size()，选择判定只看下标。
+  if (state->create_category != nullptr) {
+    SendMessageW(state->category, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(kNewCategoryLabel)));
+  }
 
   size_t selected = 0;
   for (size_t i = 0; i < state->category_ids.size(); ++i) {
-    if (state->category_ids[i] == state->seed_category_id) {
+    if (state->category_ids[i] == preferred_id) {
       selected = i;
       break;
     }
   }
   SendMessageW(state->category, CB_SETCURSEL, static_cast<WPARAM>(selected), 0);
+  state->pending_category_id = state->category_ids[selected];
 }
 
 int64_t SelectedCategoryId(const PhraseDialogState* state) {
-  if (state->category == nullptr) return 0;
+  if (state->category == nullptr) return state->pending_category_id;
   const LRESULT selected = SendMessageW(state->category, CB_GETCURSEL, 0, 0);
-  if (selected == CB_ERR) return 0;
+  if (selected == CB_ERR) return state->pending_category_id;
   const size_t index = static_cast<size_t>(selected);
-  if (index >= state->category_ids.size()) return 0;
+  if (index >= state->category_ids.size()) return state->pending_category_id;  // 哨兵项
   return state->category_ids[index];
 }
 
@@ -129,15 +142,14 @@ void Layout(PhraseDialogState* state) {
   const int width = rc.right;
   const int pad = Scale(16, state->dpi);
   const int label_h = Scale(14, state->dpi);
-  const int field_h = Scale(32, state->dpi);
-  const int content_h = Scale(158, state->dpi);
+  const int content_h = Scale(238, state->dpi);
   const int button_w = Scale(80, state->dpi);
   const int button_h = Scale(32, state->dpi);
   const int button_gap = Scale(10, state->dpi);
   const int inner_w = width - 2 * pad;
 
   // 卡片几何（逻辑 px@96dpi，客户 400×486）：页眉 46 / 分类标签 60 组合 78 /
-  // 内容标签 122 框 140..298 / 计数 302 / 编码标签 326 框 344 / 错误 384 / 脚线 430。
+  // 内容标签 122 框 140..378（去掉编码字段后加高）/ 计数 382 / 错误 404 / 脚线 430。
   if (state->category_label != nullptr) {
     MoveWindow(state->category_label, pad, Scale(60, state->dpi), inner_w, label_h, TRUE);
   }
@@ -154,16 +166,10 @@ void Layout(PhraseDialogState* state) {
     MoveWindow(state->content, pad, Scale(140, state->dpi), inner_w, content_h, TRUE);
   }
   if (state->count != nullptr) {
-    MoveWindow(state->count, pad, Scale(302, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
-  }
-  if (state->code_label != nullptr) {
-    MoveWindow(state->code_label, pad, Scale(326, state->dpi), inner_w, label_h, TRUE);
-  }
-  if (state->code != nullptr) {
-    MoveWindow(state->code, pad, Scale(344, state->dpi), inner_w, field_h, TRUE);
+    MoveWindow(state->count, pad, Scale(382, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
   }
   if (state->error != nullptr) {
-    MoveWindow(state->error, pad, Scale(384, state->dpi), inner_w, Scale(18, state->dpi), TRUE);
+    MoveWindow(state->error, pad, Scale(404, state->dpi), inner_w, Scale(18, state->dpi), TRUE);
   }
   state->footer_top = Scale(430, state->dpi);
   if (state->footer_line != nullptr) {
@@ -189,21 +195,16 @@ void ShowError(PhraseDialogState* state, const std::wstring& message) {
 
 void TryAccept(PhraseDialogState* state) {
   const std::wstring content = GetControlText(state->content);
-  const std::wstring code = GetControlText(state->code);
   std::wstring message;
   if (ValidatePhraseText(content, &message) != FieldError::None) {
     ShowError(state, message);
     if (state->content != nullptr) SetFocus(state->content);
     return;
   }
-  if (ValidateCode(code, &message) != FieldError::None) {
-    ShowError(state, message);
-    if (state->code != nullptr) SetFocus(state->code);
-    return;
-  }
-  // 约定：content 保留 Trim 前的原始输入（仅校验用 Trim 判空）；code 写 Trim 后的值。
+  // 约定：content 保留 Trim 前的原始输入（仅校验用 Trim 判空）。编码字段已从对话框移除：
+  // 编辑时沿用 seed（原短语）编码，新建时为空串。
   state->result.content = content;
-  state->result.code = Trim(code);
+  state->result.code = state->seed_code;
   state->result.category_id = SelectedCategoryId(state);
   state->result.accepted = true;
   state->done = true;
@@ -237,7 +238,7 @@ void CreateChildren(PhraseDialogState* state) {
   state->category = CreateWindowExW(
       0, WC_COMBOBOXW, L"", base | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED,
       0, 0, 0, 0, state->hwnd, id(kIdCategory), instance, nullptr);
-  state->content_label = CreateWindowExW(0, L"STATIC", L"内容", base | SS_LEFT | SS_NOPREFIX,
+  state->content_label = CreateWindowExW(0, L"STATIC", Tr(L"内容"), base | SS_LEFT | SS_NOPREFIX,
                                          0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->content = CreateWindowExW(0, L"EDIT", L"",
                                    base | WS_TABSTOP | ES_LEFT | ES_MULTILINE | ES_AUTOVSCROLL |
@@ -245,21 +246,16 @@ void CreateChildren(PhraseDialogState* state) {
                                    0, 0, 0, 0, state->hwnd, id(kIdContent), instance, nullptr);
   state->count = CreateWindowExW(0, L"STATIC", L"", base | SS_RIGHT | SS_NOPREFIX, 0, 0, 0, 0,
                                  state->hwnd, nullptr, instance, nullptr);
-  state->code_label = CreateWindowExW(0, L"STATIC", L"编码", base | SS_LEFT | SS_NOPREFIX,
-                                      0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->code = CreateWindowExW(0, L"EDIT", L"",
-                                base | WS_TABSTOP | ES_LEFT | ES_AUTOHSCROLL, 0, 0, 0, 0,
-                                state->hwnd, id(kIdCode), instance, nullptr);
-  state->category_label = CreateWindowExW(0, L"STATIC", L"分类", base | SS_LEFT | SS_NOPREFIX,
+  state->category_label = CreateWindowExW(0, L"STATIC", Tr(L"分类"), base | SS_LEFT | SS_NOPREFIX,
                                           0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->error = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0,
                                  state->hwnd, id(kIdError), instance, nullptr);
   state->footer_line = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
                                        0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->ok = CreateWindowExW(0, L"BUTTON", L"保存",
+  state->ok = CreateWindowExW(0, L"BUTTON", Tr(L"保存"),
                               base | WS_TABSTOP | BS_OWNERDRAW | BS_DEFPUSHBUTTON, 0, 0, 0, 0,
                               state->hwnd, id(IDOK), instance, nullptr);
-  state->cancel = CreateWindowExW(0, L"BUTTON", L"取消", base | WS_TABSTOP | BS_OWNERDRAW, 0, 0,
+  state->cancel = CreateWindowExW(0, L"BUTTON", Tr(L"取消"), base | WS_TABSTOP | BS_OWNERDRAW, 0, 0,
                                   0, 0, state->hwnd, id(IDCANCEL), instance, nullptr);
   // CBS_DROPDOWNLIST 窗口矩形含下拉列表高度（原 200）；压到 z 序底，避免其擦除覆盖兄弟标签/字段。
   if (state->category != nullptr) {
@@ -271,19 +267,17 @@ void CreateChildren(PhraseDialogState* state) {
     SetWindowSubclass(state->content, ContentSubclassProc, 1, 0);
   }
   SetWindowTextW(state->content, state->seed_content.c_str());
-  SetWindowTextW(state->code, state->seed_code.c_str());
-  FillCategoryCombo(state);
+  FillCategoryCombo(state, state->seed_category_id);
 }
 
 void ApplyFont(PhraseDialogState* state) {
-  const HWND body[] = {state->content, state->code, state->category, state->error};
+  const HWND body[] = {state->content, state->category, state->error};
   for (HWND child : body) {
     if (child != nullptr && state->font != nullptr) {
       SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->font), TRUE);
     }
   }
-  const HWND labels[] = {state->content_label, state->code_label, state->category_label,
-                         state->count};
+  const HWND labels[] = {state->content_label, state->category_label, state->count};
   for (HWND child : labels) {
     if (child != nullptr && state->label_font != nullptr) {
       SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->label_font), TRUE);
@@ -302,7 +296,7 @@ void PaintCard(PhraseDialogState* state, HWND hwnd) {
   HGDIOBJ old_font = SelectObject(dc, state->title_font);
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, fluxui::kTextPrimary);
-  DrawTextW(dc, state->editing ? L"编辑短语" : L"新建短语", -1, &header,
+  DrawTextW(dc, state->editing ? Tr(L"编辑短语") : Tr(L"新建短语"), -1, &header,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   SelectObject(dc, old_font);
   fluxui::DrawLine(dc, 0, header.bottom, client.right, header.bottom, fluxui::kSelection);
@@ -329,7 +323,7 @@ void DrawDialogButton(PhraseDialogState* state, const DRAWITEMSTRUCT* dis) {
   HGDIOBJ old_font = SelectObject(dis->hDC, state->button_font);
   SetBkMode(dis->hDC, TRANSPARENT);
   SetTextColor(dis->hDC, is_ok ? RGB(255, 255, 255) : fluxui::kTextPrimary);
-  DrawTextW(dis->hDC, is_ok ? L"保存" : L"取消", -1, &rc,
+  DrawTextW(dis->hDC, is_ok ? Tr(L"保存") : Tr(L"取消"), -1, &rc,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   SelectObject(dis->hDC, old_font);
 }
@@ -342,7 +336,7 @@ void UpdateCount(PhraseDialogState* state) {
     if (ch != L'\r' && ch != L'\n') ++n;
   }
   wchar_t buf[32];
-  swprintf_s(buf, L"%d 字", n);
+  swprintf_s(buf, Tr(L"%d 字"), n);
   SetWindowTextW(state->count, buf);
 }
 
@@ -395,6 +389,16 @@ LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, 
         UpdateCount(state);
         return 0;
       }
+      // 分类下拉换选：选中哨兵项时只记请求，等下拉关闭后再叠模态分类框。
+      if (id == kIdCategory && HIWORD(wp) == CBN_SELCHANGE) {
+        const LRESULT selected = SendMessageW(state->category, CB_GETCURSEL, 0, 0);
+        if (selected != CB_ERR && static_cast<size_t>(selected) < state->category_ids.size()) {
+          state->pending_category_id = state->category_ids[static_cast<size_t>(selected)];
+        } else if (state->create_category != nullptr) {
+          PostMessageW(hwnd, kMsgCategoryPicked, 0, 0);
+        }
+        return 0;
+      }
       if (id == IDOK) {
         TryAccept(state);
         return 0;
@@ -402,6 +406,31 @@ LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, 
       if (id == IDCANCEL) {
         state->done = true;
         return 0;
+      }
+      break;
+    }
+
+    // 哨兵项「＋ 新建分类…」：此处下拉已关闭，可以安全地叠一个模态分类框。
+    case kMsgCategoryPicked: {
+      int64_t created = 0;
+      if (state->create_category != nullptr &&
+          state->create_category(state->create_context, hwnd, state->pending_category_id,
+                                 &created) &&
+          created > 0) {
+        FillCategoryCombo(state, created);
+      } else {
+        FillCategoryCombo(state, state->pending_category_id);  // 取消：还原原选择
+      }
+      return 0;
+    }
+
+    // CBS_OWNERDRAWFIXED 的组合框必须回 WM_MEASUREITEM：不回则下拉项高度为 0，
+    // 展开后一项都画不出来（「只有蓝色下拉框、没有选项」的根因）。三处对话框同修。
+    case WM_MEASUREITEM: {
+      auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+      if (mis != nullptr && mis->CtlType == ODT_COMBOBOX) {
+        mis->itemHeight = static_cast<UINT>(Scale(30, state->dpi));
+        return TRUE;
       }
       break;
     }
@@ -504,7 +533,8 @@ void RegisterDialogClass(HINSTANCE instance) {
 }  // namespace
 
 bool ShowPhraseDialog(HWND owner, int dpi, bool editing, const phrasecore::Library& library,
-                      const PhraseDialogSeed& seed, PhraseDialogResult* result) {
+                      const PhraseDialogSeed& seed, PhraseDialogResult* result,
+                      PhraseDialogCreateCategory create_category, void* create_context) {
   if (result != nullptr) {
     result->content = seed.content;
     result->code = seed.code;
@@ -526,6 +556,9 @@ bool ShowPhraseDialog(HWND owner, int dpi, bool editing, const phrasecore::Libra
   state.seed_content = seed.content;
   state.seed_code = seed.code;
   state.seed_category_id = seed.category_id;
+  state.pending_category_id = seed.category_id;
+  state.create_category = create_category;
+  state.create_context = create_context;
   state.result.content = seed.content;
   state.result.code = seed.code;
   state.result.category_id = seed.category_id;
@@ -541,7 +574,7 @@ bool ShowPhraseDialog(HWND owner, int dpi, bool editing, const phrasecore::Libra
 
   EnableWindow(owner, FALSE);
   state.hwnd = CreateWindowExW(exstyle, kPhraseDialogClass,
-                               editing ? L"编辑短语" : L"新建短语", style, x, y, width, height,
+                               editing ? Tr(L"编辑短语") : Tr(L"新建短语"), style, x, y, width, height,
                                owner, nullptr, instance, &state);
   if (state.hwnd == nullptr) {
     EnableWindow(owner, TRUE);

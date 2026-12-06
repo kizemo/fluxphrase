@@ -1,4 +1,5 @@
-﻿#include "TrayHost.h"
+﻿#include "fluxconfig/I18n.h"
+#include "TrayHost.h"
 
 #include <windows.h>
 
@@ -34,14 +35,14 @@ bool TrayHost::Start(std::wstring* error) {
   wc.hInstance = GetModuleHandleW(nullptr);
   wc.lpszClassName = kWindowClass;
   if (!RegisterClassExW(&wc)) {
-    if (error != nullptr) *error = L"RegisterClassExW 失败";
+    if (error != nullptr) *error = Tr(L"RegisterClassExW 失败");
     return false;
   }
   // WS_OVERLAPPED 不带 WS_VISIBLE，之后也不 ShowWindow ⇒ 隐藏消息窗口。
   hwnd_ = CreateWindowExW(0, kWindowClass, L"FluxPhrase", WS_OVERLAPPED,
                           0, 0, 0, 0, nullptr, nullptr, wc.hInstance, this);
   if (hwnd_ == nullptr) {
-    if (error != nullptr) *error = L"CreateWindowExW 失败";
+    if (error != nullptr) *error = Tr(L"CreateWindowExW 失败");
     return false;
   }
   // TrayIcon::Add 内部生成 16px 占位图标并 NIM_ADD（实际 API 不收外部 HICON）。
@@ -55,11 +56,11 @@ bool TrayHost::Start(std::wstring* error) {
 HotkeyStatus TrayHost::TestHotkey(const std::wstring& text, std::wstring* error) {
   fluxphrase::config::HotkeySpec spec{};
   if (!fluxphrase::config::ParseHotkey(text, &spec)) {
-    if (error != nullptr) *error = L"热键格式无效（需形如 Ctrl+Shift+K）";
+    if (error != nullptr) *error = Tr(L"热键格式无效（需形如 Ctrl+Shift+K）");
     return HotkeyStatus::kInvalid;
   }
   if (hwnd_ == nullptr) {
-    if (error != nullptr) *error = L"托盘宿主尚未启动";
+    if (error != nullptr) *error = Tr(L"托盘宿主尚未启动");
     return HotkeyStatus::kFailed;
   }
   // 已经是当前生效的组合 ⇒ 是本进程自己占着，不算冲突。
@@ -70,8 +71,8 @@ HotkeyStatus TrayHost::TestHotkey(const std::wstring& text, std::wstring* error)
     const DWORD err = GetLastError();
     if (error != nullptr) {
       *error = (err == ERROR_HOTKEY_ALREADY_REGISTERED)
-                   ? L"该组合键已被其他程序占用"
-                   : L"检测全局热键失败（错误码 " + std::to_wstring(err) + L"）";
+                   ? Tr(L"该组合键已被其他程序占用")
+                   : Tr(L"检测全局热键失败（错误码 ") + std::to_wstring(err) + Tr(L"）");
     }
     return (err == ERROR_HOTKEY_ALREADY_REGISTERED) ? HotkeyStatus::kConflict
                                                     : HotkeyStatus::kFailed;
@@ -83,11 +84,11 @@ HotkeyStatus TrayHost::TestHotkey(const std::wstring& text, std::wstring* error)
 HotkeyStatus TrayHost::ApplyHotkey(const std::wstring& text, std::wstring* error) {
   fluxphrase::config::HotkeySpec spec{};
   if (!fluxphrase::config::ParseHotkey(text, &spec)) {
-    if (error != nullptr) *error = L"热键格式无效（需形如 Ctrl+Shift+K）";
+    if (error != nullptr) *error = Tr(L"热键格式无效（需形如 Ctrl+Shift+K）");
     return HotkeyStatus::kInvalid;
   }
   if (hwnd_ == nullptr) {
-    if (error != nullptr) *error = L"托盘宿主尚未启动";
+    if (error != nullptr) *error = Tr(L"托盘宿主尚未启动");
     return HotkeyStatus::kFailed;
   }
   if (hotkey_active_ && hotkey_text_ == text) return HotkeyStatus::kOk;
@@ -101,8 +102,8 @@ HotkeyStatus TrayHost::ApplyHotkey(const std::wstring& text, std::wstring* error
     const DWORD err = GetLastError();
     if (error != nullptr) {
       *error = (err == ERROR_HOTKEY_ALREADY_REGISTERED)
-                   ? L"该组合键已被其他程序占用"
-                   : L"注册全局热键失败（错误码 " + std::to_wstring(err) + L"）";
+                   ? Tr(L"该组合键已被其他程序占用")
+                   : Tr(L"注册全局热键失败（错误码 ") + std::to_wstring(err) + Tr(L"）");
     }
     return (err == ERROR_HOTKEY_ALREADY_REGISTERED) ? HotkeyStatus::kConflict
                                                     : HotkeyStatus::kFailed;
@@ -113,9 +114,9 @@ HotkeyStatus TrayHost::ApplyHotkey(const std::wstring& text, std::wstring* error
 }
 
 void TrayHost::NotifyHotkeyConflict(const std::wstring& hotkey_text) {
-  const std::wstring title = L"FluxPhrase 快捷键冲突";
-  const std::wstring body = L"全局热键 " + hotkey_text +
-                             L" 已被其他程序占用，当前不生效。可在「设置」里更换。";
+  const std::wstring title = Tr(L"FluxPhrase 快捷键冲突");
+  const std::wstring body = Tr(L"全局热键 ") + hotkey_text +
+                             Tr(L" 已被其他程序占用，当前不生效。可在「设置」里更换。");
   tray_.Notify(title.c_str(), body.c_str());
 }
 

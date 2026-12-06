@@ -1,4 +1,5 @@
-﻿#include "SettingsDialog.h"
+﻿#include "fluxconfig/I18n.h"
+#include "SettingsDialog.h"
 
 #include <commctrl.h>
 
@@ -18,6 +19,7 @@ constexpr int kIdMode = 3101;
 constexpr int kIdLevel = 3102;
 constexpr int kIdHotkey = 3103;
 constexpr int kIdDir = 3104;
+constexpr int kIdLanguage = 3105;
 
 struct SettingsDialogState {
   HWND hwnd = nullptr;
@@ -25,6 +27,8 @@ struct SettingsDialogState {
   HWND mode = nullptr;
   HWND level_label = nullptr;
   HWND level = nullptr;
+  HWND language_label = nullptr;
+  HWND language = nullptr;
   HWND hotkey_label = nullptr;
   HWND hotkey = nullptr;
   HWND hotkey_hint = nullptr;
@@ -47,6 +51,7 @@ struct SettingsDialogState {
   bool done = false;
   int seed_mode_index = 0;
   int seed_level_index = 3;
+  int seed_language_index = 0;
   std::wstring seed_hotkey;
   std::wstring seed_dir;
   HotkeyTestFn hotkey_test;
@@ -79,9 +84,9 @@ void Layout(SettingsDialogState* state) {
   const int button_gap = Scale(10, state->dpi);
   const int inner_w = width - 2 * pad;
 
-  // 卡片几何（逻辑 px@96dpi，客户 420×402）：页眉 46 / 上屏方式标签 60 组合 78 /
-  // 日志级别标签 122 组合 140 / 热键标签 184 框 202 / 提示 240 / 警示 258 /
-  // 数据目录标签 284 框 302 / 脚线 346 / 按钮 358。
+  // 卡片几何（逻辑 px@96dpi，客户 420×464）：页眉 46 / 上屏方式标签 60 组合 78 /
+  // 日志级别标签 122 组合 140 / 界面语言标签 184 组合 202 / 热键标签 246 框 264 /
+  // 提示 302 / 警示 320 / 数据目录标签 346 框 364 / 脚线 408 / 按钮 420。
   if (state->mode_label != nullptr) {
     MoveWindow(state->mode_label, pad, Scale(60, state->dpi), inner_w, label_h, TRUE);
   }
@@ -96,25 +101,32 @@ void Layout(SettingsDialogState* state) {
     SendMessageW(state->level, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), Scale(30, state->dpi));
     MoveWindow(state->level, pad, Scale(140, state->dpi), inner_w, Scale(200, state->dpi), TRUE);
   }
+  if (state->language_label != nullptr) {
+    MoveWindow(state->language_label, pad, Scale(184, state->dpi), inner_w, label_h, TRUE);
+  }
+  if (state->language != nullptr) {
+    SendMessageW(state->language, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), Scale(30, state->dpi));
+    MoveWindow(state->language, pad, Scale(202, state->dpi), inner_w, Scale(200, state->dpi), TRUE);
+  }
   if (state->hotkey_label != nullptr) {
-    MoveWindow(state->hotkey_label, pad, Scale(184, state->dpi), inner_w, label_h, TRUE);
+    MoveWindow(state->hotkey_label, pad, Scale(246, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->hotkey != nullptr) {
-    MoveWindow(state->hotkey, pad, Scale(202, state->dpi), inner_w, field_h, TRUE);
+    MoveWindow(state->hotkey, pad, Scale(264, state->dpi), inner_w, field_h, TRUE);
   }
   if (state->hotkey_hint != nullptr) {
-    MoveWindow(state->hotkey_hint, pad, Scale(240, state->dpi), inner_w, label_h, TRUE);
+    MoveWindow(state->hotkey_hint, pad, Scale(302, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->hotkey_warn != nullptr) {
-    MoveWindow(state->hotkey_warn, pad, Scale(258, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
+    MoveWindow(state->hotkey_warn, pad, Scale(320, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
   }
   if (state->dir_label != nullptr) {
-    MoveWindow(state->dir_label, pad, Scale(284, state->dpi), inner_w, label_h, TRUE);
+    MoveWindow(state->dir_label, pad, Scale(346, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->dir != nullptr) {
-    MoveWindow(state->dir, pad, Scale(302, state->dpi), inner_w, field_h, TRUE);
+    MoveWindow(state->dir, pad, Scale(364, state->dpi), inner_w, field_h, TRUE);
   }
-  state->footer_top = Scale(346, state->dpi);
+  state->footer_top = Scale(408, state->dpi);
   if (state->footer_line != nullptr) {
     MoveWindow(state->footer_line, 0, state->footer_top, width, 1, TRUE);
   }
@@ -164,7 +176,7 @@ LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, U
       state->hotkey_capturing = true;
       state->hotkey_dirty = true;
       SetFocus(hwnd);
-      SetWindowTextW(hwnd, L"按下组合键…");
+      SetWindowTextW(hwnd, Tr(L"按下组合键…"));
       ShowHotkeyWarning(state, L"");
       return 0;  // 吃掉点击：不弹文本插入符
     }
@@ -189,7 +201,7 @@ LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, U
         mods |= fluxphrase::config::kModWin;
       }
       if (mods == 0) {
-        ShowHotkeyWarning(state, L"全局热键需要 Ctrl / Alt / Shift / Win 至少一个修饰键");
+        ShowHotkeyWarning(state, Tr(L"全局热键需要 Ctrl / Alt / Shift / Win 至少一个修饰键"));
         return 0;
       }
       fluxphrase::config::HotkeySpec spec{};
@@ -197,7 +209,7 @@ LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, U
       spec.vk = vk;
       const std::wstring text = fluxphrase::config::FormatHotkey(spec);
       if (text.empty()) {
-        ShowHotkeyWarning(state, L"该按键暂不支持，请换一个组合键");
+        ShowHotkeyWarning(state, Tr(L"该按键暂不支持，请换一个组合键"));
         return 0;
       }
       state->hotkey_capturing = false;
@@ -207,7 +219,7 @@ LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, U
       if (state->hotkey_test) {
         std::wstring err;
         if (!state->hotkey_test(text, &err)) {
-          ShowHotkeyWarning(state, err.empty() ? L"该组合键不可用，请换一个" : err);
+          ShowHotkeyWarning(state, err.empty() ? Tr(L"该组合键不可用，请换一个") : err);
         } else {
           ShowHotkeyWarning(state, L"");
         }
@@ -233,11 +245,21 @@ void TryAccept(SettingsDialogState* state) {
   if (level_index > 3) level_index = 3;
   state->result.log_level = static_cast<fluxphrase::config::LogLevel>(level_index);
 
+  // 语言：0 auto（跟随系统）/ 1 zh-CN / 2 en-US。
+  const LRESULT lang_sel = SendMessageW(state->language, CB_GETCURSEL, 0, 0);
+  if (lang_sel == 1) {
+    state->result.language = L"zh-CN";
+  } else if (lang_sel == 2) {
+    state->result.language = L"en-US";
+  } else {
+    state->result.language = L"auto";
+  }
+
   // 热键校验：改了才重测（没改就沿用当前已注册的那一个）。
   // 捕获已开始但还没落到合法组合（字段停在「按下组合键…」占位符）⇒ 判为非法，
   // 必须红字拦住且不关卡片；否则「没改」会被误当成「沿用旧值」而静默接受。
   if (state->hotkey_capturing || state->hotkey_dirty) {
-    ShowHotkeyWarning(state, L"热键还没设置好：请按下组合键，或按 Esc 放弃本次修改");
+    ShowHotkeyWarning(state, Tr(L"热键还没设置好：请按下组合键，或按 Esc 放弃本次修改"));
     SetFocus(state->hotkey);
     return;
   }
@@ -245,14 +267,14 @@ void TryAccept(SettingsDialogState* state) {
   if (hotkey != state->seed_hotkey) {
     fluxphrase::config::HotkeySpec spec{};
     if (!fluxphrase::config::ParseHotkey(hotkey, &spec)) {
-      ShowHotkeyWarning(state, L"热键无效：请用 Ctrl/Alt/Shift/Win + 按键 的组合");
+      ShowHotkeyWarning(state, Tr(L"热键无效：请用 Ctrl/Alt/Shift/Win + 按键 的组合"));
       SetFocus(state->hotkey);
       return;
     }
     if (state->hotkey_test) {
       std::wstring err;
       if (!state->hotkey_test(hotkey, &err)) {
-        ShowHotkeyWarning(state, err.empty() ? L"该组合键不可用，请换一个" : err);
+        ShowHotkeyWarning(state, err.empty() ? Tr(L"该组合键不可用，请换一个") : err);
         SetFocus(state->hotkey);
         return;
       }
@@ -279,34 +301,43 @@ void CreateChildren(SettingsDialogState* state) {
                                 id(kIdMode), instance, nullptr);
   state->level = CreateWindowExW(0, WC_COMBOBOXW, L"", combo_style, 0, 0, 0, 0, state->hwnd,
                                  id(kIdLevel), instance, nullptr);
-  state->mode_label = CreateWindowExW(0, L"STATIC", L"上屏方式", base | SS_LEFT | SS_NOPREFIX,
+  state->language = CreateWindowExW(0, WC_COMBOBOXW, L"", combo_style, 0, 0, 0, 0, state->hwnd,
+                                    id(kIdLanguage), instance, nullptr);
+  state->mode_label = CreateWindowExW(0, L"STATIC", Tr(L"上屏方式"), base | SS_LEFT | SS_NOPREFIX,
                                       0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->level_label = CreateWindowExW(0, L"STATIC", L"日志级别", base | SS_LEFT | SS_NOPREFIX,
+  state->level_label = CreateWindowExW(0, L"STATIC", Tr(L"日志级别"), base | SS_LEFT | SS_NOPREFIX,
                                        0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->hotkey_label = CreateWindowExW(0, L"STATIC", L"唤出热键", base | SS_LEFT | SS_NOPREFIX,
+  state->language_label =
+      CreateWindowExW(0, L"STATIC", Tr(L"界面语言"), base | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0,
+                      state->hwnd, nullptr, instance, nullptr);
+  state->hotkey_label = CreateWindowExW(0, L"STATIC", Tr(L"唤出热键"), base | SS_LEFT | SS_NOPREFIX,
                                         0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   // 热键框：可聚焦 + 只读显示（真捕获靠子类化按键，不让用户直接打字）。
   state->hotkey = CreateWindowExW(0, L"EDIT", L"", base | WS_TABSTOP | ES_READONLY,
                                    0, 0, 0, 0, state->hwnd, id(kIdHotkey), instance, nullptr);
   state->hotkey_hint =
-      CreateWindowExW(0, L"STATIC", L"点击输入框，按下组合键（Ctrl/Alt/Shift/Win + 键）",
+      CreateWindowExW(0, L"STATIC", Tr(L"点击输入框，按下组合键（Ctrl/Alt/Shift/Win + 键）"),
                       base | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0, state->hwnd, nullptr, instance,
                       nullptr);
   state->hotkey_warn = CreateWindowExW(0, L"STATIC", L"", base | SS_LEFT | SS_NOPREFIX,
                                        0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->dir_label = CreateWindowExW(0, L"STATIC", L"数据目录", base | SS_LEFT | SS_NOPREFIX,
+  state->dir_label = CreateWindowExW(0, L"STATIC", Tr(L"数据目录"), base | SS_LEFT | SS_NOPREFIX,
                                      0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->dir = CreateWindowExW(0, L"EDIT", L"", readonly_style, 0, 0, 0, 0, state->hwnd,
                                id(kIdDir), instance, nullptr);
   state->footer_line = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
                                        0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->ok = CreateWindowExW(0, L"BUTTON", L"保存",
+  state->ok = CreateWindowExW(0, L"BUTTON", Tr(L"保存"),
                               base | WS_TABSTOP | BS_OWNERDRAW | BS_DEFPUSHBUTTON, 0, 0, 0, 0,
                               state->hwnd, id(IDOK), instance, nullptr);
-  state->cancel = CreateWindowExW(0, L"BUTTON", L"取消", base | WS_TABSTOP | BS_OWNERDRAW, 0, 0,
+  state->cancel = CreateWindowExW(0, L"BUTTON", Tr(L"取消"), base | WS_TABSTOP | BS_OWNERDRAW, 0, 0,
                                   0, 0, state->hwnd, id(IDCANCEL), instance, nullptr);
-  // 双 combo z 序：先压 level（后建）再压 mode（先建）⇒ mode 最底、level 在其上、
-  // 两者均在其余兄弟之下，避免高矩形擦除覆盖兄弟控件。
+  // 三 combo z 序：依次压 language、level（后建）、mode（最先建）⇒ mode 最底、
+  // level 在其上、language 再上，三者均在其余兄弟之下，避免高矩形擦除覆盖兄弟控件。
+  if (state->language != nullptr) {
+    SetWindowPos(state->language, HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
   if (state->level != nullptr) {
     SetWindowPos(state->level, HWND_BOTTOM, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -316,14 +347,18 @@ void CreateChildren(SettingsDialogState* state) {
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   }
 
-  SendMessageW(state->mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"剪贴板粘贴"));
-  SendMessageW(state->mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"逐字输入"));
+  SendMessageW(state->mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(L"剪贴板粘贴")));
+  SendMessageW(state->mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(L"逐字输入")));
   SendMessageW(state->mode, CB_SETCURSEL, static_cast<WPARAM>(state->seed_mode_index), 0);
   SendMessageW(state->level, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"debug"));
   SendMessageW(state->level, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"info"));
   SendMessageW(state->level, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"warn"));
   SendMessageW(state->level, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"error"));
   SendMessageW(state->level, CB_SETCURSEL, static_cast<WPARAM>(state->seed_level_index), 0);
+  SendMessageW(state->language, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(L"跟随系统")));
+  SendMessageW(state->language, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(L"简体中文")));
+  SendMessageW(state->language, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(L"英文")));
+  SendMessageW(state->language, CB_SETCURSEL, static_cast<WPARAM>(state->seed_language_index), 0);
   SetWindowTextW(state->hotkey, state->seed_hotkey.c_str());
   SetWindowTextW(state->dir, state->seed_dir.c_str());
   // 热键捕获子类化（refdata 传 state）。
@@ -338,14 +373,14 @@ void CreateChildren(SettingsDialogState* state) {
 }
 
 void ApplyFont(SettingsDialogState* state) {
-  const HWND body[] = {state->mode, state->level, state->hotkey, state->dir};
+  const HWND body[] = {state->mode, state->level, state->language, state->hotkey, state->dir};
   for (HWND child : body) {
     if (child != nullptr && state->font != nullptr) {
       SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->font), TRUE);
     }
   }
-  const HWND labels[] = {state->mode_label, state->level_label, state->hotkey_label,
-                         state->hotkey_hint, state->dir_label};
+  const HWND labels[] = {state->mode_label, state->level_label, state->language_label,
+                         state->hotkey_label, state->hotkey_hint, state->dir_label};
   for (HWND child : labels) {
     if (child != nullptr && state->label_font != nullptr) {
       SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->label_font), TRUE);
@@ -364,7 +399,7 @@ void PaintCard(SettingsDialogState* state, HWND hwnd) {
   HGDIOBJ old_font = SelectObject(dc, state->title_font);
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, fluxui::kTextPrimary);
-  DrawTextW(dc, L"设置", -1, &header, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  DrawTextW(dc, Tr(L"设置"), -1, &header, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   SelectObject(dc, old_font);
   fluxui::DrawLine(dc, 0, header.bottom, client.right, header.bottom, fluxui::kSelection);
   EndPaint(hwnd, &ps);
@@ -390,7 +425,7 @@ void DrawDialogButton(SettingsDialogState* state, const DRAWITEMSTRUCT* dis) {
   HGDIOBJ old_font = SelectObject(dis->hDC, state->button_font);
   SetBkMode(dis->hDC, TRANSPARENT);
   SetTextColor(dis->hDC, is_ok ? RGB(255, 255, 255) : fluxui::kTextPrimary);
-  DrawTextW(dis->hDC, is_ok ? L"保存" : L"取消", -1, &rc,
+  DrawTextW(dis->hDC, is_ok ? Tr(L"保存") : Tr(L"取消"), -1, &rc,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   SelectObject(dis->hDC, old_font);
 }
@@ -456,6 +491,17 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         }
         state->done = true;
         return 0;
+      }
+      break;
+    }
+
+    case WM_MEASUREITEM: {
+      // 同 PhraseDialog / CategoryDialog：owner-draw 组合框的下拉项高度只认
+      // WM_MEASUREITEM，CB_SETITEMHEIGHT(-1, …) 管的是选中栏。
+      auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+      if (mis != nullptr && mis->CtlType == ODT_COMBOBOX) {
+        mis->itemHeight = static_cast<UINT>(Scale(30, state->dpi));
+        return TRUE;
       }
       break;
     }
@@ -586,6 +632,7 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
     out->inject_mode = cfg.inject_mode;
     out->log_level = cfg.log_level;
     out->hotkey = cfg.hotkey;
+    out->language = cfg.language;
   }
   if (owner == nullptr || !IsWindow(owner)) return false;
   if (dpi <= 0) dpi = 96;
@@ -606,21 +653,29 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
   state.hotkey_test = hotkey_test;
   state.hotkey_active = hotkey_active;
   state.seed_dir = data_dir;
+  // auto ⇒ 0；zh* ⇒ 1；en* ⇒ 2（与 CreateChildren 的 CB_ADDSTRING 顺序一致）。
+  state.seed_language_index = 0;
+  if (cfg.language.rfind(L"zh", 0) == 0) {
+    state.seed_language_index = 1;
+  } else if (cfg.language.rfind(L"en", 0) == 0) {
+    state.seed_language_index = 2;
+  }
   state.result.inject_mode = cfg.inject_mode;
   state.result.log_level = cfg.log_level;
   state.result.hotkey = state.seed_hotkey;
+  state.result.language = cfg.language;
 
   const DWORD style = WS_POPUP | WS_CLIPCHILDREN;
   const DWORD exstyle = 0;
   const int width = Scale(420, dpi);
-  const int height = Scale(402, dpi);
+  const int height = Scale(464, dpi);
   RECT owner_rect{};
   if (!GetWindowRect(owner, &owner_rect)) owner_rect = RECT{0, 0, 0, 0};
   const int x = owner_rect.left + ((owner_rect.right - owner_rect.left) - width) / 2;
   const int y = owner_rect.top + ((owner_rect.bottom - owner_rect.top) - height) / 2;
 
   EnableWindow(owner, FALSE);
-  state.hwnd = CreateWindowExW(exstyle, kSettingsDialogClass, L"设置", style, x, y, width, height,
+  state.hwnd = CreateWindowExW(exstyle, kSettingsDialogClass, Tr(L"设置"), style, x, y, width, height,
                                owner, nullptr, instance, &state);
   if (state.hwnd == nullptr) {
     EnableWindow(owner, TRUE);
@@ -633,7 +688,7 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
                TRUE);
   // 打开时当前热键就没生效（被别的程序占用）⇒ 直接红字提醒。
   if (!hotkey_active) {
-    ShowHotkeyWarning(&state, L"当前全局热键未生效（已被其他程序占用），请重新设置");
+    ShowHotkeyWarning(&state, Tr(L"当前全局热键未生效（已被其他程序占用），请重新设置"));
   }
 
   ShowWindow(state.hwnd, SW_SHOW);

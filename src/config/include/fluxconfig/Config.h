@@ -12,6 +12,8 @@ struct Config {
   LogLevel log_level = LogLevel::kError;    // 正式版默认错误级（spec §204）
   std::wstring hotkey = L"Alt+.";           // M3 消费
   std::wstring inject_mode = L"clipboard";  // M4 消费
+  // 界面语言："auto"（跟随系统，默认）/ "zh-CN" / "en-US"。
+  std::wstring language = L"auto";
   int panel_x = -1;                         // M3 面板位置记忆
   int panel_y = -1;
 };
@@ -24,6 +26,11 @@ const wchar_t* LogLevelName(LogLevel level);
 
 // %APPDATA%\FluxPhrase；取不到时返回空串（调用方须处理）。
 std::wstring DefaultConfigDir();
+
+// 默认数据目录（1.0.0 起）：程序所在目录（安装目录）。
+// 该目录不可写（例如装在 Program Files 且未授权）时回落 DefaultConfigDir()。
+// 用户数据（config.yaml / phrases.yaml）与程序本体同目录，卸载时可选择保留。
+std::wstring DefaultDataDir();
 
 // %APPDATA%\FluxPhrase\config.yaml；目录取不到时返回空串。
 std::wstring DefaultConfigPath();

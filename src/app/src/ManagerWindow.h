@@ -44,6 +44,10 @@ class ManagerWindow {
   // 底栏提示里的全局热键文案（设置卡里改键后即时更新）。
   void SetHotkeyText(std::wstring text) { hotkey_text_ = std::move(text); }
 
+  // 界面语言切换后重建全部可见文案（窗口标题、搜索提示、空态、状态栏、树/列表、自绘按钮）。
+  // 窗口未创建时是无害的空操作；菜单/气泡在弹出时现查 Tr()，无需在此处理。
+  void ReloadTexts();
+
   HWND hwnd() const { return hwnd_; }
   int dpi() const { return dpi_; }
 
@@ -85,6 +89,9 @@ class ManagerWindow {
   void PaintChrome(HWND hwnd, HDC dc);
   void DrawListItem(LPDRAWITEMSTRUCT dis);
   void DrawButton(LPDRAWITEMSTRUCT dis);
+  // Task 20：悬停行右侧「编辑」按钮 —— 绘制、命中、点击路由共用这一份几何。
+  RECT EditButtonRect(int row) const;
+  void SetHoverRow(int row);
   LRESULT TreeCustomDraw(NMTVCUSTOMDRAW* cd);
   void ShowListContextMenu(POINT screen_pt);
   void ShowTreeContextMenu(POINT screen_pt);
@@ -117,6 +124,12 @@ class ManagerWindow {
   bool IsSearchActive() const;
   void SetDragHint(const wchar_t* hint);
 
+  // 新建短语时「＋ 新建分类…」的回调：先弹分类框，成功后回填下拉并选中新分类。
+  // 函数指针 + void*（而非 std::function）让 PhraseDialog 不依赖 Session，分层不变。
+  static bool CreateCategoryInlineThunk(void* context, HWND dialog, int64_t parent_id,
+                                        int64_t* out_id);
+  bool CreateCategoryInline(HWND dialog, int64_t parent_id, int64_t* out_id);
+
   // 拖拽入口：捕获设在主窗口 hwnd_，因此 WM_MOUSEMOVE / WM_LBUTTONUP 落在这里。
   void OnListBeginDrag(int i_item, POINT screen_pt);
   void OnTreeBeginDrag(NMHDR* hdr);
@@ -141,6 +154,7 @@ class ManagerWindow {
   HWND status_ = nullptr;
   HWND settings_btn_ = nullptr;
   HWND new_btn_ = nullptr;
+  HWND add_category_btn_ = nullptr;  // 侧栏「分类」头右侧的「+」：新建分类
   HFONT font_ = nullptr;
   HFONT list_text_font_ = nullptr;       // 14px 行正文
   HFONT meta_font_ = nullptr;            // 11px 计数/底栏
@@ -182,6 +196,9 @@ class ManagerWindow {
   bool drag_same_scope_ = true;          // 命中项是否同 scope（跨父级 = 只提示不执行）
   bool drag_mark_shown_ = false;         // 插入线是否需要清除
   WNDPROC list_proc_ = nullptr;          // 列表原窗口过程（析构时还原）
+  int hover_row_ = -1;                   // 鼠标悬停的列表行（-1 = 无）
+  bool hover_edit_btn_ = false;          // 光标是否正落在该行「编辑」按钮上
+  bool list_hover_track_ = false;        // 已登记 TME_LEAVE，无需重复登记
   WNDPROC tree_proc_ = nullptr;          // 树原窗口过程（析构时还原）
   WNDPROC search_proc_ = nullptr;        // 搜索框原窗口过程（析构时还原）
   WNDPROC button_proc_ = nullptr;        // 按钮原窗口过程（两按钮共用，析构时还原）

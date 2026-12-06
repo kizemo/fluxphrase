@@ -1,4 +1,5 @@
-﻿#include "ManagerWindow.h"
+﻿#include "fluxconfig/I18n.h"
+#include "ManagerWindow.h"
 
 #include <commctrl.h>
 #include <windowsx.h>
@@ -236,10 +237,11 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     }
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
+    FocusList();  // 焦点交给短语列表：↑↓ 选行、Enter 上屏
     return true;
   }
   if (instance == nullptr) {
-    if (error != nullptr) *error = L"实例句柄为空";
+    if (error != nullptr) *error = Tr(L"实例句柄为空");
     return false;
   }
 
@@ -266,17 +268,17 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
                          : reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_WINDOW + 1));
   wc.lpszClassName = kWindowClass;
   if (RegisterClassExW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
-    if (error != nullptr) *error = L"管理器窗口类注册失败";
+    if (error != nullptr) *error = Tr(L"管理器窗口类注册失败");
     return false;
   }
 
   // M3 收窄批：660×540 逻辑尺寸（左右栏同步收窄）；WS_POPUP 无边框无标题栏，圆角由 RebuildRegion 裁。
   const int w = Scale(fluxmanager::kManagerDefaultWidth, dpi_);
   const int h = Scale(fluxmanager::kManagerDefaultHeight, dpi_);
-  hwnd_ = CreateWindowExW(0, kWindowClass, L"FluxPhrase 短语管理器", WS_POPUP | WS_CLIPCHILDREN,
+  hwnd_ = CreateWindowExW(0, kWindowClass, Tr(L"FluxPhrase 短语管理器"), WS_POPUP | WS_CLIPCHILDREN,
                           0, 0, w, h, nullptr, nullptr, instance, this);
   if (hwnd_ == nullptr) {
-    if (error != nullptr) *error = L"管理器窗口创建失败";
+    if (error != nullptr) *error = Tr(L"管理器窗口创建失败");
     return false;
   }
   shadow_.Create(hwnd_, 12);  // M3c Task 4: card drop shadow
@@ -288,6 +290,7 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
   ShowWindow(hwnd_, SW_SHOW);
   UpdateWindow(hwnd_);
   SetForegroundWindow(hwnd_);
+  FocusList();  // 同上：默认焦点落在短语列表
   if (g_self == nullptr) g_self = this;
   // 之后用户点进任何外部窗口，WinEvent 都会把宿主更新成最新的那个。
   if (fg_hook_ == nullptr) {
@@ -443,7 +446,7 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
   HWND host = ResolveHostWindow();
   if (host == nullptr) {
     if (status_ != nullptr) {
-      SetStatusText(status_, L"上屏失败：没有记录到宿主窗口，请先点一下要输入的输入框再打开 FluxPhrase");
+      SetStatusText(status_, Tr(L"上屏失败：没有记录到宿主窗口，请先点一下要输入的输入框再打开 FluxPhrase"));
     }
     return false;
   }
@@ -465,13 +468,13 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
     ready = WaitForForeground(host, 300);
   }
   if (!ready) {
-    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：没能把焦点交还给原窗口");
+    if (status_ != nullptr) SetStatusText(status_, Tr(L"上屏失败：没能把焦点交还给原窗口"));
     return false;
   }
   // 复核：等待期间用户可能已把焦点挪到别的窗口。此时既不该隐藏自己（会被当成崩溃），
   // 更不能注入——SendTextToForeground 打的是「当前前台」，盲打会把内容写进别人窗口。
   if (!IsForegroundOf(host)) {
-    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：焦点已切到其他窗口，已取消");
+    if (status_ != nullptr) SetStatusText(status_, Tr(L"上屏失败：焦点已切到其他窗口，已取消"));
     return false;
   }
   ShowWindow(hwnd_, SW_HIDE);  // 自动关闭：常驻托盘，只隐藏不销毁（与 WM_CLOSE 同语义）
@@ -479,7 +482,7 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
   if (!WaitForForeground(host, 120)) {
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
-    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：隐藏后焦点未能交还给原窗口");
+    if (status_ != nullptr) SetStatusText(status_, Tr(L"上屏失败：隐藏后焦点未能交还给原窗口"));
     return false;
   }
   // 宿主重新拿到前台后，它把焦点交还给输入框是异步的（WM_ACTIVATE 在宿主线程里排队处理）。
@@ -492,7 +495,7 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
   if (!SendTextToForeground(text, inject_mode_, &used)) {
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
-    if (status_ != nullptr) SetStatusText(status_, L"上屏失败：无法写入宿主窗口");
+    if (status_ != nullptr) SetStatusText(status_, Tr(L"上屏失败：无法写入宿主窗口"));
     return false;
   }
   return true;
@@ -508,7 +511,7 @@ bool ManagerWindow::ActivatePhraseAt(int row) {
   const int64_t id = static_cast<int64_t>(item.lParam);
   const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
   if (phrase == nullptr || phrase->content.empty()) {
-    if (status_ != nullptr) SetStatusText(status_, L"这条短语没有可以上屏的内容");
+    if (status_ != nullptr) SetStatusText(status_, Tr(L"这条短语没有可以上屏的内容"));
     return false;
   }
   return DeliverText(phrase->content);
@@ -819,6 +822,45 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       if (drag_kind_ != DragKind::kNone) EndDragCapture();  // 捕获被外力夺走：直接放弃本次拖拽
       break;
 
+    // 焦点兜底：无边框窗口刚显示 / 用户点了空白处时，焦点停在主窗口本身，
+    // 键盘消息只到这里。把焦点交回列表，方向键与 Enter 才有意义。
+    case WM_SETFOCUS: {
+      HWND focus = GetFocus();
+      if (focus != list_ && focus != tree_ && focus != search_ && focus != settings_btn_ &&
+          focus != new_btn_ && focus != add_category_btn_) {
+        FocusList();
+      }
+      return 0;
+    }
+
+    // 主窗口自身的键盘兜底（焦点在列表/树时由各自子类化过程先处理）。
+    case WM_KEYDOWN:
+      switch (wp) {
+        case VK_ESCAPE:
+          ShowWindow(hwnd, SW_HIDE);  // 与 WM_CLOSE 一致：收起而不是退出
+          return 0;
+        case VK_RETURN:
+          if (SendSelectedPhrase()) return 0;
+          break;
+        case VK_UP:
+        case VK_DOWN:
+          FocusList();
+          PostMessageW(list_, WM_KEYDOWN, wp, lp);
+          return 0;
+        case VK_RIGHT:
+          FocusList();
+          return 0;
+        case VK_LEFT:
+          FocusTree();
+          return 0;
+        case VK_DELETE:
+          SendMessageW(hwnd, WM_COMMAND, MAKEWPARAM(kCmdPhraseDelete, 0), 0);
+          return 0;
+        default:
+          break;
+      }
+      break;
+
     case WM_SYSKEYDOWN:
       if ((wp == VK_UP || wp == VK_DOWN) && (GetKeyState(VK_MENU) & 0x8000) != 0) {
         if (OnSortHotkey(wp == VK_UP ? -1 : +1)) return 0;
@@ -856,7 +898,7 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 0, 0, hwnd,
                             id(kIdSearch), inst, nullptr);
   if (search_ != nullptr) {
-    SendMessageW(search_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"搜索短语"));
+    SendMessageW(search_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(Tr(L"搜索短语")));
     SendMessageW(search_, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(Scale(31, dpi_), 0));
     search_proc_ = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(search_, GWLP_WNDPROC,
@@ -900,7 +942,7 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
     // M3：单列全宽（Layout 时 SetColumnWidth），行内容由 DrawListItem 自绘。
     LVCOLUMNW col{};
     col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-    col.pszText = const_cast<LPWSTR>(L"短语");
+    col.pszText = const_cast<LPWSTR>(Tr(L"短语"));
     col.cx = Scale(420, dpi_);
     col.iSubItem = 0;
     ListView_InsertColumn(list_, 0, &col);
@@ -923,7 +965,7 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
                            WS_CHILD | SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX, 0, 0, 0, 0, hwnd,
                            id(kIdEmpty), inst, nullptr);
   if (empty_ != nullptr) {
-    SetWindowTextW(empty_, L"暂无短语：点右上角『新建』添加，或用右键菜单导入。");
+    SetWindowTextW(empty_, Tr(L"暂无短语：点右上角『新建』添加，或用右键菜单导入。"));
   }
 
   // M3：2005 改隐藏 STATIC；文本经 SetStatusText 写入，底栏由父窗 PaintChrome 绘制。
@@ -1025,7 +1067,7 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
   HGDIOBJ of = SelectObject(dc, sidebar_header_font_);
   SetTextColor(dc, fluxui::kTextSecondary);
   SetBkMode(dc, TRANSPARENT);
-  DrawTextW(dc, L"分类", -1, &hr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+  DrawTextW(dc, Tr(L"分类"), -1, &hr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
   SelectObject(dc, of);
   // toolbar 下边线。
   fluxui::DrawLine(dc, 0, layout_.toolbar.bottom - 1, client.right, layout_.toolbar.bottom - 1,
@@ -1035,16 +1077,29 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
                        layout_.status.bottom};
   fluxui::DrawLine(dc, 0, bottom.top, client.right, bottom.top, fluxui::kDivider);
   const int bp = metrics.bottom_padding;
-  RECT hint = {bp, bottom.top, client.right * 3 / 4, bottom.bottom};
   of = SelectObject(dc, meta_font_);
   SetTextColor(dc, fluxui::kTextSecondary);
+  // 版本号固定贴右下角（本阶段只展示；后续点它做在线升级）。
+  const std::wstring version_text = std::wstring(L"v") + fluxmanager::kVersion;
+  RECT measure{0, 0, 0, 0};
+  DrawTextW(dc, version_text.c_str(), -1, &measure, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
+  const int version_w = measure.right - measure.left;
+  RECT vrc = {client.right - bp - version_w, bottom.top, client.right - bp, bottom.bottom};
+  DrawTextW(dc, version_text.c_str(), -1, &vrc,
+            DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX);
+  // 提示与状态分享版本号左侧的空间：3/4 处切分，两端都省略收尾。
+  const int tail_right = std::max(bp, static_cast<int>(vrc.left) - Scale(12, dpi_));
+  const int split = bp + (tail_right - bp) * 3 / 4;
+  RECT hint = {bp, bottom.top, std::max(bp, split - Scale(8, dpi_)), bottom.bottom};
   const std::wstring hint_text =
-      L"↑↓ 选择 · Enter 上屏 · Esc 收起 · " + hotkey_text_ + L" 唤起/隐藏";
-  DrawTextW(dc, hint_text.c_str(), -1, &hint, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+      Tr(L"↑↓ 选择 · Enter 上屏 · Esc 收起 · ") + hotkey_text_ + Tr(L" 唤起/隐藏");
+  DrawTextW(dc, hint_text.c_str(), -1, &hint,
+            DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
   wchar_t status_text[512] = L"";
   if (status_ != nullptr) GetWindowTextW(status_, status_text, 512);
-  RECT sr = {client.right * 3 / 4, bottom.top, client.right - bp, bottom.bottom};
-  DrawTextW(dc, status_text, -1, &sr, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX);
+  RECT sr = {std::max(bp, split), bottom.top, tail_right, bottom.bottom};
+  DrawTextW(dc, status_text, -1, &sr,
+            DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_END_ELLIPSIS | DT_NOPREFIX);
   SelectObject(dc, of);
 }
 
@@ -1067,12 +1122,31 @@ void ManagerWindow::DrawListItem(LPDRAWITEMSTRUCT dis) {
     if (*p == L'\n' || *p == L'\r') *p = L' ';
   }
   const int pad = fluxmanager::MetricsForDpi(dpi_).bottom_padding;
+  // Task 20：鼠标悬停的行在尾部露出「编辑」按钮（纯自绘，不进列表文本）。
+  const int row = static_cast<int>(dis->itemID);
+  RECT br = {};
+  if (row == hover_row_) br = EditButtonRect(row);
+  const bool show_btn = row == hover_row_ && !IsRectEmpty(&br);
   RECT tr = {rc.left + pad, rc.top, rc.right - pad, rc.bottom};
+  if (show_btn) tr.right = std::max<LONG>(tr.left, static_cast<LONG>(br.left) - Scale(8, dpi_));
   HGDIOBJ of = SelectObject(dc, list_text_font_);
   SetTextColor(dc, fluxui::kTextPrimary);
   SetBkMode(dc, TRANSPARENT);
   DrawTextW(dc, text, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
   SelectObject(dc, of);
+  if (show_btn) {
+    // 选中行底色是 kSelection，按钮要反着取白底才看得见；未选中行反过来。
+    const COLORREF fill = hover_edit_btn_
+                              ? fluxui::kDivider
+                              : (selected ? fluxui::kWindowBg : fluxui::kSelection);
+    fluxui::FillRoundRect(dc, br, Scale(6, dpi_), fill);
+    HGDIOBJ bf = SelectObject(dc, meta_font_);
+    SetTextColor(dc, fluxui::kAccent);
+    SetBkMode(dc, TRANSPARENT);
+    RECT btr = br;
+    DrawTextW(dc, Tr(L"编辑"), -1, &btr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, bf);
+  }
   // 不画焦点虚线。
 }
 
@@ -1088,12 +1162,37 @@ void ManagerWindow::DrawButton(LPDRAWITEMSTRUCT dis) {
     HGDIOBJ of = SelectObject(dc, button_font_);
     SetTextColor(dc, RGB(255, 255, 255));
     SetBkMode(dc, TRANSPARENT);
-    DrawTextW(dc, L"新建", -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextW(dc, Tr(L"新建"), -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(dc, of);
   } else {  // 设置：透明底齿轮
     fluxui::FillRoundRect(dc, rc, Scale(7, dpi_), pressed ? fluxui::kSelection : fluxui::kWindowBg);
     fluxui::DrawGlyph(dc, gear_icon_font_, fluxui::kGlyphGear, rc, fluxui::kIconGray);
   }
+}
+
+// Task 20：悬停行「编辑」按钮的矩形。行号越界 / 行取不到几何时返回空矩形，
+// 绘制与命中判定共用这一个来源，避免两处算法漂移。
+RECT ManagerWindow::EditButtonRect(int row) const {
+  RECT empty = {};
+  if (list_ == nullptr || row < 0 || row >= ListView_GetItemCount(list_)) return empty;
+  RECT rc = {};
+  if (!ListView_GetItemRect(list_, row, &rc, LVIR_BOUNDS)) return empty;
+  const int w = Scale(56, dpi_);
+  const int h = Scale(24, dpi_);
+  const int cy = (rc.top + rc.bottom) / 2;
+  const int right = rc.right - Scale(8, dpi_);
+  RECT br = {right - w, cy - h / 2, right, cy + h / 2};
+  if (br.left < rc.left) br.left = rc.left;
+  return br;
+}
+
+void ManagerWindow::SetHoverRow(int row) {
+  if (hover_row_ == row) return;
+  const int old = hover_row_;
+  hover_row_ = row;
+  if (list_ == nullptr) return;
+  if (old >= 0) ListView_RedrawItems(list_, old, old);
+  if (row >= 0) ListView_RedrawItems(list_, row, row);
 }
 
 LRESULT ManagerWindow::TreeCustomDraw(NMTVCUSTOMDRAW* cd) {
@@ -1175,7 +1274,7 @@ void ManagerWindow::RefreshTree() {
   root.hParent = TVI_ROOT;
   root.hInsertAfter = TVI_LAST;
   root.item.mask = TVIF_TEXT | TVIF_PARAM;
-  root.item.pszText = const_cast<LPWSTR>(L"全部短语");
+  root.item.pszText = const_cast<LPWSTR>(Tr(L"全部短语"));
   root.item.lParam = static_cast<LPARAM>(-1);
   const HTREEITEM root_item = TreeView_InsertItem(tree_, &root);
 
@@ -1184,7 +1283,7 @@ void ManagerWindow::RefreshTree() {
     def.hParent = root_item;
     def.hInsertAfter = TVI_LAST;
     def.item.mask = TVIF_TEXT | TVIF_PARAM;
-    def.item.pszText = const_cast<LPWSTR>(L"默认分类");
+    def.item.pszText = const_cast<LPWSTR>(Tr(L"默认分类"));
     def.item.lParam = 0;
     TreeView_InsertItem(tree_, &def);
     // 顶级分类（parent_id = 0）挂在根下，子分类由递归下钻。
@@ -1212,6 +1311,9 @@ void ManagerWindow::RefreshList() {
   if (list_ == nullptr || session_ == nullptr) return;
   SendMessageW(list_, WM_SETREDRAW, FALSE, 0);
   ListView_DeleteAllItems(list_);
+  // 行号全部作废：悬停态一并清零，否则刷新后按钮会落在凑巧同号的行上。
+  hover_row_ = -1;
+  hover_edit_btn_ = false;
   int row = 0;
   for (const phrasecore::Phrase* p : session_->visible()) {
     if (p == nullptr) continue;
@@ -1229,10 +1331,33 @@ void ManagerWindow::RefreshList() {
 
 void ManagerWindow::RefreshStatus() {
   if (status_ == nullptr || session_ == nullptr) return;
-  std::wstring text = L"共 " + std::to_wstring(session_->visible().size()) + L" 条 / 分类 " +
-                      std::to_wstring(session_->library().categories.size()) + L" 个";
-  if (!session_->last_error().empty()) text += L"；最近错误：" + session_->last_error();
+  std::wstring text = Tr(L"共 ") + std::to_wstring(session_->visible().size()) + Tr(L" 条 / 分类 ") +
+                      std::to_wstring(session_->library().categories.size()) + Tr(L" 个");
+  if (!session_->last_error().empty()) text += Tr(L"；最近错误：") + session_->last_error();
   SetStatusText(status_, text);
+}
+
+// 换语言后重建可见文案：窗口标题、搜索提示、空态、树/列表/状态栏与三个自绘按钮。
+// 菜单与气泡在弹出时现查 Tr()，消息框也在弹出时取词，故此处无需处理它们。
+void ManagerWindow::ReloadTexts() {
+  if (hwnd_ == nullptr) return;
+  SetWindowTextW(hwnd_, Tr(L"FluxPhrase 短语管理器"));
+  if (search_ != nullptr) {
+    SendMessageW(search_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(Tr(L"搜索短语")));
+  }
+  if (empty_ != nullptr) {
+    SetWindowTextW(empty_, Tr(L"暂无短语：点右上角『新建』添加，或用右键菜单导入。"));
+  }
+  RefreshTree();
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+  Layout();
+  const HWND buttons[] = {settings_btn_, new_btn_, add_category_btn_};
+  for (HWND button : buttons) {
+    if (button != nullptr) InvalidateRect(button, nullptr, FALSE);
+  }
+  InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void ManagerWindow::RefreshEmptyState() {
@@ -1302,14 +1427,14 @@ void ManagerWindow::ShowListContextMenu(POINT pt) {
   HMENU menu = CreatePopupMenu();
   if (menu == nullptr) return;
   if (row >= 0) {
-    AppendMenuW(menu, MF_STRING, 1102, L"编辑短语");
-    AppendMenuW(menu, MF_STRING, 1103, L"删除短语");
+    AppendMenuW(menu, MF_STRING, 1102, Tr(L"编辑短语"));
+    AppendMenuW(menu, MF_STRING, 1103, Tr(L"删除短语"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     const bool search = GetWindowTextLengthW(search_) > 0;
-    AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseUp, L"上移");
-    AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseDown, L"下移");
+    AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseUp, Tr(L"上移"));
+    AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseDown, Tr(L"下移"));
   } else {
-    AppendMenuW(menu, MF_STRING, 1101, L"新建短语");
+    AppendMenuW(menu, MF_STRING, 1101, Tr(L"新建短语"));
   }
   SetForegroundWindow(hwnd_);
   TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, hwnd_, nullptr);
@@ -1319,10 +1444,10 @@ void ManagerWindow::ShowListContextMenu(POINT pt) {
 void ManagerWindow::ShowTreeContextMenu(POINT pt) {
   HMENU menu = CreatePopupMenu();
   if (menu == nullptr) return;
-  AppendMenuW(menu, MF_STRING, 1201, L"新建分类");
+  AppendMenuW(menu, MF_STRING, 1201, Tr(L"新建分类"));
   const bool editable = current_category_id_ > 0;  // 全部/默认分类不可重命名/删除
-  AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1202, L"重命名分类");
-  AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1203, L"删除分类");
+  AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1202, Tr(L"重命名分类"));
+  AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1203, Tr(L"删除分类"));
   SetForegroundWindow(hwnd_);
   TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, hwnd_, nullptr);
   DestroyMenu(menu);
@@ -1364,7 +1489,8 @@ void ManagerWindow::NewPhrase() {
   fluxmanager::PhraseDialogSeed seed;
   seed.category_id = current_category_id_ > 0 ? current_category_id_ : 0;
   fluxmanager::PhraseDialogResult result;
-  if (!fluxmanager::ShowPhraseDialog(hwnd_, dpi_, false, session_->library(), seed, &result)) {
+  if (!fluxmanager::ShowPhraseDialog(hwnd_, dpi_, false, session_->library(), seed, &result,
+                                     &ManagerWindow::CreateCategoryInlineThunk, this)) {
     return;
   }
   if (!session_->AddPhrase(result.content, result.code, result.category_id)) {
@@ -1424,8 +1550,8 @@ void ManagerWindow::DeletePhrase() {
   std::wstring preview = phrase->content;
   constexpr size_t kPreviewLimit = 40;
   if (preview.size() > kPreviewLimit) preview = preview.substr(0, kPreviewLimit) + L"…";
-  const std::wstring content = L"「" + preview + L"」将被永久删除，此操作不可撤销。";
-  if (!ConfirmDestructive(hwnd_, L"删除短语", content)) return;
+  const std::wstring content = Tr(L"「") + preview + Tr(L"」将被永久删除，此操作不可撤销。");
+  if (!ConfirmDestructive(hwnd_, Tr(L"删除短语"), content)) return;
 
   if (!session_->DeletePhrase(id)) {
     RefreshStatus();
@@ -1496,10 +1622,10 @@ void ManagerWindow::DeleteCategory() {
   for (const phrasecore::Category& c : session_->library().categories) {
     if (c.parent_id == id) ++child_count;
   }
-  const std::wstring content = L"「" + category->name + L"」删除后：" +
-                               std::to_wstring(phrase_count) + L" 条短语将归入默认分类、" +
-                               std::to_wstring(child_count) + L" 个子分类将提升为顶级；此操作不可撤销。";
-  if (!ConfirmDestructive(hwnd_, L"删除分类", content)) return;
+  const std::wstring content = Tr(L"「") + category->name + Tr(L"」删除后：") +
+                               std::to_wstring(phrase_count) + Tr(L" 条短语将归入默认分类、") +
+                               std::to_wstring(child_count) + Tr(L" 个子分类将提升为顶级；此操作不可撤销。");
+  if (!ConfirmDestructive(hwnd_, Tr(L"删除分类"), content)) return;
 
   if (!session_->DeleteCategory(id)) {
     RefreshStatus();
@@ -1511,10 +1637,56 @@ void ManagerWindow::DeleteCategory() {
   RefreshStatus();
 }
 
+// ---- 新建短语内联建分类（PhraseDialog 的回调）----
+
+bool ManagerWindow::CreateCategoryInlineThunk(void* context, HWND dialog, int64_t parent_id,
+                                              int64_t* out_id) {
+  auto* self = static_cast<ManagerWindow*>(context);
+  if (self == nullptr) return false;
+  return self->CreateCategoryInline(dialog, parent_id, out_id);
+}
+
+// 先弹分类框（owner = 短语弹窗，保证层叠与模态），成功后 AddCategory 并回读新 id。
+bool ManagerWindow::CreateCategoryInline(HWND dialog, int64_t parent_id, int64_t* out_id) {
+  if (session_ == nullptr || hwnd_ == nullptr) return false;
+
+  std::vector<int64_t> before;
+  before.reserve(session_->library().categories.size());
+  for (const phrasecore::Category& c : session_->library().categories) before.push_back(c.id);
+
+  fluxmanager::CategoryDialogSeed seed;
+  seed.parent_id = parent_id > 0 ? parent_id : 0;
+  fluxmanager::CategoryDialogResult result;
+  HWND owner = (dialog != nullptr && IsWindow(dialog)) ? dialog : hwnd_;
+  if (!fluxmanager::ShowCategoryDialog(owner, dpi_, false, session_->library(), 0, seed,
+                                       &result)) {
+    return false;  // 用户取消：下拉保持原选择
+  }
+  if (!session_->AddCategory(result.name, result.parent_id)) {
+    RefreshStatus();
+    return false;
+  }
+  RefreshTree();
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+
+  // 新 id = 与调用前 id 集合的差（AddCategory 不返回 id）。
+  int64_t created = 0;
+  for (const phrasecore::Category& c : session_->library().categories) {
+    if (std::find(before.begin(), before.end(), c.id) == before.end()) {
+      created = c.id;
+      break;
+    }
+  }
+  if (out_id != nullptr) *out_id = created;
+  return created > 0;
+}
+
 void ManagerWindow::ShowAbout() {
   if (hwnd_ == nullptr) return;
   const std::wstring version = fluxmanager::FormatVersion();
-  TaskDialogWrap(hwnd_, L"关于 FluxPhrase", version.c_str(), L"M2 管理窗口", TDCBF_OK_BUTTON);
+  TaskDialogWrap(hwnd_, Tr(L"关于 FluxPhrase"), version.c_str(), Tr(L"M2 管理窗口"), TDCBF_OK_BUTTON);
 }
 
 // ---- 排序（Task 6）----
@@ -1613,6 +1785,72 @@ LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
   if (parent != nullptr) {
     self = reinterpret_cast<ManagerWindow*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
   }
+  // Task 20：悬停行右侧的「编辑」按钮。列表里没有真实子控件（整行 ownerdraw），
+  // 所以悬停跟踪、命中判定、点击路由都在这里：光标落在行上 ⇒ 该行尾部画出按钮；
+  // 左键落在按钮矩形内 ⇒ 先选中该行再进编辑，并吃掉这次按下（不让它变成拖动起点）。
+  if (self != nullptr && msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
+    POINT pt = {};
+    if (GetCursorPos(&pt) && ScreenToClient(hwnd, &pt)) {
+      LVHITTESTINFO hit = {};
+      hit.pt = pt;
+      const int row = ListView_HitTest(hwnd, &hit);
+      const RECT br = self->EditButtonRect(row);
+      if (row >= 0 &&
+          (hit.flags & (LVHT_ONITEMLABEL | LVHT_ONITEMICON | LVHT_ONITEMSTATEICON)) != 0 &&
+          PtInRect(&br, pt) != FALSE) {
+        SetCursor(LoadCursorW(nullptr, IDC_HAND));
+        return TRUE;
+      }
+    }
+  }
+  if (self != nullptr &&
+      (msg == WM_MOUSEMOVE || msg == WM_MOUSELEAVE || msg == WM_LBUTTONDOWN ||
+       msg == WM_LBUTTONDBLCLK)) {
+    if (msg == WM_MOUSELEAVE) {
+      self->list_hover_track_ = false;
+      self->hover_edit_btn_ = false;
+      self->SetHoverRow(-1);
+    } else {
+      POINT pt = {};
+      pt.x = static_cast<short>(LOWORD(lp));
+      pt.y = static_cast<short>(HIWORD(lp));
+      LVHITTESTINFO hit = {};
+      hit.pt = pt;
+      const int row = ListView_HitTest(hwnd, &hit);
+      const bool on_row =
+          row >= 0 &&
+          (hit.flags & (LVHT_ONITEMLABEL | LVHT_ONITEMICON | LVHT_ONITEMSTATEICON)) != 0;
+      // 命中几何只算一次：光标、点击路由与绘制共用同一矩形。
+      RECT br = {};
+      if (on_row) br = self->EditButtonRect(row);
+      if (msg == WM_MOUSEMOVE) {
+        if (!self->list_hover_track_) {
+          TRACKMOUSEEVENT tme = {};
+          tme.cbSize = sizeof(tme);
+          tme.dwFlags = TME_LEAVE;
+          tme.hwndTrack = hwnd;
+          if (TrackMouseEvent(&tme)) self->list_hover_track_ = true;
+        }
+        self->SetHoverRow(on_row ? row : -1);
+        const bool over = on_row && PtInRect(&br, pt) != FALSE;
+        if (over != self->hover_edit_btn_) {
+          self->hover_edit_btn_ = over;
+          if (on_row) ListView_RedrawItems(hwnd, row, row);
+        }
+      } else if (on_row && PtInRect(&br, pt) != FALSE) {
+        // 双击与单击同义：都进编辑（列表默认双击 = 上屏，这里不能落回去）。
+        LVITEMW item{};
+        item.mask = LVIF_PARAM;
+        item.iItem = row;
+        if (ListView_GetItem(hwnd, &item) != FALSE) {
+          self->SelectPhrase(static_cast<int64_t>(item.lParam));
+          self->EditPhrase();
+        }
+        return 0;
+      }
+    }
+  }
+
   if (self != nullptr && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)) {
     const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
     const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
@@ -1896,11 +2134,11 @@ void ManagerWindow::OnDragButtonUp() {
   EndDragCapture();
 
   if (decision.action == DragAction::kCancel) {
-    SetDragHint(kHintDragCancelled);  // fixup3 O1：语义仍是取消（计划 :908），只是别让上一帧残留
+    SetDragHint(Tr(kHintDragCancelled));  // fixup3 O1：语义仍是取消（计划 :908），只是别让上一帧残留
     return;
   }
   if (decision.action == DragAction::kCrossScope) {
-    SetDragHint(kHintCrossScope);  // D-7：跨父级只提示，不执行
+    SetDragHint(Tr(kHintCrossScope));  // D-7：跨父级只提示，不执行
     return;
   }
   if (decision.action == DragAction::kNoChange) {

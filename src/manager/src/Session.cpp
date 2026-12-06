@@ -1,4 +1,5 @@
-﻿#include "fluxmanager/Session.h"
+﻿#include "fluxconfig/I18n.h"
+#include "fluxmanager/Session.h"
 
 #include "fluxmanager/AtomicFile.h"
 #include "phrasecore/Search.h"
@@ -76,7 +77,7 @@ bool Session::ReorderPhrases(int64_t category_id, const std::vector<int64_t>& or
   // 「被守卫拦下」与「被 phrase-core 以排列非法拒掉」在可观测面上无法区分。
   // 返回 false 但不进 Mutate：库未被改动，visible_ 里的指针仍有效，无需重算。
   if (!search_.empty()) {
-    last_error_ = L"搜索状态下不能排序";
+    last_error_ = Tr(L"搜索状态下不能排序");
     return false;
   }
   return Mutate([&]() { return library_.ReorderPhrases(category_id, ordered_ids); });

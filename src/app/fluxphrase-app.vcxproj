@@ -84,6 +84,9 @@
     <Manifest Include="FluxPhrase.manifest" />
   </ItemGroup>
   <ItemGroup>
+    <ResourceCompile Include="fluxphrase-app.rc" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\config\config.vcxproj">
       <Project>{6a1b2c3d-0004-4a0a-9e04-000000000004}</Project>
     </ProjectReference>

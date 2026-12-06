@@ -1,4 +1,5 @@
-﻿#include "DragSort.h"
+﻿#include "fluxconfig/I18n.h"
+#include "DragSort.h"
 
 #include <commctrl.h>
 
@@ -66,15 +67,15 @@ const wchar_t* DragRejectHint(DragReject reason) {
     case DragReject::kNone:
       return nullptr;
     case DragReject::kSearchActive:
-      return L"搜索结果显示中不能拖拽排序，请先清空搜索框再拖";
+      return Tr(L"搜索结果显示中不能拖拽排序，请先清空搜索框再拖");
     case DragReject::kEmptyList:
-      return L"当前列表没有可拖拽的短语";
+      return Tr(L"当前列表没有可拖拽的短语");
     case DragReject::kRowUnresolved:
-      return L"没能确定要拖拽的行，请在列表行上按住左键拖动";
+      return Tr(L"没能确定要拖拽的行，请在列表行上按住左键拖动");
     case DragReject::kNotCategory:
-      return L"『全部短语』与『默认分类』不能整体重排，请拖住具体分类节点";
+      return Tr(L"『全部短语』与『默认分类』不能整体重排，请拖住具体分类节点");
     case DragReject::kTreeNodeUnresolved:
-      return L"没能确定要拖拽的分类节点，请在具体分类节点上按住左键拖动";
+      return Tr(L"没能确定要拖拽的分类节点，请在具体分类节点上按住左键拖动");
   }
   return nullptr;
 }
