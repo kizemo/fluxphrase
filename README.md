@@ -1,1 +1,129 @@
-# fluxphrase
+<p align="center">
+  <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-reading-2f6feb?style=flat-square"></a>
+  <a href="README.zh-CN.md"><img alt="Simplified Chinese" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E9%98%85%E8%AF%BB-d0d7de?style=flat-square"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-2ea043?style=flat-square">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
+</p>
+
+<p align="center"><sub><b>English</b> · <a href="README.zh-CN.md">简体中文</a></sub></p>
+
+# FluxPhrase
+
+**Stop retyping the same text. Summon it with one keystroke.**
+
+FluxPhrase is a small Windows tray app for the text you type over and over: canned replies, addresses, support templates, signatures, code snippets, emoji strings, that long ticket number. Press `Alt` + `.` anywhere, type a few letters, press `Enter` — the text lands in the app you were already working in. No window juggling, no clipboard archaeology.
+
+<p align="center">
+  <img src="docs/screenshots/en-main.png" width="760" alt="FluxPhrase phrase panel with search, categories and phrase list">
+</p>
+
+## The problem
+
+Most of what we type every day is not new. It is the same twenty sentences, reshaped slightly, dozens of times a week. The usual fixes are unsatisfying: heavyweight text expanders that hook your keyboard globally and want an account, or clipboard managers that bury the one line you need under everything you ever copied.
+
+FluxPhrase takes the narrow path instead. A short list of phrases **you** curate, one global hotkey, and a panel that disappears the moment you are done. Nothing runs in the background except a tray icon and one registered hotkey.
+
+## What you get
+
+**One hotkey, from anywhere.** `Alt` + `.` opens the panel on top of whatever you are doing. `Esc` hides it. When idle, FluxPhrase is just a tray icon.
+
+**Search, not scrolling.** Start typing in the search box and the list narrows as you type. `↑` / `↓` moves the selection, `Enter` sends the highlighted phrase. Double-clicking a row works too.
+
+**The text lands where your cursor is.** FluxPhrase remembers the window you came from and delivers the phrase there, in whichever of two modes fits the target app:
+
+| Delivery mode | How it works | Pick it when |
+| --- | --- | --- |
+| **Clipboard paste** (default) | Puts the phrase on the clipboard, sends `Ctrl` + `V`, then puts your previous clipboard content back. If the clipboard is locked or holds something that is not text, it falls back to real keystrokes. | Almost everything. This is the fast path and the default. |
+| **Type characters** | Sends the phrase as Unicode keystrokes, one character at a time. | Apps that ignore `Ctrl` + `V`, or fields that only accept typed input. |
+
+Either way, your clipboard comes back the way you left it.
+
+**A long list that stays short.** Group phrases into categories, create / rename / delete them, and reorder entries with *Move Up* / *Move Down* so the ones you use most sit at the top. Editing a phrase is one double-click away.
+
+**Your phrases are just a file.** Everything lives in a plain, readable YAML file: back it up, edit it in any editor, keep it in Git or Dropbox, or hand it to a teammate. `--export` and `--import` make moving a phrase library between machines a one-liner.
+
+**Bilingual out of the box.** The interface ships in English and Simplified Chinese. It follows your Windows display language by default and can be pinned to either one in Settings.
+
+**Native and small.** FluxPhrase is written in C++ against plain Win32 — no Electron, no bundled browser, no runtime to install. The only third-party component is [yaml-cpp](https://github.com/jbeder/yaml-cpp), which builds from source as part of the solution.
+
+## A closer look
+
+<p align="center">
+  <img src="docs/screenshots/en-settings.png" width="380" alt="FluxPhrase settings card: injection mode, log level, hotkey, data directory, language">
+</p>
+
+Everything is configured from one small card: **Injection mode** (clipboard paste or type characters), **Log level**, **Hotkey**, **Data directory**, and **Language** (*Follow system* / *Chinese (Simplified)* / *English*).
+
+## Install
+
+### Download the installer
+
+Get `FluxPhrase-1.0.0-setup.exe` from the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*.
+
+### Build from source
+
+Requirements: Windows (x64) and Visual Studio 2022 or newer with the **Desktop development with C++** workload (MSVC x64 toolset + Windows SDK).
+
+```powershell
+git clone https://github.com/kizemo/fluxphrase.git
+cd fluxphrase
+.\tools\build-and-test.ps1
+```
+
+The script builds `Release|x64`, runs the unit test suite, and leaves the app at `build\Release\FluxPhrase.exe`. It exits non-zero if anything fails, so it works as a CI gate too. You can also open `flux-phrase.sln` in Visual Studio, choose **Release | x64**, and build.
+
+To rebuild the installer yourself, install [NSIS](https://nsis.sourceforge.io/) and run `makensis installer\fluxphrase.nsi`.
+
+## Using it
+
+| Key / action | What happens |
+| --- | --- |
+| `Alt` + `.` | Show or hide the phrase panel (global, works over any app) |
+| Type | Filter the phrase list |
+| `↑` / `↓` | Move the selection |
+| `Enter` | Send the selected phrase to the app you came from |
+| Double-click a row | Same as `Enter` |
+| `Esc` | Hide the panel |
+
+Phrase management (new, edit, delete, reorder) and category management (new, rename, delete) are all in the panel's own toolbar and context menu, so you never have to leave the popup to keep your library tidy.
+
+## Configuration
+
+The data directory holds `config.yaml` and `phrases.yaml`. By default it is the folder containing `FluxPhrase.exe` when that folder is writable (handy for a portable copy on a USB stick), otherwise `%APPDATA%\FluxPhrase`. Logs always go to `%LOCALAPPDATA%\FluxPhrase\logs\fluxphrase.log`.
+
+| Key in `config.yaml` | Meaning | Default |
+| --- | --- | --- |
+| `hotkey` | Global hotkey that toggles the panel | `Alt+.` |
+| `inject_mode` | `clipboard` or `sendinput` | `clipboard` |
+| `language` | `auto`, `zh-CN` or `en-US` | `auto` |
+| `log_level` | Verbosity written to the log file | — |
+| `panel_x`, `panel_y` | Last panel position, so it reopens where you left it | — |
+| `version` | Config schema version, rewritten by the app | — |
+
+## Command line
+
+```text
+FluxPhrase.exe [--data-dir <dir>] [--import <file>] [--export <file>] [--help]
+```
+
+| Option | Purpose |
+| --- | --- |
+| `--data-dir <dir>` | Use a specific data directory instead of the default |
+| `--import <file>` | Import phrases from a YAML file |
+| `--export <file>` | Export your phrases to a YAML file |
+| `--help` | Print usage |
+
+`--import` and `--export` are mutually exclusive; passing both is rejected with exit code 2.
+
+## Notes and limits
+
+- **Windows only, x64 build.** The UI is hand-drawn Win32, so there is no cross-platform story here.
+- **No account, no cloud, no telemetry endpoints.** Phrases are a local YAML file. If you want them on several machines, sync the file with whatever you already use.
+- **Version 1.0.0** is the first public release: phrase and category management, two delivery modes, hotkey, tray, CLI import/export, bilingual UI, installer.
+
+## License
+
+[MIT](LICENSE) © 2026 Kizemo
+
+<p align="center"><sub><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></sub></p>
