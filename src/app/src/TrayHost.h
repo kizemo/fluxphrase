@@ -13,6 +13,14 @@
 
 namespace fluxphrase::app {
 
+// 全局热键注册结果。
+enum class HotkeyStatus {
+  kOk = 0,    // 注册成功 / 该组合键可用
+  kConflict,  // 已被其它程序占用（ERROR_HOTKEY_ALREADY_REGISTERED）
+  kInvalid,   // 热键文本非法
+  kFailed,    // 其它失败（宿主未启动 / Win32 错误）
+};
+
 class TrayHost {
  public:
   TrayHost() = default;
@@ -31,11 +39,27 @@ class TrayHost {
   // 托盘「管理编辑器」菜单项 / 双击图标时触发；由 main 接线到 ManagerWindow::Show。
   void SetOnOpenManager(std::function<void()> fn) { on_open_manager_ = std::move(fn); }
 
-  // Alt+. 全局热键：切换管理器窗口显示/隐藏；由 main 接线到 ManagerWindow::ToggleVisible。
+  // 全局热键：切换管理器窗口显示/隐藏；由 main 接线到 ManagerWindow::ToggleVisible。
   void SetOnToggleManager(std::function<void()> fn) { on_toggle_manager_ = std::move(fn); }
 
   // 托盘「设置」菜单项 / 管理器设置按钮；由 main 接线到 ShowSettingsDialog。
   void SetOnOpenSettings(std::function<void()> fn) { on_open_settings_ = std::move(fn); }
+
+  // 应用全局热键：先探冲突再换键；冲突时保留原热键并返回 kConflict。
+  // 失败原因写进 *error（error 允许传 nullptr）。
+  HotkeyStatus ApplyHotkey(const std::wstring& text, std::wstring* error);
+
+  // 只检测不占用：临时 ID 注册成功后立刻注销，判断该组合键是否被别的程序占用。
+  HotkeyStatus TestHotkey(const std::wstring& text, std::wstring* error);
+
+  // 当前生效的全局热键文本（注册失败时为空）。
+  const std::wstring& hotkey_text() const { return hotkey_text_; }
+
+  // 当前全局热键是否真的注册成功（被别的程序占用时为 false）。
+  bool hotkey_active() const { return hotkey_active_; }
+
+  // 托盘气泡提醒：全局热键与其它程序冲突 / 未生效。
+  void NotifyHotkeyConflict(const std::wstring& hotkey_text);
 
  private:
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -47,6 +71,8 @@ class TrayHost {
   std::function<void()> on_open_manager_;
   std::function<void()> on_toggle_manager_;
   std::function<void()> on_open_settings_;
+  std::wstring hotkey_text_;    // 当前注册成功的热键文本
+  bool hotkey_active_ = false;  // 热键是否注册成功
   fluxphrase::tray::TrayIcon tray_;
 };
 

@@ -229,6 +229,11 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     // 从宿主点回管理器时前台已是自己，缓存里必须留着上一个外部窗口；
     // IsOwnProcessWindow 会挡掉自己，所以这里照记不误。
     NoteExternalForeground(GetForegroundWindow());
+    // 复用窗口：每次唤起都重新贴到输入宿主的输入框附近。
+    RECT cur{};
+    if (GetWindowRect(hwnd_, &cur)) {
+      PlaceWindowNearAnchor(cur.right - cur.left, cur.bottom - cur.top);
+    }
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
     return true;
@@ -265,19 +270,17 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     return false;
   }
 
-  // M3：780×540 逻辑尺寸、工作区居中；WS_POPUP 无边框无标题栏，圆角由 RebuildRegion 裁。
-  const int w = Scale(780, dpi_);
-  const int h = Scale(540, dpi_);
-  RECT wa{};
-  SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-  const int x = wa.left + ((wa.right - wa.left) - w) / 2;
-  const int y = wa.top + ((wa.bottom - wa.top) - h) / 2;
+  // M3 收窄批：660×540 逻辑尺寸（左右栏同步收窄）；WS_POPUP 无边框无标题栏，圆角由 RebuildRegion 裁。
+  const int w = Scale(fluxmanager::kManagerDefaultWidth, dpi_);
+  const int h = Scale(fluxmanager::kManagerDefaultHeight, dpi_);
   hwnd_ = CreateWindowExW(0, kWindowClass, L"FluxPhrase 短语管理器", WS_POPUP | WS_CLIPCHILDREN,
-                          x, y, w, h, nullptr, nullptr, instance, this);
+                          0, 0, w, h, nullptr, nullptr, instance, this);
   if (hwnd_ == nullptr) {
     if (error != nullptr) *error = L"管理器窗口创建失败";
     return false;
   }
+  // 弹窗贴在输入宿主的输入框（光标）附近；找不到宿主时回落工作区居中。
+  PlaceWindowNearAnchor(w, h);
   RebuildRegion();
   // 建窗前记一次前台：随后的 SetForegroundWindow 会把前台换成自己。
   NoteExternalForeground(GetForegroundWindow());
@@ -301,6 +304,78 @@ bool ManagerWindow::ToggleVisible(HINSTANCE instance, std::wstring* error) {
     return true;
   }
   return Show(instance, error);
+}
+
+// M3 收窄批：弹窗锚点 = 输入宿主里输入框的光标位置。
+// 优先用 GetGUIThreadInfo 的 rcCaret（真光标）；拿不到就退回焦点控件矩形的下沿。
+bool ManagerWindow::ComputeAnchorPoint(POINT* out) const {
+  if (out == nullptr) return false;
+  HWND host = ResolveHostWindow();
+  if (host == nullptr || !IsWindow(host)) host = GetForegroundWindow();
+  if (host == nullptr || !IsWindow(host)) return false;
+  if (IsOwnProcessWindow(host)) return false;  // 自己的窗口不是宿主
+  DWORD pid = 0;
+  const DWORD thread = GetWindowThreadProcessId(host, &pid);
+  if (thread == 0) return false;
+  GUITHREADINFO gti{};
+  gti.cbSize = sizeof(gti);
+  if (!GetGUIThreadInfo(thread, &gti)) return false;
+  HWND focus = gti.hwndFocus;
+  if (focus == nullptr || !IsWindow(focus)) focus = gti.hwndActive;
+  if (focus == nullptr || !IsWindow(focus)) focus = host;
+  POINT pt{};
+  const RECT& caret = gti.rcCaret;
+  if (caret.right > caret.left && caret.bottom > caret.top) {
+    // rcCaret 是焦点控件的客户区坐标。
+    pt.x = caret.left;
+    pt.y = caret.bottom;
+    if (!ClientToScreen(focus, &pt)) return false;
+  } else {
+    RECT fr{};
+    if (!GetWindowRect(focus, &fr)) return false;
+    pt.x = fr.left;
+    pt.y = fr.bottom;
+  }
+  *out = pt;
+  return true;
+}
+
+// 把窗口贴到锚点下方（放不下就翻到光标上方），最后夹回工作区，避免跑到屏幕外。
+void ManagerWindow::PlaceWindowNearAnchor(int w, int h) {
+  if (hwnd_ == nullptr) return;
+  POINT anchor{};
+  const bool anchored = ComputeAnchorPoint(&anchor);
+  RECT wa{};
+  bool have_work = false;
+  if (anchored) {
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    const HMONITOR mon = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
+    if (mon != nullptr && GetMonitorInfoW(mon, &mi)) {
+      wa = mi.rcWork;
+      have_work = true;
+    }
+  }
+  if (!have_work) {
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    if (wa.right <= wa.left || wa.bottom <= wa.top) wa = RECT{0, 0, 1920, 1080};
+  }
+  int x = 0;
+  int y = 0;
+  if (anchored) {
+    const int gap = Scale(8, dpi_);
+    x = anchor.x;
+    y = anchor.y + gap;
+    if (y + h > wa.bottom) y = anchor.y - gap - h;  // 下方放不下：翻到光标上方
+  } else {
+    x = wa.left + ((wa.right - wa.left) - w) / 2;
+    y = wa.top + ((wa.bottom - wa.top) - h) / 2;
+  }
+  if (x + w > wa.right) x = wa.right - w;
+  if (y + h > wa.bottom) y = wa.bottom - h;
+  if (x < wa.left) x = wa.left;
+  if (y < wa.top) y = wa.top;
+  SetWindowPos(hwnd_, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 // ---- 上屏（M4 前置能力；本轮按用户要求提前落地）----
@@ -904,14 +979,15 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
                        layout_.status.bottom};
   fluxui::DrawLine(dc, 0, bottom.top, client.right, bottom.top, fluxui::kDivider);
   const int bp = metrics.bottom_padding;
-  RECT hint = {bp, bottom.top, client.right / 2, bottom.bottom};
+  RECT hint = {bp, bottom.top, client.right * 3 / 4, bottom.bottom};
   of = SelectObject(dc, meta_font_);
   SetTextColor(dc, fluxui::kTextSecondary);
-  DrawTextW(dc, L"↑↓ 选择 · Enter 上屏 · Esc 收起 · Alt+. 唤起/隐藏", -1, &hint,
-            DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+  const std::wstring hint_text =
+      L"↑↓ 选择 · Enter 上屏 · Esc 收起 · " + hotkey_text_ + L" 唤起/隐藏";
+  DrawTextW(dc, hint_text.c_str(), -1, &hint, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
   wchar_t status_text[512] = L"";
   if (status_ != nullptr) GetWindowTextW(status_, status_text, 512);
-  RECT sr = {client.right / 2, bottom.top, client.right - bp, bottom.bottom};
+  RECT sr = {client.right * 3 / 4, bottom.top, client.right - bp, bottom.bottom};
   DrawTextW(dc, status_text, -1, &sr, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX);
   SelectObject(dc, of);
 }

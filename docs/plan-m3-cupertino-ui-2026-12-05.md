@@ -843,3 +843,79 @@ Expected `== 120 tests, 0 failed ==`；exe 哈希变化。
 **2. Placeholder scan:** 无 TBD/TODO；Task 3 Step 9 树菜单「同法」已给 ID 与灰化规则，执行时按列表菜单代码镜像实现（代码块在 Step 9 给出列表完整代码，树菜单 ID/规则明确）。Task 8 目检通道明确（mcode-tools 或用户）。
 
 **3. Type consistency:** UiMetrics/ManagerLayout 字段名 Task 1 定义、Task 3 消费一致；fluxui helper 签名 Task 2 定义、Task 3/4/5 消费一致；SettingsDialogResult/ShowSettingsDialog 签名 Task 5 定义、Task 6 消费一致；TrayHost setter Task 6 定义与 main 接线一致；ToggleVisible/dpi/SetOnOpenSettings Task 3 定义、Task 6 消费一致。
+
+---
+
+# 第二批需求（2026-12-06 用户追加，M3b 批次）
+
+用户追加 5 条需求：①适当缩小窗口宽度，左右栏宽度均减小；②弹窗位置靠近输入宿主的输入框；③默认用 `Alt + .` 作全局快捷键；④设置里可修改全局快捷键；⑤全局热键与其他软件冲突时要有提醒。
+
+本批只增不改既有判据：Task 1–9 的验收表达式一律不动；单测计数由 `120` 增至 `128`（净增 8：hotkey 7 + layout 1），属计数更新而非放宽。
+
+### Task 10: 窗口收窄（左右栏同时减小）
+
+**裁决：** 窗口默认尺寸 780×540 → **660×540** 逻辑 px；侧栏 190 → **150**；搜索框 300 → **260**；列表最小宽 120 → **110**；树最小宽 100 → **90**。默认尺寸常量落 `fluxmanager::Layout.h`（`kManagerDefaultWidth/kManagerDefaultHeight`），app 与测试共用，避免两处写死。
+
+- [x] `Layout.h/ Layout.cpp` 度量同步
+- [x] `test_layout` 新增 `layout_default_width_splits_sidebar_and_list`（断言 sidebar=150、list.left=150、list.width=660-150、660<780）
+
+### Task 11: 弹窗锚定到输入宿主的输入框
+
+**裁决：** 锚点优先取 `GetGUIThreadInfo` 的 `rcCaret`（真光标，客户区坐标 → `ClientToScreen` 转换）；拿不到则用焦点控件矩形下沿；窗口贴锚点下方 8px（按 DPI 缩放），下方放不下翻到光标上方，最后夹回工作区；无宿主回落到工作区居中。既有宿主识别机制（`ResolveHostWindow`/`IsOwnProcessWindow`/`NoteExternalForeground`）不动。
+
+- [x] `ManagerWindow` 新增 `ComputeAnchorPoint` / `PlaceWindowNearAnchor`，建窗与复用两条路径都调用
+- [x] 底栏提示文案动态化（显示当前生效热键）
+
+### Task 12: 全局热键可配置 + 冲突提醒
+
+**裁决：** 热键文本存既有 `config::Config::hotkey` 字段（默认 `Alt+.`，不改 yaml 协议）；新增 `fluxconfig::Hotkey.h/.cpp`（`ParseHotkey`/`FormatHotkey`/`DefaultHotkeyText`，修饰键顺序归一化为 Ctrl+Alt+Shift+Win）；`TrayHost` 增 `ApplyHotkey`/`TestHotkey`/`HotkeyStatus`；冲突判定用临时 ID(99) 真注册再注销（避开同线程重复注册的假冲突），正式 ID 仍为 1；设置卡 3103 改为「可聚焦 + ES_READONLY + 子类化捕获」，捕获到合法组合立即探测冲突，非法/冲突红字提示并**阻止保存**。
+
+**冲突提醒三处：** ①设置卡内红字（捕获时即时 + 保存时拦截）②启动时托盘气泡 + 日志 ③设置保存后换键失败时 MessageBox + 气泡；冲突时原热键保持不变。
+
+- [x] `Hotkey.h/.cpp` + `test/test_hotkey.cpp`（7 例）
+- [x] `TrayHost` 改造 + `TrayIcon::Notify` 气泡
+- [x] `SettingsDialog` 热键捕获控件 + 警示条（客户区 420×364 → 420×402）
+- [x] `main` 接线：`cfg.hotkey` → TrayHost；启动冲突提醒；保存后即时换键
+
+### Task 13: 验收与收口
+
+- [x] 门禁 `tools\build-and-test.ps1` → `== 128 tests, 0 failed ==`
+- [x] Task 7 串行验收复跑（`build\run-m3-t7-accept.ps1`，exe 指纹闸门同步为本批产物）
+- [x] 装机实测 `build\m3-t9-verify.ps1`（真宿主 + 真键鼠 + 几何/像素判据）：窗口尺寸、弹窗锚点、热键捕获、冲突拦截、启动冲突
+- [ ] 台账追加 + `docs\handoff-m3b-2026-12-06.md` + 单条本地 commit（不 push）
+
+**M3b 新增工具坑：**
+- `SetWindowSubclass`/`RemoveWindowSubclass` 回调签名必须是 `LRESULT CALLBACK (HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR)`，写成 `void CALLBACK` 会同时触发 C2562 与 C2664。
+- 同线程重复注册同一组合会返回 `ERROR_HOTKEY_ALREADY_REGISTERED`(1409) ⇒ 冲突探测必须换 ID 并用完即注销。
+- `GUITHREADINFO.rcCaret` 是焦点控件客户区坐标 ⇒ 需 `ClientToScreen`；自绘控件无真光标时 rcCaret 为空 ⇒ 退回焦点控件矩形。
+- 注册了全局热键后该组合会被系统吞掉 ⇒ 冲突负控必须「先捕获进输入框，再由外部进程抢占」，否则捕获动作本身收不到按键。
+- 桌面日历（YXCalendar）会弹窗抢前台，把输入验证变成环境红 ⇒ 验收前最小化（与既有 msedge/chrome/EXCEL 同一套卫生处理）。
+
+## M3b 缺陷修复与复跑（2026-12-06）
+
+### 缺陷 A（产品本体）：捕获占位符态被静默接受，设置卡被误关
+
+**现象：** 设置卡里热键框停在占位符「按下组合键…」时点「保存」，卡片直接关闭并沿用旧热键；设计裁决是「非法/冲突 ⇒ 红字提示并不关闭卡片」。
+
+**根因：** `TryAccept()` 用 `state->hotkey_text != state->seed_hotkey` 判断「用户改过没有」。捕获刚开始时 `hotkey_text` 仍是 seed 值、字段文本却已是占位符 ⇒ 被误判成「没改」⇒ 直接 `accepted = true` + `done = true`。**保存入口并没有无条件销毁窗口**（模态循环 `while (!state.done)` 只在 `done` 时退出），真正的 bug 是「非法态被当成合法态」。
+
+**修法（`src/app/src/SettingsDialog.cpp`）：**
+- 状态新增 `bool hotkey_dirty`：捕获已开始、尚未拿到合法组合时为 true。
+- `WM_LBUTTONDOWN`（进入捕获）置 `hotkey_dirty = true`；捕获到合法组合时置回 false。
+- `TryAccept()` 开头新增拦截：`hotkey_capturing || hotkey_dirty` ⇒ 红字「热键还没设置好：请按下组合键，或按 Esc 放弃本次修改」+ 焦点回热键框 + **直接 return（不设 `accepted`/`done`，卡片不关）**。
+- 捕获态按 Esc：退出捕获、字段恢复为上一次的合法值、清掉警示，**卡片不关**（再按一次 Esc 才由父窗口按「取消」关卡）⇒ 用户改的其它项不会因热键未设完而被迫丢弃。
+
+### 取证脚本修正（`build/m3-t9-verify.ps1`，scratch，不入库）
+
+- 新增判据 `dirty_hotkey_blocks_save` / `dirty_hotkey_warning_shown` / `dirty_hotkey_field_unchanged`：占位符态点「保存」必须红字且卡片保持打开（直接验缺陷 A 的修法）。
+- `new_hotkey_controls_manager` 判据从「按完快捷键管理器必须隐藏」改为「按快捷键前后可见性必须翻转」：管理器失焦自隐藏与快捷键切换会互相抵消，单点断言无鉴别力。
+- 冲突用例不再写死 `Ctrl+Alt+F9`（本机被系统占用，按键根本送不到目标控件），改为**候选组合探测**：依次 `RegisterHotKey` + 立即注销 `Ctrl+Alt+Y/B/G/U/J`，取第一个空闲组合做捕获与抢占。
+- 冲突拦截按「先捕获进输入框 → 外部进程抢占该组合 → 再点保存」执行；红字判据用 `conflict_red > 200 && conflict_red > clean_red * 5`（干净卡片本身有 46 个红像素，不能用绝对值下限）。
+
+**M3b 补充工具坑：**
+- PowerShell 会把 `$null` 传成空串给 string 形参 ⇒ `FindWindowW("", title)` 找不到窗口；须用 C# helper 传真 null。
+- 跨进程 `GetWindowText` 对 EDIT/STATIC 控件返回空串 ⇒ 必须用 `SendMessage(hwnd, WM_GETTEXT, ...)` 取文本。
+- `Start-Process -WindowStyle Hidden` 会让子进程首次 `ShowWindow` 被隐藏 ⇒ 要显示窗体的宿主进程不能用 Hidden。
+- `keybd_event` 合成 F1–F12 需要 `KEYEVENTF_EXTENDEDKEY (0x0001)`。
+- 本机 DPI=168（175%）：660×540 逻辑 px ⇒ 实测 1155×945 物理 px（几何判据按物理像素写）。
+- 本机 `Ctrl+Alt+F9` 已被占用 ⇒ 冲突用例必须用候选组合探测，不能写死组合键。

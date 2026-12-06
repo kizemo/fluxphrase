@@ -230,6 +230,19 @@ bool TrayIcon::Remove() {
   return ok != FALSE;
 }
 
+bool TrayIcon::Notify(const wchar_t* title, const wchar_t* text) {
+  if (!added_ || title == nullptr || text == nullptr) return false;
+  const DWORD saved_flags = data_.uFlags;
+  data_.uFlags = NIF_INFO;
+  wcsncpy_s(data_.szInfoTitle, title, _TRUNCATE);
+  wcsncpy_s(data_.szInfo, text, _TRUNCATE);
+  data_.dwInfoFlags = NIIF_INFO | NIIF_WARNING;
+  const BOOL ok = Shell_NotifyIconW(NIM_MODIFY, &data_);
+  data_.uFlags = saved_flags;
+  data_.dwInfoFlags = 0;
+  return ok != FALSE;
+}
+
 int TrayIcon::ShowContextMenu(HWND owner, HWND foreground) {
   try {
     HMENU menu = CreatePopupMenu();

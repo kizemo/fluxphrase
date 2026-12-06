@@ -46,3 +46,15 @@ TEST_CASE(layout_empty_label_centered_in_list) {
   const int label_center = (l.empty_label.left + l.empty_label.right) / 2;
   CHECK(std::abs(list_center - label_center) <= 2);
 }
+
+TEST_CASE(layout_default_width_splits_sidebar_and_list) {
+  const auto m = fluxmanager::MetricsForDpi(96);
+  const auto l = fluxmanager::ComputeLayout(fluxmanager::kManagerDefaultWidth,
+                                            fluxmanager::kManagerDefaultHeight, m);
+  CHECK(m.sidebar_width == 150);                    // 左栏（侧栏）收窄
+  CHECK(l.sidebar.right == 150);
+  CHECK(l.list.left == 150);
+  CHECK(l.list.right == fluxmanager::kManagerDefaultWidth);
+  CHECK(l.list.width() == fluxmanager::kManagerDefaultWidth - 150);  // 右栏同步收窄
+  CHECK(fluxmanager::kManagerDefaultWidth < 780);  // 整体比初版 780 窄
+}

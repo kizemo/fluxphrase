@@ -13,6 +13,7 @@
 #include "SettingsDialog.h"
 #include "TrayHost.h"
 #include "fluxconfig/Config.h"
+#include "fluxconfig/Hotkey.h"
 #include "fluxlogging/Logging.h"
 #include "fluxmanager/Cli.h"
 #include "fluxmanager/Paths.h"
@@ -128,6 +129,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     }
   }
 
+  // 全局热键：配置优先，缺省 Alt+.（设置卡里可改）。
+  std::wstring hotkey_text =
+      cfg.hotkey.empty() ? std::wstring(config::DefaultHotkeyText()) : cfg.hotkey;
+
   // 4) 日志：级别来自配置（默认 error，D6）。
   // 实际 API：ParseLevel(text, Level* out) 返回 bool（brief 草图的 bool* 第二参不编译）。
   logging::Logger logger;
@@ -176,9 +181,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
   auto open_settings = [&]() {
     app::SettingsDialogResult res;
     const std::wstring dir = opts.data_dir.empty() ? config::DefaultConfigDir() : opts.data_dir;
-    if (!app::ShowSettingsDialog(manager.hwnd(), manager.dpi(), cfg, dir, &res)) return;
+    // 热键探测：真注册一次再注销，能识别「被别的程序占用」。
+    const app::HotkeyTestFn test_hotkey = [&host](const std::wstring& text,
+                                                   std::wstring* error) {
+      std::wstring err;
+      const app::HotkeyStatus st = host.TestHotkey(text, &err);
+      if (st != app::HotkeyStatus::kOk) {
+        if (error != nullptr) *error = err;
+        return false;
+      }
+      return true;
+    };
+    if (!app::ShowSettingsDialog(manager.hwnd(), manager.dpi(), cfg, dir, test_hotkey,
+                                 host.hotkey_active(), &res)) {
+      return;
+    }
     cfg.inject_mode = res.inject_mode;
     cfg.log_level = res.log_level;
+    // 换全局热键：应用失败（被别人抢走）⇒ 保留原热键并弹窗 + 气泡提醒。
+    const std::wstring new_hotkey = res.hotkey.empty() ? hotkey_text : res.hotkey;
+    if (new_hotkey != hotkey_text) {
+      std::wstring hotkey_error;
+      const app::HotkeyStatus st = host.ApplyHotkey(new_hotkey, &hotkey_error);
+      if (st != app::HotkeyStatus::kOk) {
+        MessageBoxW(manager.hwnd(),
+                     (L"无法应用新的全局热键 " + new_hotkey + L"：\n" + hotkey_error +
+                      L"\n\n原热键 " + hotkey_text + L" 保持不变。")
+                         .c_str(),
+                     L"快捷键未生效", MB_OK | MB_ICONWARNING);
+        host.NotifyHotkeyConflict(new_hotkey);
+      } else {
+        hotkey_text = new_hotkey;
+        cfg.hotkey = new_hotkey;
+        manager.SetHotkeyText(new_hotkey);
+      }
+    }
     if (!cfg_path.empty()) config::SaveConfig(cfg_path, cfg);
     manager.SetInjectMode(cfg.inject_mode);
     logging::Level parsed = logging::Level::kError;
@@ -194,6 +231,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     logger.Write(logging::Level::kError, L"托盘宿主启动失败: " + err);
     return 3;
   }
+  // 全局热键：默认 Alt+.（设置卡里可改）。被别的程序占用 ⇒ 气泡提醒 + 日志。
+  {
+    std::wstring hotkey_error;
+    const app::HotkeyStatus st = host.ApplyHotkey(hotkey_text, &hotkey_error);
+    if (st != app::HotkeyStatus::kOk) {
+      logger.Write(level, L"全局热键未生效（" + hotkey_text + L"）：" + hotkey_error);
+      host.NotifyHotkeyConflict(hotkey_text);
+    }
+  }
+  manager.SetHotkeyText(hotkey_text);
   logger.Write(level, L"托盘图标已注册");
 
   // 探针可见性：给了 --data-dir 且未要求导入/导出时，启动即显示管理器窗口。

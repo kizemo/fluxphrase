@@ -7,6 +7,11 @@
 
 namespace fluxmanager {
 
+// 管理器窗口默认尺寸（逻辑 px@96dpi）。
+// M3 收窄版：比初版 780×540 更紧凑，左右两栏同步收窄。
+constexpr int kManagerDefaultWidth = 660;
+constexpr int kManagerDefaultHeight = 540;
+
 struct UiRect {
   int left = 0;
   int top = 0;
@@ -22,20 +27,20 @@ struct UiMetrics {
   int toolbar_height = 52;
   int toolbar_padding = 14;
   int toolbar_gap = 10;
-  int search_width = 300;
+  int search_width = 260;
   int search_height = 30;
   int button_height = 30;
   int button_gap = 8;
   int settings_width = 30;
   int new_width = 76;
-  int sidebar_width = 190;
+  int sidebar_width = 150;
   int sidebar_padding = 8;
   int sidebar_header = 24;
   int bottom_height = 34;
   int bottom_padding = 14;
   int list_row_height = 56;
-  int list_min_width = 120;
-  int tree_min_width = 100;
+  int list_min_width = 110;
+  int tree_min_width = 90;
 };
 
 struct ManagerLayout {

@@ -54,6 +54,10 @@ class TrayIcon {
   // 移除托盘图标。没添加过 / 已移除后再调用都是安全空操作（返回 true）。
   bool Remove();
 
+  // 托盘气泡提醒（Shell_NotifyIcon NIM_MODIFY + NIF_INFO）。
+  // 没添加过图标 / 参数为空 / 系统拒绝 ⇒ 返回 false（调用方可忽略）。
+  bool Notify(const wchar_t* title, const wchar_t* text);
+
   // 弹出托盘右键菜单，返回被选中的 MenuCommand 值（1001/1002/1003）；
   // 用户取消 / 菜单创建失败 ⇒ 返回 -1。永不抛异常。
   int ShowContextMenu(HWND owner, HWND foreground);

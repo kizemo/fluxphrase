@@ -40,6 +40,9 @@ class ManagerWindow {
 
   void SetOnOpenSettings(std::function<void()> fn) { on_open_settings_ = std::move(fn); }
 
+  // 底栏提示里的全局热键文案（设置卡里改键后即时更新）。
+  void SetHotkeyText(std::wstring text) { hotkey_text_ = std::move(text); }
+
   HWND hwnd() const { return hwnd_; }
   int dpi() const { return dpi_; }
 
@@ -71,6 +74,11 @@ class ManagerWindow {
   int64_t SelectedPhraseId() const;
   void SelectPhrase(int64_t id);
   int SystemDpi() const;
+
+  // 弹窗锚点：输入宿主（外部前台窗口）里输入框的光标位置；找不到返回 false。
+  bool ComputeAnchorPoint(POINT* out) const;
+  // 把窗口贴到锚点附近（放不下就翻到光标上方）；无锚点时回落工作区居中。
+  void PlaceWindowNearAnchor(int w, int h);
 
   // ---- Cupertino 自绘（toolbar / 侧栏 / 底栏 / ownerdraw 行与按钮 / 树计数）----
   void PaintChrome(HWND hwnd, HDC dc);
@@ -151,6 +159,7 @@ class ManagerWindow {
 
   // 上屏簿记。
   std::wstring inject_mode_ = L"clipboard";
+  std::wstring hotkey_text_ = L"Alt+.";  // 底栏提示用的全局热键文案
   HWND host_window_ = nullptr;  // 最近一次外部前台窗口
   HWINEVENTHOOK fg_hook_ = nullptr;
 

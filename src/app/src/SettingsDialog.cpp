@@ -5,6 +5,7 @@
 #include <string>
 
 #include "UiTheme.h"
+#include "fluxconfig/Hotkey.h"
 
 namespace fluxphrase::app {
 
@@ -25,6 +26,8 @@ struct SettingsDialogState {
   HWND level = nullptr;
   HWND hotkey_label = nullptr;
   HWND hotkey = nullptr;
+  HWND hotkey_hint = nullptr;
+  HWND hotkey_warn = nullptr;
   HWND dir_label = nullptr;
   HWND dir = nullptr;
   HWND ok = nullptr;
@@ -44,10 +47,22 @@ struct SettingsDialogState {
   int seed_level_index = 3;
   std::wstring seed_hotkey;
   std::wstring seed_dir;
+  HotkeyTestFn hotkey_test;
+  std::wstring hotkey_text;   // 当前（可能被用户改过）热键文本
+  bool hotkey_active = true;  // 打开时全局热键是否真的注册成功
+  bool hotkey_capturing = false;
+  bool hotkey_dirty = false;  // 捕获已开始但还没拿到合法组合（字段停在占位符）
   SettingsDialogResult result;
 };
 
 int Scale(int value, int dpi) { return MulDiv(value, dpi, 96); }
+
+// 红字提醒（空串 ⇒ 隐藏）。
+void ShowHotkeyWarning(SettingsDialogState* state, const std::wstring& text) {
+  if (state->hotkey_warn == nullptr) return;
+  SetWindowTextW(state->hotkey_warn, text.c_str());
+  ShowWindow(state->hotkey_warn, text.empty() ? SW_HIDE : SW_SHOW);
+}
 
 void Layout(SettingsDialogState* state) {
   if (state->hwnd == nullptr) return;
@@ -62,8 +77,9 @@ void Layout(SettingsDialogState* state) {
   const int button_gap = Scale(10, state->dpi);
   const int inner_w = width - 2 * pad;
 
-  // 卡片几何（逻辑 px@96dpi，客户 420×364）：页眉 46 / 上屏方式标签 60 组合 78 /
-  // 日志级别标签 122 组合 140 / 热键标签 184 框 202 / 数据目录标签 246 框 264 / 脚线 308。
+  // 卡片几何（逻辑 px@96dpi，客户 420×402）：页眉 46 / 上屏方式标签 60 组合 78 /
+  // 日志级别标签 122 组合 140 / 热键标签 184 框 202 / 提示 240 / 警示 258 /
+  // 数据目录标签 284 框 302 / 脚线 346 / 按钮 358。
   if (state->mode_label != nullptr) {
     MoveWindow(state->mode_label, pad, Scale(60, state->dpi), inner_w, label_h, TRUE);
   }
@@ -84,13 +100,19 @@ void Layout(SettingsDialogState* state) {
   if (state->hotkey != nullptr) {
     MoveWindow(state->hotkey, pad, Scale(202, state->dpi), inner_w, field_h, TRUE);
   }
+  if (state->hotkey_hint != nullptr) {
+    MoveWindow(state->hotkey_hint, pad, Scale(240, state->dpi), inner_w, label_h, TRUE);
+  }
+  if (state->hotkey_warn != nullptr) {
+    MoveWindow(state->hotkey_warn, pad, Scale(258, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
+  }
   if (state->dir_label != nullptr) {
-    MoveWindow(state->dir_label, pad, Scale(246, state->dpi), inner_w, label_h, TRUE);
+    MoveWindow(state->dir_label, pad, Scale(284, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->dir != nullptr) {
-    MoveWindow(state->dir, pad, Scale(264, state->dpi), inner_w, field_h, TRUE);
+    MoveWindow(state->dir, pad, Scale(302, state->dpi), inner_w, field_h, TRUE);
   }
-  state->footer_top = Scale(308, state->dpi);
+  state->footer_top = Scale(346, state->dpi);
   if (state->footer_line != nullptr) {
     MoveWindow(state->footer_line, 0, state->footer_top, width, 1, TRUE);
   }
@@ -106,6 +128,83 @@ void Layout(SettingsDialogState* state) {
   }
 }
 
+// 热键捕获：点击输入框 → 直接按下 Ctrl/Alt/Shift/Win + 键。
+// 捕获期间吞掉字符回显；捕获到合法组合后立刻探测冲突并红字提醒。
+LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id,
+                                    DWORD_PTR ref) {
+  auto* state = reinterpret_cast<SettingsDialogState*>(ref);
+  if (state == nullptr) {
+    return DefSubclassProc(hwnd, msg, wp, lp);
+  }
+  switch (msg) {
+    case WM_LBUTTONDOWN: {
+      state->hotkey_capturing = true;
+      state->hotkey_dirty = true;
+      SetFocus(hwnd);
+      SetWindowTextW(hwnd, L"按下组合键…");
+      ShowHotkeyWarning(state, L"");
+      return 0;  // 吃掉点击：不弹文本插入符
+    }
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN: {
+      if (!state->hotkey_capturing) break;
+      const UINT vk = static_cast<UINT>(wp);
+      if (vk == VK_ESCAPE) {
+        // Esc：放弃本次热键修改、退出捕获态并把字段恢复成原值；卡片本身不关，
+        // 用户改的其它项仍可保存（再按一次 Esc 才由父窗口取消整卡）。
+        state->hotkey_capturing = false;
+        state->hotkey_dirty = false;
+        SetWindowTextW(hwnd, state->hotkey_text.c_str());
+        ShowHotkeyWarning(state, L"");
+        return 0;
+      }
+      if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN ||
+          vk == VK_RWIN) {
+        return 0;  // 纯修饰键不提交
+      }
+      unsigned int mods = 0;
+      if (GetKeyState(VK_CONTROL) & 0x8000) mods |= fluxphrase::config::kModCtrl;
+      if (GetKeyState(VK_MENU) & 0x8000) mods |= fluxphrase::config::kModAlt;
+      if (GetKeyState(VK_SHIFT) & 0x8000) mods |= fluxphrase::config::kModShift;
+      if ((GetKeyState(VK_LWIN) & 0x8000) || (GetKeyState(VK_RWIN) & 0x8000)) {
+        mods |= fluxphrase::config::kModWin;
+      }
+      if (mods == 0) {
+        ShowHotkeyWarning(state, L"全局热键需要 Ctrl / Alt / Shift / Win 至少一个修饰键");
+        return 0;
+      }
+      fluxphrase::config::HotkeySpec spec{};
+      spec.modifiers = mods;
+      spec.vk = vk;
+      const std::wstring text = fluxphrase::config::FormatHotkey(spec);
+      if (text.empty()) {
+        ShowHotkeyWarning(state, L"该按键暂不支持，请换一个组合键");
+        return 0;
+      }
+      state->hotkey_capturing = false;
+      state->hotkey_dirty = false;
+      SetWindowTextW(hwnd, text.c_str());
+      state->hotkey_text = text;
+      if (state->hotkey_test) {
+        std::wstring err;
+        if (!state->hotkey_test(text, &err)) {
+          ShowHotkeyWarning(state, err.empty() ? L"该组合键不可用，请换一个" : err);
+        } else {
+          ShowHotkeyWarning(state, L"");
+        }
+      }
+      return 0;
+    }
+    case WM_CHAR: {
+      if (state->hotkey_capturing) return 0;  // 捕获期间不回显字符
+      break;
+    }
+    default:
+      break;
+  }
+  return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
 void TryAccept(SettingsDialogState* state) {
   const LRESULT mode_sel = SendMessageW(state->mode, CB_GETCURSEL, 0, 0);
   const LRESULT level_sel = SendMessageW(state->level, CB_GETCURSEL, 0, 0);
@@ -114,6 +213,33 @@ void TryAccept(SettingsDialogState* state) {
   if (level_index < 0) level_index = 0;
   if (level_index > 3) level_index = 3;
   state->result.log_level = static_cast<fluxphrase::config::LogLevel>(level_index);
+
+  // 热键校验：改了才重测（没改就沿用当前已注册的那一个）。
+  // 捕获已开始但还没落到合法组合（字段停在「按下组合键…」占位符）⇒ 判为非法，
+  // 必须红字拦住且不关卡片；否则「没改」会被误当成「沿用旧值」而静默接受。
+  if (state->hotkey_capturing || state->hotkey_dirty) {
+    ShowHotkeyWarning(state, L"热键还没设置好：请按下组合键，或按 Esc 放弃本次修改");
+    SetFocus(state->hotkey);
+    return;
+  }
+  const std::wstring hotkey = state->hotkey_text;
+  if (hotkey != state->seed_hotkey) {
+    fluxphrase::config::HotkeySpec spec{};
+    if (!fluxphrase::config::ParseHotkey(hotkey, &spec)) {
+      ShowHotkeyWarning(state, L"热键无效：请用 Ctrl/Alt/Shift/Win + 按键 的组合");
+      SetFocus(state->hotkey);
+      return;
+    }
+    if (state->hotkey_test) {
+      std::wstring err;
+      if (!state->hotkey_test(hotkey, &err)) {
+        ShowHotkeyWarning(state, err.empty() ? L"该组合键不可用，请换一个" : err);
+        SetFocus(state->hotkey);
+        return;
+      }
+    }
+  }
+  state->result.hotkey = hotkey;
   state->result.accepted = true;
   state->done = true;
 }
@@ -140,8 +266,15 @@ void CreateChildren(SettingsDialogState* state) {
                                        0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->hotkey_label = CreateWindowExW(0, L"STATIC", L"唤出热键", base | SS_LEFT | SS_NOPREFIX,
                                         0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
-  state->hotkey = CreateWindowExW(0, L"EDIT", L"", readonly_style, 0, 0, 0, 0, state->hwnd,
-                                  id(kIdHotkey), instance, nullptr);
+  // 热键框：可聚焦 + 只读显示（真捕获靠子类化按键，不让用户直接打字）。
+  state->hotkey = CreateWindowExW(0, L"EDIT", L"", base | WS_TABSTOP | ES_READONLY,
+                                   0, 0, 0, 0, state->hwnd, id(kIdHotkey), instance, nullptr);
+  state->hotkey_hint =
+      CreateWindowExW(0, L"STATIC", L"点击输入框，按下组合键（Ctrl/Alt/Shift/Win + 键）",
+                      base | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0, state->hwnd, nullptr, instance,
+                      nullptr);
+  state->hotkey_warn = CreateWindowExW(0, L"STATIC", L"", base | SS_LEFT | SS_NOPREFIX,
+                                       0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->dir_label = CreateWindowExW(0, L"STATIC", L"数据目录", base | SS_LEFT | SS_NOPREFIX,
                                      0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->dir = CreateWindowExW(0, L"EDIT", L"", readonly_style, 0, 0, 0, 0, state->hwnd,
@@ -174,6 +307,15 @@ void CreateChildren(SettingsDialogState* state) {
   SendMessageW(state->level, CB_SETCURSEL, static_cast<WPARAM>(state->seed_level_index), 0);
   SetWindowTextW(state->hotkey, state->seed_hotkey.c_str());
   SetWindowTextW(state->dir, state->seed_dir.c_str());
+  // 热键捕获子类化（refdata 传 state）。
+  if (state->hotkey != nullptr) {
+    SetWindowSubclass(state->hotkey, HotkeySubclassProc, 3103,
+                      reinterpret_cast<DWORD_PTR>(state));
+  }
+  // 警示条默认隐藏（无冲突不占位）。
+  if (state->hotkey_warn != nullptr) {
+    ShowWindow(state->hotkey_warn, SW_HIDE);
+  }
 }
 
 void ApplyFont(SettingsDialogState* state) {
@@ -184,7 +326,7 @@ void ApplyFont(SettingsDialogState* state) {
     }
   }
   const HWND labels[] = {state->mode_label, state->level_label, state->hotkey_label,
-                         state->dir_label};
+                         state->hotkey_hint, state->dir_label};
   for (HWND child : labels) {
     if (child != nullptr && state->label_font != nullptr) {
       SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->label_font), TRUE);
@@ -308,6 +450,12 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
       if (ctl == state->footer_line) {
         return reinterpret_cast<LRESULT>(state->divider_brush);
       }
+      // 冲突/非法提醒：红字。
+      if (ctl == state->hotkey_warn) {
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, fluxui::kError);
+        return reinterpret_cast<LRESULT>(state->bg_brush);
+      }
       // ES_READONLY 编辑框发 WM_CTLCOLORSTATIC 而非 WM_CTLCOLOREDIT：同样灰填充。
       if (ctl == state->hotkey || ctl == state->dir) {
         SetBkColor(dc, fluxui::kWindowBg);
@@ -320,6 +468,9 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
     }
 
     case WM_DESTROY:
+      if (state->hotkey != nullptr) {
+        RemoveWindowSubclass(state->hotkey, HotkeySubclassProc, 3103);
+      }
       if (state->font != nullptr) { DeleteObject(state->font); state->font = nullptr; }
       if (state->title_font != nullptr) { DeleteObject(state->title_font); state->title_font = nullptr; }
       if (state->label_font != nullptr) { DeleteObject(state->label_font); state->label_font = nullptr; }
@@ -368,11 +519,13 @@ void RegisterDialogClass(HINSTANCE instance) {
 }  // namespace
 
 bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& cfg,
-                        const std::wstring& data_dir, SettingsDialogResult* out) {
+                        const std::wstring& data_dir, const HotkeyTestFn& hotkey_test,
+                        bool hotkey_active, SettingsDialogResult* out) {
   if (out != nullptr) {
     out->accepted = false;
     out->inject_mode = cfg.inject_mode;
     out->log_level = cfg.log_level;
+    out->hotkey = cfg.hotkey;
   }
   if (owner == nullptr || !IsWindow(owner)) return false;
   if (dpi <= 0) dpi = 96;
@@ -386,15 +539,21 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
   state.seed_mode_index = (cfg.inject_mode == L"sendinput") ? 1 : 0;
   state.seed_level_index = static_cast<int>(cfg.log_level);
   if (state.seed_level_index < 0 || state.seed_level_index > 3) state.seed_level_index = 3;
-  state.seed_hotkey = cfg.hotkey;
+  state.seed_hotkey = cfg.hotkey.empty()
+                          ? std::wstring(fluxphrase::config::DefaultHotkeyText())
+                          : cfg.hotkey;
+  state.hotkey_text = state.seed_hotkey;
+  state.hotkey_test = hotkey_test;
+  state.hotkey_active = hotkey_active;
   state.seed_dir = data_dir;
   state.result.inject_mode = cfg.inject_mode;
   state.result.log_level = cfg.log_level;
+  state.result.hotkey = state.seed_hotkey;
 
   const DWORD style = WS_POPUP | WS_CLIPCHILDREN;
   const DWORD exstyle = 0;
   const int width = Scale(420, dpi);
-  const int height = Scale(364, dpi);
+  const int height = Scale(402, dpi);
   RECT owner_rect{};
   if (!GetWindowRect(owner, &owner_rect)) owner_rect = RECT{0, 0, 0, 0};
   const int x = owner_rect.left + ((owner_rect.right - owner_rect.left) - width) / 2;
@@ -411,6 +570,10 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
                CreateRoundRectRgn(0, 0, width + 1, height + 1, Scale(12, dpi) * 2,
                                   Scale(12, dpi) * 2),
                TRUE);
+  // 打开时当前热键就没生效（被别的程序占用）⇒ 直接红字提醒。
+  if (!hotkey_active) {
+    ShowHotkeyWarning(&state, L"当前全局热键未生效（已被其他程序占用），请重新设置");
+  }
 
   ShowWindow(state.hwnd, SW_SHOW);
   SetForegroundWindow(state.hwnd);

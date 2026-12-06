@@ -20,20 +20,20 @@ UiMetrics MetricsForDpi(int dpi) {
   m.toolbar_height = Scale(52, dpi);
   m.toolbar_padding = Scale(14, dpi);
   m.toolbar_gap = Scale(10, dpi);
-  m.search_width = Scale(300, dpi);
+  m.search_width = Scale(260, dpi);
   m.search_height = Scale(30, dpi);
   m.button_height = Scale(30, dpi);
   m.button_gap = Scale(8, dpi);
   m.settings_width = Scale(30, dpi);
   m.new_width = Scale(76, dpi);
-  m.sidebar_width = Scale(190, dpi);
+  m.sidebar_width = Scale(150, dpi);
   m.sidebar_padding = Scale(8, dpi);
   m.sidebar_header = Scale(24, dpi);
   m.bottom_height = Scale(34, dpi);
   m.bottom_padding = Scale(14, dpi);
   m.list_row_height = Scale(56, dpi);
-  m.list_min_width = Scale(120, dpi);
-  m.tree_min_width = Scale(100, dpi);
+  m.list_min_width = Scale(110, dpi);
+  m.tree_min_width = Scale(90, dpi);
   return m;
 }
 
