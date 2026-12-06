@@ -1,5 +1,6 @@
 ; FluxPhrase 1.0.0 installer (NSIS 3 / Unicode).
-; - Default install dir: $PROGRAMFILES64\FluxPhrase (created if missing).
+; - Default install dir: D:\Program Files\FluxPhrase when D: is a fixed
+;   drive, otherwise $PROGRAMFILES64\FluxPhrase (created if missing).
 ; - Program and user data share the same folder: config.yaml / phrases.yaml are
 ;   created next to FluxPhrase.exe on first run, so $INSTDIR is granted Modify
 ;   rights to the built-in Users group (SID form, locale independent).
@@ -16,6 +17,22 @@ Name "FluxPhrase"
 OutFile "..\release\FluxPhrase-1.0.0-setup.exe"
 InstallDir "$PROGRAMFILES64\FluxPhrase"
 InstallDirRegKey HKLM "Software\FluxPhrase" "InstallDir"
+
+; T25: prefer D:\Program Files\FluxPhrase when D: is a fixed drive.
+; Only override the built-in defaults; keep a remembered InstallDirRegKey
+; path or a user-chosen /D= directory untouched.
+!include "LogicLib.nsh"
+Function .onInit
+  System::Call 'kernel32::GetDriveTypeW(w "D:\") i .r0'
+  ${If} $0 == 3 ; DRIVE_FIXED (skip CD-ROM / removable / network drives)
+    ${If} $INSTDIR == ""
+    ${OrIf} $INSTDIR == "$PROGRAMFILES64\FluxPhrase"
+    ${OrIf} $INSTDIR == "D:\Program Files\fluxphrase"
+      StrCpy $INSTDIR "D:\Program Files\FluxPhrase"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 BrandingText "FluxPhrase 1.0.0"
 ShowInstDetails show
 
@@ -63,6 +80,11 @@ Section "FluxPhrase" SecMain
 
   WriteRegStr HKLM "Software\FluxPhrase" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "Software\FluxPhrase" "Version" "1.0.0"
+
+  ; T25: start with Windows by default (per-user HKCU Run, no admin needed at
+  ; logon). The app re-syncs this value from config.yaml on every launch.
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "FluxPhrase" '"$INSTDIR\FluxPhrase.exe"'
+
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
               "DisplayName" "FluxPhrase"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
@@ -96,6 +118,7 @@ Section "Uninstall"
 
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase"
   DeleteRegKey HKLM "Software\FluxPhrase"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "FluxPhrase"
 
   ; Keep config.yaml / phrases.yaml: RMDir only succeeds for an empty folder.
   RMDir "$INSTDIR"

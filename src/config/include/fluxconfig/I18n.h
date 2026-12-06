@@ -212,6 +212,10 @@ inline const wchar_t* Tr(const wchar_t* zh) {
       {L"跟随系统", L"Follow system"},
       {L"简体中文", L"Chinese (Simplified)"},
       {L"英文", L"English"},
+      {L"开机启动", L"Start with Windows"},
+      {L"关于", L"About"},
+      {L"版本", L"Version"},
+      {L"GitHub 仓库", L"GitHub repository"},
 
       // ---- 托盘宿主 ----
       {L"RegisterClassExW 失败", L"RegisterClassExW failed"},

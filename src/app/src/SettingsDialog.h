@@ -23,6 +23,7 @@ struct SettingsDialogResult {
   std::wstring hotkey;                      // 全局热键文本（"Alt+."）
   // 界面语言："auto"（跟随系统）/ "zh-CN" / "en-US"。
   std::wstring language;
+  bool autostart = true;           // 开机启动开关（默认开启）
 };
 
 // hotkey_active：打开设置卡时，当前全局热键是否真的注册成功。

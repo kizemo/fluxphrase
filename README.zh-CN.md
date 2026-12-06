@@ -50,10 +50,10 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 ## 再靠近看一眼
 
 <p align="center">
-  <img src="docs/screenshots/zh-settings.png" width="380" alt="FluxPhrase 设置卡：上屏方式、日志级别、快捷键、数据目录、语言">
+  <img src="docs/screenshots/zh-settings.png" width="380" alt="FluxPhrase 设置卡：上屏方式、日志级别、快捷键、数据目录、语言、开机启动开关">
 </p>
 
-所有设置都集中在这一张小卡片里：**上屏方式**（剪贴板粘贴 / 逐字输入）、**日志级别**、**快捷键**、**数据目录**、**语言**（跟随系统 / 简体中文 / English）。
+设置卡分「设置」「关于」两个标签页。**设置**页含**上屏方式**（剪贴板粘贴 / 逐字输入）、**日志级别**、**快捷键**、**数据目录**、**语言**（跟随系统 / 简体中文 / English），以及**开机启动**开关——默认开启，写入当前用户的启动项（`HKCU\...\Run`），无需管理员权限。**关于**页显示版本号与 [GitHub 仓库](https://github.com/kizemo/fluxphrase)链接。
 
 <p align="center">
   <img src="docs/screenshots/zh-edit.png" width="360" alt="FluxPhrase 编辑短语卡：标题、内容与所属分类">
@@ -65,7 +65,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 ### 直接下载安装包
 
-到 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.0.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。
+到 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.0.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
 
 ### 从源码构建
 
@@ -103,6 +103,7 @@ cd fluxphrase
 | `hotkey` | 唤出面板的全局快捷键 | `Alt+.` |
 | `inject_mode` | `clipboard`（剪贴板粘贴）或 `sendinput`（逐字输入） | `clipboard` |
 | `language` | `auto`（跟随系统）、`zh-CN` 或 `en-US` | `auto` |
+| `autostart` | 登录 Windows 时启动 FluxPhrase（当前用户启动项） | `true` |
 | `log_level` | 写入日志文件的详细程度 | — |
 | `panel_x`、`panel_y` | 上次面板位置，下次在哪儿打开 | — |
 | `version` | 配置结构版本，由程序自己改写 | — |
@@ -126,7 +127,7 @@ FluxPhrase.exe [--data-dir <目录>] [--import <文件>] [--export <文件>] [--
 
 - **仅 Windows，x64 构建。** 界面是手绘 Win32，没有跨平台计划。
 - **不需要账号，不走云端，不带遥测端点。** 短语就是本地一个 YAML 文件；想在多台机器间同步，用你已有的网盘或 Git 同步它即可。
-- **1.0.0** 是第一个公开发布版本：短语与分类管理、两种投递方式、全局快捷键、托盘、命令行导入导出、双语界面、安装包。
+- **1.0.0** 是第一个公开发布版本：短语与分类管理、两种投递方式、全局快捷键、托盘、命令行导入导出、双语界面、开机启动开关、关于页、安装包。
 
 ## 许可证
 

@@ -58,6 +58,7 @@ TEST_CASE(config_defaults_when_file_absent) {
   CHECK_EQ(cfg.version, 1);
   CHECK(cfg.hotkey == L"Alt+.");
   CHECK(cfg.inject_mode == L"clipboard");
+  CHECK(cfg.autostart);
   CHECK_EQ(cfg.panel_x, -1);
   CHECK_EQ(cfg.panel_y, -1);
   CHECK(FindCorruptBackup(p).empty());  // 缺文件不产生备份
@@ -68,6 +69,7 @@ TEST_CASE(config_roundtrip_preserves_fields) {
   in.log_level = LogLevel::kDebug;
   in.hotkey = L"Alt+/";
   in.inject_mode = L"sendinput";
+  in.autostart = false;
   in.panel_x = 120;
   in.panel_y = 340;
   std::wstring p = TempPath(L"roundtrip.yaml");
@@ -80,6 +82,7 @@ TEST_CASE(config_roundtrip_preserves_fields) {
   CHECK_EQ((int)out.log_level, (int)LogLevel::kDebug);
   CHECK(out.hotkey == in.hotkey);
   CHECK(out.inject_mode == in.inject_mode);
+  CHECK(!out.autostart);
   CHECK_EQ(out.panel_x, 120);
   CHECK_EQ(out.panel_y, 340);
   CHECK_EQ(out.version, 1);
@@ -90,6 +93,7 @@ TEST_CASE(config_roundtrip_preserves_fields) {
   CHECK(bytes.find("hotkey:") != std::string::npos);
   CHECK(bytes.find("Alt+/") != std::string::npos);
   CHECK(bytes.find("inject_mode: sendinput") != std::string::npos);
+  CHECK(bytes.find("autostart: false") != std::string::npos);
   CHECK(bytes.find("panel_x: 120") != std::string::npos);
   CHECK(bytes.find("panel_y: 340") != std::string::npos);
   CHECK(bytes.size() >= 3);
@@ -97,6 +101,25 @@ TEST_CASE(config_roundtrip_preserves_fields) {
     CHECK(!((unsigned char)bytes[0] == 0xEF && (unsigned char)bytes[1] == 0xBB &&
             (unsigned char)bytes[2] == 0xBF));
   }
+  RemoveTemp(p);
+}
+
+TEST_CASE(config_autostart_parses_bool_and_falls_back) {
+  std::wstring p = TempPath(L"autostart.yaml");
+  CHECK(!p.empty());
+  if (p.empty()) return;
+  RemoveTemp(p);
+  const char* good = "version: 1\nautostart: false\n";
+  CHECK(WriteTempBytes(p, good, strlen(good)));
+  Config cfg;
+  CHECK(fluxphrase::config::LoadConfig(p, cfg));
+  CHECK(!cfg.autostart);
+  RemoveTemp(p);
+  const char* bad = "version: 1\nautostart: notabool\n";
+  CHECK(WriteTempBytes(p, bad, strlen(bad)));
+  Config cfg2;
+  CHECK(fluxphrase::config::LoadConfig(p, cfg2));
+  CHECK(cfg2.autostart);  // 非法值回落默认 true，整体仍加载成功
   RemoveTemp(p);
 }
 

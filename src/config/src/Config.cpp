@@ -105,6 +105,7 @@ bool WriteConfigYaml(std::ostream& out, const Config& cfg) {
   emitter << YAML::Key << "hotkey" << YAML::Value << ToUtf8(cfg.hotkey);
   emitter << YAML::Key << "inject_mode" << YAML::Value << ToUtf8(cfg.inject_mode);
   emitter << YAML::Key << "language" << YAML::Value << ToUtf8(cfg.language);
+  emitter << YAML::Key << "autostart" << YAML::Value << cfg.autostart;
   emitter << YAML::Key << "panel_x" << YAML::Value << cfg.panel_x;
   emitter << YAML::Key << "panel_y" << YAML::Value << cfg.panel_y;
   emitter << YAML::EndMap;
@@ -248,6 +249,12 @@ bool LoadConfig(const std::wstring& path, Config& out) {
       try {
         const std::wstring raw = FromUtf8(root["language"].as<std::string>());
         if (!raw.empty()) tmp.language = raw;  // 取值校验留给 i18n::ParseLanguageTag
+      } catch (const YAML::Exception&) {
+      }
+    }
+    if (root["autostart"] && root["autostart"].IsScalar()) {
+      try {
+        tmp.autostart = root["autostart"].as<bool>();
       } catch (const YAML::Exception&) {
       }
     }

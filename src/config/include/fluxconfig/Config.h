@@ -14,6 +14,7 @@ struct Config {
   std::wstring inject_mode = L"clipboard";  // M4 消费
   // 界面语言："auto"（跟随系统，默认）/ "zh-CN" / "en-US"。
   std::wstring language = L"auto";
+  bool autostart = true;                    // 开机启动（HKCU Run，默认开启）
   int panel_x = -1;                         // M3 面板位置记忆
   int panel_y = -1;
 };

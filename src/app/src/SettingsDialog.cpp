@@ -2,12 +2,15 @@
 #include "SettingsDialog.h"
 
 #include <commctrl.h>
+#include <shellapi.h>
+#include <windowsx.h>
 
 #include <string>
 
 #include "UiTheme.h"
 #include "CardShadow.h"
 #include "fluxconfig/Hotkey.h"
+#include "fluxmanager/Version.h"
 
 namespace fluxphrase::app {
 
@@ -20,6 +23,7 @@ constexpr int kIdLevel = 3102;
 constexpr int kIdHotkey = 3103;
 constexpr int kIdDir = 3104;
 constexpr int kIdLanguage = 3105;
+constexpr int kIdAutostart = 3106;
 
 struct SettingsDialogState {
   HWND hwnd = nullptr;
@@ -35,6 +39,8 @@ struct SettingsDialogState {
   HWND hotkey_warn = nullptr;
   HWND dir_label = nullptr;
   HWND dir = nullptr;
+  HWND autostart_label = nullptr;
+  HWND autostart = nullptr;  // owner-draw 开关（BS_OWNERDRAW，无勾选态样式）
   HWND ok = nullptr;
   HWND cancel = nullptr;
   HWND footer_line = nullptr;
@@ -42,12 +48,18 @@ struct SettingsDialogState {
   HFONT title_font = nullptr;
   HFONT label_font = nullptr;
   HFONT button_font = nullptr;
+  HFONT about_font = nullptr;
   HBRUSH bg_brush = nullptr;
   HBRUSH field_brush = nullptr;
   HBRUSH divider_brush = nullptr;
   int footer_top = 0;
   int dpi = 96;
   fluxshadow::Shadow shadow;  // M3c Task 4: card drop shadow
+  int page = 0;  // 0 = 设置页，1 = 关于页
+  bool autostart_enabled = true;  // 开关的即时状态（保存时才写回 result）
+  RECT tab_settings{};  // 页眉标签「设置」命中区
+  RECT tab_about{};     // 页眉标签「关于」命中区
+  RECT link_rect{};     // 关于页 GitHub 链接命中区
   bool done = false;
   int seed_mode_index = 0;
   int seed_level_index = 3;
@@ -84,9 +96,19 @@ void Layout(SettingsDialogState* state) {
   const int button_gap = Scale(10, state->dpi);
   const int inner_w = width - 2 * pad;
 
-  // 卡片几何（逻辑 px@96dpi，客户 420×464）：页眉 46 / 上屏方式标签 60 组合 78 /
-  // 日志级别标签 122 组合 140 / 界面语言标签 184 组合 202 / 热键标签 246 框 264 /
-  // 提示 302 / 警示 320 / 数据目录标签 346 框 364 / 脚线 408 / 按钮 420。
+  // 页眉标签条（设置 | 关于）命中区，落在 46px 页眉带内。
+  state->tab_settings = RECT{Scale(16, state->dpi), 0, Scale(76, state->dpi),
+                             Scale(46, state->dpi)};
+  state->tab_about = RECT{Scale(86, state->dpi), 0, Scale(146, state->dpi),
+                          Scale(46, state->dpi)};
+  // 关于页 GitHub 链接命中区（逻辑 y164..188，与 PaintCard 对齐）。
+  state->link_rect = RECT{pad, Scale(164, state->dpi), width - pad,
+                          Scale(188, state->dpi)};
+
+  // 卡片几何（逻辑 px@96dpi，客户 420×504，T25 开机启动行 +40）：页眉 46 /
+  // 上屏方式标签 60 组合 78 / 日志级别标签 122 组合 140 / 界面语言标签 184 组合 202 /
+  // 开机启动标签 246 开关 244 / 热键标签 286 框 304 / 提示 342 / 警示 360 /
+  // 数据目录标签 386 框 404 / 脚线 448 / 按钮 460。
   if (state->mode_label != nullptr) {
     MoveWindow(state->mode_label, pad, Scale(60, state->dpi), inner_w, label_h, TRUE);
   }
@@ -108,25 +130,32 @@ void Layout(SettingsDialogState* state) {
     SendMessageW(state->language, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), Scale(30, state->dpi));
     MoveWindow(state->language, pad, Scale(202, state->dpi), inner_w, Scale(200, state->dpi), TRUE);
   }
+  if (state->autostart_label != nullptr) {
+    MoveWindow(state->autostart_label, pad, Scale(246, state->dpi), inner_w, label_h, TRUE);
+  }
+  if (state->autostart != nullptr) {
+    const int toggle = Scale(18, state->dpi);
+    MoveWindow(state->autostart, width - pad - toggle, Scale(244, state->dpi), toggle, toggle, TRUE);
+  }
   if (state->hotkey_label != nullptr) {
-    MoveWindow(state->hotkey_label, pad, Scale(246, state->dpi), inner_w, label_h, TRUE);
+    MoveWindow(state->hotkey_label, pad, Scale(286, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->hotkey != nullptr) {
-    MoveWindow(state->hotkey, pad, Scale(264, state->dpi), inner_w, field_h, TRUE);
+    MoveWindow(state->hotkey, pad, Scale(304, state->dpi), inner_w, field_h, TRUE);
   }
   if (state->hotkey_hint != nullptr) {
-    MoveWindow(state->hotkey_hint, pad, Scale(302, state->dpi), inner_w, label_h, TRUE);
+    MoveWindow(state->hotkey_hint, pad, Scale(342, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->hotkey_warn != nullptr) {
-    MoveWindow(state->hotkey_warn, pad, Scale(320, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
+    MoveWindow(state->hotkey_warn, pad, Scale(360, state->dpi), inner_w, Scale(16, state->dpi), TRUE);
   }
   if (state->dir_label != nullptr) {
-    MoveWindow(state->dir_label, pad, Scale(346, state->dpi), inner_w, label_h, TRUE);
+    MoveWindow(state->dir_label, pad, Scale(386, state->dpi), inner_w, label_h, TRUE);
   }
   if (state->dir != nullptr) {
-    MoveWindow(state->dir, pad, Scale(364, state->dpi), inner_w, field_h, TRUE);
+    MoveWindow(state->dir, pad, Scale(404, state->dpi), inner_w, field_h, TRUE);
   }
-  state->footer_top = Scale(408, state->dpi);
+  state->footer_top = Scale(448, state->dpi);
   if (state->footer_line != nullptr) {
     MoveWindow(state->footer_line, 0, state->footer_top, width, 1, TRUE);
   }
@@ -236,6 +265,57 @@ LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, U
   return DefSubclassProc(hwnd, msg, wp, lp);
 }
 
+// 切换设置/关于页：设置页子控件整体显隐，关于页全自绘（PaintCard）。
+void SetPage(SettingsDialogState* state, int page) {
+  if (state->page == page) return;
+  // 离开设置页时放弃未完成的热键捕获（子类 proc 没有 WM_KILLFOCUS 兜底）。
+  if (state->page == 0 && page != 0) AbandonHotkeyEdit(state);
+  state->page = page;
+  const bool settings = (page == 0);
+  const int show = settings ? SW_SHOW : SW_HIDE;
+  HWND children[] = {state->mode_label, state->mode, state->level_label, state->level,
+                     state->language_label, state->language, state->hotkey_label,
+                     state->hotkey, state->hotkey_hint, state->dir_label, state->dir,
+                     state->autostart_label, state->autostart};
+  for (HWND h : children) {
+    if (h != nullptr) ShowWindow(h, show);
+  }
+  // 热键警示只在设置页且确有文案时可见。
+  if (state->hotkey_warn != nullptr) {
+    const bool warn = settings && GetWindowTextLengthW(state->hotkey_warn) > 0;
+    ShowWindow(state->hotkey_warn, warn ? SW_SHOW : SW_HIDE);
+  }
+  if (state->hwnd != nullptr) InvalidateRect(state->hwnd, nullptr, TRUE);
+  // 焦点移到当前页的可交互控件，避免焦点留在隐藏控件上。
+  if (settings) {
+    if (state->mode != nullptr) SetFocus(state->mode);
+  } else {
+    if (state->ok != nullptr) SetFocus(state->ok);
+  }
+}
+
+// 开机启动开关：18×18 圆角小方框，开=强调色底+白勾，关=白底+浅边框。
+void DrawAutostartToggle(SettingsDialogState* state, const DRAWITEMSTRUCT* dis) {
+  if (dis == nullptr) return;
+  const RECT rc = dis->rcItem;
+  const int radius = Scale(4, state->dpi);
+  if (state->autostart_enabled) {
+    fluxui::FillRoundRect(dis->hDC, rc, radius, fluxui::kAccent);
+    const int x1 = rc.left + Scale(4, state->dpi);
+    const int y1 = rc.top + Scale(9, state->dpi);
+    const int x2 = rc.left + Scale(7, state->dpi);
+    const int y2 = rc.bottom - Scale(5, state->dpi);
+    const int x3 = rc.right - Scale(4, state->dpi);
+    const int y3 = rc.top + Scale(5, state->dpi);
+    for (int d = 0; d < 2; ++d) {
+      fluxui::DrawLine(dis->hDC, x1, y1 + d, x2, y2 + d, RGB(255, 255, 255));
+      fluxui::DrawLine(dis->hDC, x2, y2 + d, x3, y3 + d, RGB(255, 255, 255));
+    }
+  } else {
+    fluxui::DrawSelectFrame(dis->hDC, rc, radius, RGB(255, 255, 255), fluxui::kFieldBorder);
+  }
+}
+
 void TryAccept(SettingsDialogState* state) {
   const LRESULT mode_sel = SendMessageW(state->mode, CB_GETCURSEL, 0, 0);
   const LRESULT level_sel = SendMessageW(state->level, CB_GETCURSEL, 0, 0);
@@ -280,6 +360,7 @@ void TryAccept(SettingsDialogState* state) {
       }
     }
   }
+  state->result.autostart = state->autostart_enabled;
   state->result.hotkey = hotkey;
   state->result.accepted = true;
   state->done = true;
@@ -325,6 +406,12 @@ void CreateChildren(SettingsDialogState* state) {
                                      0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->dir = CreateWindowExW(0, L"EDIT", L"", readonly_style, 0, 0, 0, 0, state->hwnd,
                                id(kIdDir), instance, nullptr);
+  state->autostart_label = CreateWindowExW(0, L"STATIC", Tr(L"开机启动"),
+                                           base | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0,
+                                           state->hwnd, nullptr, instance, nullptr);
+  state->autostart = CreateWindowExW(0, L"BUTTON", L"", base | WS_TABSTOP | BS_OWNERDRAW,
+                                     0, 0, 0, 0, state->hwnd, id(kIdAutostart), instance,
+                                     nullptr);
   state->footer_line = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
                                        0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
   state->ok = CreateWindowExW(0, L"BUTTON", Tr(L"保存"),
@@ -380,7 +467,8 @@ void ApplyFont(SettingsDialogState* state) {
     }
   }
   const HWND labels[] = {state->mode_label, state->level_label, state->language_label,
-                         state->hotkey_label, state->hotkey_hint, state->dir_label};
+                         state->hotkey_label, state->hotkey_hint, state->dir_label,
+                         state->autostart_label};
   for (HWND child : labels) {
     if (child != nullptr && state->label_font != nullptr) {
       SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(state->label_font), TRUE);
@@ -388,7 +476,7 @@ void ApplyFont(SettingsDialogState* state) {
   }
 }
 
-// 父窗只绘白底＋页眉（标题居中＋下边线）；标签/脚线均为子控件，规避组合框高矩形裁剪。
+// 父窗绘白底＋页眉标签条（设置｜关于）；关于页全自绘；设置页标签/脚线为子控件。
 void PaintCard(SettingsDialogState* state, HWND hwnd) {
   PAINTSTRUCT ps{};
   HDC dc = BeginPaint(hwnd, &ps);
@@ -398,10 +486,50 @@ void PaintCard(SettingsDialogState* state, HWND hwnd) {
   RECT header{0, 0, client.right, Scale(46, state->dpi)};
   HGDIOBJ old_font = SelectObject(dc, state->title_font);
   SetBkMode(dc, TRANSPARENT);
-  SetTextColor(dc, fluxui::kTextPrimary);
-  DrawTextW(dc, Tr(L"设置"), -1, &header, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  // 标签条：激活页深色＋强调色下划线，非激活页次级色。
+  const bool on_settings = state->page == 0;
+  SetTextColor(dc, on_settings ? fluxui::kTextPrimary : fluxui::kTextSecondary);
+  DrawTextW(dc, Tr(L"设置"), -1, &state->tab_settings,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  SetTextColor(dc, on_settings ? fluxui::kTextSecondary : fluxui::kTextPrimary);
+  DrawTextW(dc, Tr(L"关于"), -1, &state->tab_about,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  const RECT& active = on_settings ? state->tab_settings : state->tab_about;
+  fluxui::DrawLine(dc, active.left, header.bottom - 2, active.right, header.bottom - 2,
+                   fluxui::kAccent);
   SelectObject(dc, old_font);
   fluxui::DrawLine(dc, 0, header.bottom, client.right, header.bottom, fluxui::kSelection);
+  if (state->page == 1) {
+    // 关于页：名称、版本、GitHub 链接、版权。
+    const int pad = Scale(24, state->dpi);
+    HGDIOBJ old_about = SelectObject(dc, state->about_font);
+    SetTextColor(dc, fluxui::kTextPrimary);
+    RECT name_rc{pad, Scale(66, state->dpi), client.right - pad, Scale(96, state->dpi)};
+    DrawTextW(dc, L"FluxPhrase", -1, &name_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, old_about);
+    HGDIOBJ old_body = SelectObject(dc, state->font);
+    SetTextColor(dc, fluxui::kTextSecondary);
+    RECT ver_rc{pad, Scale(104, state->dpi), client.right - pad, Scale(124, state->dpi)};
+    const std::wstring ver = std::wstring(Tr(L"版本")) + L"  " + fluxmanager::kVersion;
+    DrawTextW(dc, ver.c_str(), -1, &ver_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    RECT gh_label{pad, Scale(142, state->dpi), client.right - pad, Scale(160, state->dpi)};
+    DrawTextW(dc, Tr(L"GitHub 仓库"), -1, &gh_label,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    // 链接：强调色＋下划线，命中区 link_rect 已在 Layout 赋值。
+    SetTextColor(dc, fluxui::kAccent);
+    const wchar_t* link = L"github.com/kizemo/fluxphrase";
+    RECT link_rc = state->link_rect;
+    DrawTextW(dc, link, -1, &link_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SIZE link_size{};
+    GetTextExtentPoint32W(dc, link, lstrlenW(link), &link_size);
+    fluxui::DrawLine(dc, link_rc.left, link_rc.bottom - 2,
+                     link_rc.left + link_size.cx, link_rc.bottom - 2, fluxui::kAccent);
+    SetTextColor(dc, fluxui::kTextSecondary);
+    RECT copy_rc{pad, Scale(202, state->dpi), client.right - pad, Scale(222, state->dpi)};
+    DrawTextW(dc, L"MIT License · © 2026 Kizemo", -1, &copy_rc,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, old_body);
+  }
   EndPaint(hwnd, &ps);
 }
 
@@ -441,6 +569,7 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
       state->title_font = fluxui::MakeFont(state->dpi, 14, FW_SEMIBOLD);
       state->label_font = fluxui::MakeFont(state->dpi, 11, FW_SEMIBOLD);
       state->button_font = fluxui::MakeFont(state->dpi, 13, FW_SEMIBOLD);
+      state->about_font = fluxui::MakeFont(state->dpi, 20, FW_SEMIBOLD);
       CreateChildren(state);
       ApplyFont(state);
       Layout(state);
@@ -492,6 +621,11 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         state->done = true;
         return 0;
       }
+      if (id == kIdAutostart) {
+        state->autostart_enabled = !state->autostart_enabled;
+        InvalidateRect(state->autostart, nullptr, TRUE);
+        return 0;
+      }
       break;
     }
 
@@ -512,10 +646,32 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         DrawDialogButton(state, dis);
         return TRUE;
       }
+      if (dis != nullptr && dis->CtlID == kIdAutostart) {
+        DrawAutostartToggle(state, dis);
+        return TRUE;
+      }
       if (fluxui::HandleComboDrawItem(dis, state->font, state->dpi,
                                       dis != nullptr && dis->hwndItem != nullptr &&
                                           IsWindowEnabled(dis->hwndItem))) {
         return TRUE;
+      }
+      break;
+    }
+
+    case WM_LBUTTONDOWN: {
+      const POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+      if (PtInRect(&state->tab_settings, pt)) {
+        SetPage(state, 0);
+        return 0;
+      }
+      if (PtInRect(&state->tab_about, pt)) {
+        SetPage(state, 1);
+        return 0;
+      }
+      if (state->page == 1 && PtInRect(&state->link_rect, pt)) {
+        ShellExecuteW(nullptr, L"open", L"https://github.com/kizemo/fluxphrase", nullptr,
+                      nullptr, SW_SHOWNORMAL);
+        return 0;
       }
       break;
     }
@@ -581,6 +737,7 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
       if (state->title_font != nullptr) { DeleteObject(state->title_font); state->title_font = nullptr; }
       if (state->label_font != nullptr) { DeleteObject(state->label_font); state->label_font = nullptr; }
       if (state->button_font != nullptr) { DeleteObject(state->button_font); state->button_font = nullptr; }
+      if (state->about_font != nullptr) { DeleteObject(state->about_font); state->about_font = nullptr; }
       if (state->bg_brush != nullptr) { DeleteObject(state->bg_brush); state->bg_brush = nullptr; }
       if (state->field_brush != nullptr) { DeleteObject(state->field_brush); state->field_brush = nullptr; }
       if (state->divider_brush != nullptr) { DeleteObject(state->divider_brush); state->divider_brush = nullptr; }
@@ -633,6 +790,7 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
     out->log_level = cfg.log_level;
     out->hotkey = cfg.hotkey;
     out->language = cfg.language;
+    out->autostart = cfg.autostart;
   }
   if (owner == nullptr || !IsWindow(owner)) return false;
   if (dpi <= 0) dpi = 96;
@@ -664,11 +822,13 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
   state.result.log_level = cfg.log_level;
   state.result.hotkey = state.seed_hotkey;
   state.result.language = cfg.language;
+  state.result.autostart = cfg.autostart;
+  state.autostart_enabled = cfg.autostart;
 
   const DWORD style = WS_POPUP | WS_CLIPCHILDREN;
   const DWORD exstyle = 0;
   const int width = Scale(420, dpi);
-  const int height = Scale(464, dpi);
+  const int height = Scale(504, dpi);
   RECT owner_rect{};
   if (!GetWindowRect(owner, &owner_rect)) owner_rect = RECT{0, 0, 0, 0};
   const int x = owner_rect.left + ((owner_rect.right - owner_rect.left) - width) / 2;

@@ -50,16 +50,16 @@ Either way, your clipboard comes back the way you left it.
 ## A closer look
 
 <p align="center">
-  <img src="docs/screenshots/en-settings.png" width="380" alt="FluxPhrase settings card: injection mode, log level, hotkey, data directory, language">
+  <img src="docs/screenshots/en-settings.png" width="380" alt="FluxPhrase settings card: injection mode, log level, hotkey, data directory, language, start-with-Windows toggle">
 </p>
 
-Everything is configured from one small card: **Injection mode** (clipboard paste or type characters), **Log level**, **Hotkey**, **Data directory**, and **Language** (*Follow system* / *Chinese (Simplified)* / *English*).
+Everything lives in one small card with two tabs. **Settings** holds **Injection mode** (clipboard paste or type characters), **Log level**, **Hotkey**, **Data directory**, **Language** (*Follow system* / *Chinese (Simplified)* / *English*), and a **Start with Windows** toggle — on by default, it writes a per-user startup entry under `HKCU\...\Run`, so no admin rights are needed. The **About** tab shows the version and a link to the [GitHub repository](https://github.com/kizemo/fluxphrase).
 
 ## Install
 
 ### Download the installer
 
-Get `FluxPhrase-1.0.0-setup.exe` from the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*.
+Get `FluxPhrase-1.0.0-setup.exe` from the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
 
 ### Build from source
 
@@ -97,6 +97,7 @@ The data directory holds `config.yaml` and `phrases.yaml`. By default it is the 
 | `hotkey` | Global hotkey that toggles the panel | `Alt+.` |
 | `inject_mode` | `clipboard` or `sendinput` | `clipboard` |
 | `language` | `auto`, `zh-CN` or `en-US` | `auto` |
+| `autostart` | Launch FluxPhrase when you sign in to Windows (per-user startup entry) | `true` |
 | `log_level` | Verbosity written to the log file | — |
 | `panel_x`, `panel_y` | Last panel position, so it reopens where you left it | — |
 | `version` | Config schema version, rewritten by the app | — |
@@ -120,7 +121,7 @@ FluxPhrase.exe [--data-dir <dir>] [--import <file>] [--export <file>] [--help]
 
 - **Windows only, x64 build.** The UI is hand-drawn Win32, so there is no cross-platform story here.
 - **No account, no cloud, no telemetry endpoints.** Phrases are a local YAML file. If you want them on several machines, sync the file with whatever you already use.
-- **Version 1.0.0** is the first public release: phrase and category management, two delivery modes, hotkey, tray, CLI import/export, bilingual UI, installer.
+- **Version 1.0.0** is the first public release: phrase and category management, two delivery modes, hotkey, tray, CLI import/export, bilingual UI, a start-with-Windows toggle, an About tab, and an installer.
 
 ## License
 

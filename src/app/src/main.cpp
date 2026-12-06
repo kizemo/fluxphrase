@@ -89,6 +89,30 @@ void PrintUsage() {
   }
 }
 
+// T25：开机启动 = HKCU Run 键（per-user，无需管理员）。开 ⇒ 写当前 exe 全路径（带引号）；
+// 关 ⇒ 删值。配置加载后与设置卡保存后各同步一次。
+void ApplyAutostart(bool enabled) {
+  HKEY key = nullptr;
+  const LONG rc = RegCreateKeyExW(HKEY_CURRENT_USER,
+                                  L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                                  0, nullptr, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE,
+                                  nullptr, &key, nullptr);
+  if (rc != ERROR_SUCCESS || key == nullptr) return;
+  if (enabled) {
+    wchar_t path[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (n > 0 && n < MAX_PATH) {
+      const std::wstring value = L"\"" + std::wstring(path) + L"\"";
+      RegSetValueExW(key, L"FluxPhrase", 0, REG_SZ,
+                     reinterpret_cast<const BYTE*>(value.c_str()),
+                     static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+    }
+  } else {
+    RegDeleteValueW(key, L"FluxPhrase");
+  }
+  RegCloseKey(key);
+}
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
@@ -156,6 +180,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
       }
     }
   }
+
+  // T25：开机启动同步（配置加载后）。默认开启 ⇒ 写 HKCU Run 指向当前 exe 全路径。
+  ApplyAutostart(cfg.autostart);
 
   // 语言：配置 auto（默认）⇒ 跟随系统首选语言；zh*/en* ⇒ 显式指定。
   // 必须早于任何 Tr() 取词：后续窗口/日志文案都读当前语言。
@@ -240,6 +267,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     }
     cfg.inject_mode = res.inject_mode;
     cfg.log_level = res.log_level;
+    cfg.autostart = res.autostart;
     // 语言：换语言后立刻重建可见文案（菜单与气泡在弹出时现查 Tr()，无需处理）。
     if (!res.language.empty()) {
       const bool changed = res.language != cfg.language;
@@ -274,6 +302,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
       }
     }
     if (!cfg_path.empty()) config::SaveConfig(cfg_path, cfg);
+    ApplyAutostart(cfg.autostart);
     manager.SetInjectMode(cfg.inject_mode);
     logging::Level parsed = logging::Level::kError;
     if (logging::ParseLevel(config::LogLevelName(cfg.log_level), &parsed)) logger.SetMinLevel(parsed);
