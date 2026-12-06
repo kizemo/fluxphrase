@@ -279,6 +279,7 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     if (error != nullptr) *error = L"管理器窗口创建失败";
     return false;
   }
+  shadow_.Create(hwnd_, 12);  // M3c Task 4: card drop shadow
   // 弹窗贴在输入宿主的输入框（光标）附近；找不到宿主时回落工作区居中。
   PlaceWindowNearAnchor(w, h);
   RebuildRegion();
@@ -416,6 +417,27 @@ bool ManagerWindow::WaitForForeground(HWND host, int timeout_ms) {
   }
 }
 
+bool ManagerWindow::WaitForInputFocus(HWND host, int timeout_ms) {
+  if (host == nullptr) return false;
+  const ULONGLONG deadline = GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
+  for (;;) {
+    DWORD pid = 0;
+    const DWORD thread = GetWindowThreadProcessId(host, &pid);
+    if (thread != 0) {
+      GUITHREADINFO gti{};
+      gti.cbSize = sizeof(gti);
+      if (GetGUIThreadInfo(thread, &gti)) {
+        HWND focus = gti.hwndFocus;
+        // 焦点落回宿主的子控件（输入框）才算就绪。焦点还停在宿主窗体本身时，
+        // 注入的 Ctrl+V 会被窗体吃掉，粘贴内容丢失（实测：宿主输入框文本为空）。
+        if (focus != nullptr && focus != host && IsChild(host, focus)) return true;
+      }
+    }
+    if (GetTickCount64() >= deadline) return false;
+    Sleep(5);
+  }
+}
+
 bool ManagerWindow::DeliverText(const std::wstring& text) {
   if (hwnd_ == nullptr || text.empty()) return false;
   HWND host = ResolveHostWindow();
@@ -460,6 +482,12 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
     if (status_ != nullptr) SetStatusText(status_, L"上屏失败：隐藏后焦点未能交还给原窗口");
     return false;
   }
+  // 宿主重新拿到前台后，它把焦点交还给输入框是异步的（WM_ACTIVATE 在宿主线程里排队处理）。
+  // 焦点还停在宿主窗体本身时就注入 Ctrl+V，按键会被窗体吃掉 ⇒ 粘贴内容丢失
+  // （实测：宿主输入框文本为空，但随后焦点确实回到了输入框，说明按键没进输入框）。
+  // 这里最多等 250ms 让宿主的输入焦点落回子控件；等不到（宿主没有子级输入框、
+  // 或焦点由宿主自行管理）就按旧行为直接注入，不改变既有语义。
+  WaitForInputFocus(host, 250);
   std::wstring used;
   if (!SendTextToForeground(text, inject_mode_, &used)) {
     ShowWindow(hwnd_, SW_SHOW);
@@ -541,6 +569,21 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
 
     case WM_SIZE:
       Layout();
+      shadow_.Sync();
+      return 0;
+
+    case WM_MOVE:
+      shadow_.Sync();
+      return 0;
+
+    case WM_SHOWWINDOW:
+      shadow_.OnShow(wp != 0);
+      return 0;
+
+    // M3c Task 4：延迟建阴影。首帧不能在 WM_SHOWWINDOW 里同步算（会阻塞 ShowWindow ~100ms，
+    // 把「已创建未显示」的窗口期拉长 ⇒ 装机判据采到那一瞬会假红）。这里在消息循环里回调。
+    case fluxshadow::kShadowSyncMessage:
+      shadow_.Sync(true);
       return 0;
 
     case kDpiChangedMessage: {
@@ -787,6 +830,7 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       return 0;
 
     case WM_DESTROY:
+      shadow_.Destroy();
       if (fg_hook_ != nullptr) {
         UnhookWinEvent(fg_hook_);
         fg_hook_ = nullptr;

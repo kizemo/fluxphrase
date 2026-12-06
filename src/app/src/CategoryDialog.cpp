@@ -8,6 +8,7 @@
 
 #include "UiSupport.h"
 #include "UiTheme.h"
+#include "CardShadow.h"
 #include "fluxmanager/DialogLogic.h"
 
 namespace fluxmanager {
@@ -42,6 +43,7 @@ struct CategoryDialogState {
   HBRUSH divider_brush = nullptr;
   int footer_top = 0;
   int dpi = 96;
+  fluxshadow::Shadow shadow;  // M3c Task 4: card drop shadow
   bool editing = false;
   bool done = false;
   const phrasecore::Library* library = nullptr;
@@ -334,6 +336,20 @@ LRESULT HandleMessage(CategoryDialogState* state, HWND hwnd, UINT msg, WPARAM wp
 
     case WM_SIZE:
       Layout(state);
+      state->shadow.Sync();
+      return 0;
+
+    case WM_MOVE:
+      state->shadow.Sync();
+      return 0;
+
+    case WM_SHOWWINDOW:
+      state->shadow.OnShow(wp != 0);
+      return 0;
+
+    // M3c Task 4：延迟建阴影（理由见 CardShadow.h 的 kShadowSyncMessage 注释）。
+    case fluxshadow::kShadowSyncMessage:
+      state->shadow.Sync(true);
       return 0;
 
     case WM_ERASEBKGND:
@@ -405,6 +421,7 @@ LRESULT HandleMessage(CategoryDialogState* state, HWND hwnd, UINT msg, WPARAM wp
     }
 
     case WM_DESTROY:
+      state->shadow.Destroy();
       if (state->font != nullptr) { DeleteObject(state->font); state->font = nullptr; }
       if (state->title_font != nullptr) { DeleteObject(state->title_font); state->title_font = nullptr; }
       if (state->label_font != nullptr) { DeleteObject(state->label_font); state->label_font = nullptr; }
@@ -494,6 +511,7 @@ bool ShowCategoryDialog(HWND owner, int dpi, bool editing, const phrasecore::Lib
     EnableWindow(owner, TRUE);
     return false;
   }
+  state.shadow.Create(state.hwnd, 12);  // M3c Task 4: card drop shadow
   SetWindowRgn(state.hwnd,
                CreateRoundRectRgn(0, 0, width + 1, height + 1, Scale(12, dpi) * 2,
                                   Scale(12, dpi) * 2),

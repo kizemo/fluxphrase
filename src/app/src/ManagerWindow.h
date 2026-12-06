@@ -16,6 +16,7 @@
 
 #include "fluxmanager/Layout.h"
 #include "fluxmanager/Session.h"
+#include "CardShadow.h"
 
 namespace fluxphrase::app {
 
@@ -97,6 +98,8 @@ class ManagerWindow {
   // Show() 时再兜底记一次（用户点进本窗口后 GetForegroundWindow 只剩自己）。
   HWND ResolveHostWindow() const;
   static bool WaitForForeground(HWND host, int timeout_ms);
+  // 注入前等宿主的「输入焦点」落回子控件（见 DeliverText 里的实测说明）。
+  static bool WaitForInputFocus(HWND host, int timeout_ms);
   void NoteExternalForeground(HWND hwnd);
   static void CALLBACK OnForegroundEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
                                          LONG id_object, LONG id_child, DWORD thread, DWORD time);
@@ -149,6 +152,7 @@ class ManagerWindow {
   HBRUSH bg_brush_ = nullptr;            // #F5F5F7
   HBRUSH search_bg_brush_ = nullptr;     // #E9E9EE
   int dpi_ = 96;
+  fluxshadow::Shadow shadow_;  // M3c Task 4: card drop shadow (layered shadow window)
   bool syncing_tree_ = false;
   // 树当前选中分类的镜像：-1 全部、0 默认、>0 真实分类（命令路由用）。
   int64_t current_category_id_ = -1;

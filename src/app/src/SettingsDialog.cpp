@@ -5,6 +5,7 @@
 #include <string>
 
 #include "UiTheme.h"
+#include "CardShadow.h"
 #include "fluxconfig/Hotkey.h"
 
 namespace fluxphrase::app {
@@ -42,6 +43,7 @@ struct SettingsDialogState {
   HBRUSH divider_brush = nullptr;
   int footer_top = 0;
   int dpi = 96;
+  fluxshadow::Shadow shadow;  // M3c Task 4: card drop shadow
   bool done = false;
   int seed_mode_index = 0;
   int seed_level_index = 3;
@@ -412,6 +414,20 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
 
     case WM_SIZE:
       Layout(state);
+      state->shadow.Sync();
+      return 0;
+
+    case WM_MOVE:
+      state->shadow.Sync();
+      return 0;
+
+    case WM_SHOWWINDOW:
+      state->shadow.OnShow(wp != 0);
+      return 0;
+
+    // M3c Task 4：延迟建阴影（理由见 CardShadow.h 的 kShadowSyncMessage 注释）。
+    case fluxshadow::kShadowSyncMessage:
+      state->shadow.Sync(true);
       return 0;
 
     case WM_ERASEBKGND:
@@ -511,6 +527,7 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
     }
 
     case WM_DESTROY:
+      state->shadow.Destroy();
       if (state->hotkey != nullptr) {
         RemoveWindowSubclass(state->hotkey, HotkeySubclassProc, 3103);
       }
@@ -609,6 +626,7 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
     EnableWindow(owner, TRUE);
     return false;
   }
+  state.shadow.Create(state.hwnd, 12);  // M3c Task 4: card drop shadow
   SetWindowRgn(state.hwnd,
                CreateRoundRectRgn(0, 0, width + 1, height + 1, Scale(12, dpi) * 2,
                                   Scale(12, dpi) * 2),
