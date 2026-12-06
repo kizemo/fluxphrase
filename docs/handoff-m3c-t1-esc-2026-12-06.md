@@ -94,7 +94,7 @@ M3b handoff §5.3 诚实记录了一个缺口：**Esc 放弃热键修改的路�
 
 ### 4.3 未验证 / 不掩盖（诚实边界）
 
-- **Task 7 串行验收本轮未重跑**：最近一次全绿记录是 M3b 轮（`build\m3-t7-summary.txt` T7_BAD=0 / T7_OVERALL=PASS，对应修前二进制）；本轮改动面仅 SettingsDialog.cpp Esc 路径，由门禁 128 全绿 + 39 条装机判据覆盖。如需把 T7 证据更新到修后二进制可补跑（见 §7）。
+- ~~**Task 7 串行验收本轮未重跑**~~ —— **已闭合（Task 16，见 §9）**：T7 串行验收已在修后二进制 `928A0EC2…` 上重跑全绿（`build\m3-t7-summary-m3c.txt` T7_BAD=0 / T7_OVERALL=PASS，12 跑判据逐字沿用 M3b，仅换期望哈希闸门与输出路径）。本轮 Task 1 改动面由门禁 128 + 39 条装机判据 + 12 跑 T7 三层覆盖。
 - **托盘气泡视觉仍未取证**（沿 M3b §5.3：只证了启动冲突日志与设置卡内红字像素两条路径）。
 - **多显示器 / 不同 DPI 锚定仍未验证**（只在本机单屏 175% / DPI=168 下验过）。
 - **换键失败 MessageBox 分支仍未取证**（正常操作下保存前已被冲突拦截，分支极窄）。
@@ -151,7 +151,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File 'F:\soft\00selfmade\fluxphrase\bui
 
 1. **用户亲手目检**：M3b 已入库 4 张截图（`reports\m3\m3-t9-*.png`，本轮 UI 观感无变化，仍有效）+ 本轮 scratch 截图（`build\m3-esc-shots\`）；重点看冲突红字是否醒目、弹窗是否贴输入框。
 2. **剩余待补取证项（待用户裁决 / 环境条件）**：托盘气泡视觉、多显示器/不同 DPI 锚定、换键失败 MessageBox 分支。
-3. **可选：Task 7 串行验收在修后二进制上重跑**，把 T7 证据更新到 `928A0EC2…`（本轮未跑，见 §4.3；重跑必须串行，环境卫生沿 M3b 坑 10：验收前最小化 YXCalendar/msedge 等抢前台进程）。
+3. ~~**可选：Task 7 串行验收在修后二进制上重跑**~~ —— **已完成（Task 16，见 §9）**：T7 证据已更新到 `928A0EC2…`（`build\m3-t7-summary-m3c.txt` T7_BAD=0 / T7_OVERALL=PASS）。重跑纪律留档：必须串行；环境卫生沿 M3b 坑 10（验收前最小化 YXCalendar/msedge 等抢前台进程）；后台 spawn 子 pwsh 会断管假红 ⇒ 须经 `.cmd ... < nul` 包装。
 4. 若继续提纯苹果风（搜索框间距 / 下拉自绘 / 卡片阴影）或热键增强（多组热键 / 托盘菜单列热键 / 冲突占用者提示——系统不提供占用者身份）：**必须重跑门禁与 Task 7 验收**，不得凭感觉改。
 5. 边界提醒：**仓库无远端** ⇒ 发布 / push / tag 均需用户当轮授权；`build\` 下脚本与夹具不在版本库内，复现需从盘上取用（M2/M3 同先例）。
 
@@ -162,3 +162,58 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File 'F:\soft\00selfmade\fluxphrase\bui
 - `superpowers:verification-before-completion` — 任何「已修复/全绿/收口」断言前先跑验证命令并盘上回读输出。
 - `superpowers:systematic-debugging` — 遇红判据/早退先诊断后动手（本轮 §3.3 是范例）。
 - `handoff` — 再收口交接时用；注意落盘位置按用户偏好写**本仓库 `docs/`**，而非该技能默认的临时目录；收口条目自带完整全文。
+
+---
+
+## 9. Task 16 收口（Task 7 串行验收在修后二进制上重跑）
+
+**背景**：Task 1（Esc 放弃热键修改，commit `60cce06`）修复后产物指纹已变为 `928A0EC2…`，但 T7 串行验收的历史全绿证据 `build\m3-t7-summary.txt` 仍对应修前二进制 `879A1890…` ⇒ 证据与产物脱节。Task 16 的目标就是把 T7 证据重建到修后二进制上。
+
+**目标**：在**不改动任何判据**的前提下，于修后二进制 `928A0EC2…` 上重跑完整 T7 串行验收（12 跑），产出独立命名的证据文件（不覆盖 M3b 历史证据）。
+
+**已验证（全部盘上回读）**
+
+- **产物指纹（跑前跑后各回读一次，均一致）**：`build\Release\FluxPhrase.exe` **735232 B** / mtime 2026-12-06 15:00:25 / SHA256 `928A0EC237748B43A81B705B3109E0A6CCBDE553DD64C4A6BEFAF3A1D389BFCA`。smoke-pack 跑完再回读哈希仍为 `928A0EC2…` ⇒ 验收过程未改动产物。
+- **判据未被放宽**：runner `build\run-m3-t7-accept.ps1` 的 12 跑判据本体**逐字未动**；仅改两处「装置随产物更新」项——① 期望 exe 哈希闸门 `879A1890…` → `928A0EC2…`；② 输出文件名（summary → `m3-t7-summary-m3c.txt`，每跑日志 → `m3-t7c-<name>.log`，总运行日志 → `m3-t7-run-m3c.log`）。与修前 summary（`build\m3-t7-summary.txt`）逐行比对，12 跑的 RUN 行与 `T7_BAD` / `T7_OVERALL` 判定行格式完全一致。
+- **T7 终值**：`build\m3-t7-summary-m3c.txt` 尾部 —— `T7_BAD=0` / `T7_OVERALL=PASS`；`EXE_SHA256=928A0EC2…BFCA`；`DESKTOP=Default`；`MINIMIZED msedge pid=482640` / `MINIMIZED YXCalendar pid=1206540`（环境卫生沿 M3b 坑 10）。runner 总退出码 `T7_CMD_EXIT=0`。
+- **12 跑逐条（盘上回读）**：
+
+| 跑 | 期望 | 实测 |
+|---|---|---|
+| p1-empty / p2-seeded / p3-dialog / p4-status / p5-search | PROBE_RESULT=PASS | EXIT=0 ×5 全 PASS |
+| r1-movedown（`-ExpectIdOrder '1,3,2,4'` / `-ExpectSortOrder '1,3,2,4'`）/ r2-boundary（`1,2,3,4` / `0,1,2,3`） | PROBE_RESULT=PASS | EXIT=0 ×2 全 PASS |
+| n1-negtree / n2-negdialog（负控） | PROBE_RESULT=FAIL 且 exit≠0 | EXIT=1 ×2，`FAILURES=1`（判红有鉴别力，非一律判绿） |
+| iv-input | VERDICT: ALL_PASS | EXIT=0 `VERDICT: ALL_PASS` |
+| m1-accept | ACCEPTANCE_RESULT=PASS | EXIT=0 `ACCEPTANCE_RESULT=PASS` |
+| smoke-pack | SMOKE_VERDICT: PASS | EXIT=0 `SMOKE_VERDICT: PASS` |
+
+- **m1-accept 内部关键门（盘上回读 `build\m3-t7c-m1-accept.log`）**：真实 600s 空闲等待确实执行（`STEP5` 2026-12-06 16:13:43 → 收尾 16:23:46），`WS_BEFORE=12267520` / `WS_AFTER_600s=12427264` B ≈ **11.852 MB** ≤ 限额 20971520 B（20 MB），`ALIVE=True`，`EXE_BYTES=735232` ⇒ 与 `928A0EC2…` 同一产物；配置字节级还原 `CONFIG_RESTORE_MATCH=True`（原/备份/还原 SHA256 均为 `4339627235D6F268346EFC596194AAC97F63E1952425E306E4796ED718320CF7`，原长 89 B）。
+- **p4-status 状态栏判据（盘上回读 `build\m3-t7c-p4-status.log`）**：`STATUS_LEN=14` / `STATUS_SHA=B15CF09E65B6` == `EXPECT_SHA=B15CF09E65B6` / `EXPECT_LEN=14` ⇒ 期望串哈希与 M3b 逐字一致，非重算改写。
+- **smoke-pack 明细（`build\m3-t7c-smoke-pack.log`）**：`SMOKE exe=…\build\Release\FluxPhrase.exe bytes=735232 mtime=2026-12-06 15:00:25`；`manager=0x2C164C visible=True title='FluxPhrase 短语管理器' alive=True`；`SMOKE proc_after=0`（退出后无残留进程）。
+- **本轮每跑日志**（12 份，scratch 不入库）：`build\m3-t7c-p1-empty.log` / `-p2-seeded` / `-p3-dialog` / `-p4-status` / `-p5-search` / `-r1-movedown` / `-r2-boundary` / `-n1-negtree` / `-n2-negdialog` / `-iv-input` / `-m1-accept` / `-smoke-pack`（`.log`）。
+- **入库范围裁决**：本轮全部证据落在 `build\`（被 `.gitignore:1` 忽略，scratch），**不入库**；M3b 历史证据 `build\m3-t7-summary.txt`、`build\m3-t7-*.log`、`reports\m3\m3-t9-*.png`（对应 `879A1890…`）**原样保留未覆盖**。
+
+**推断（未直接量到）**
+
+- 「T7 全绿 ⇒ Esc 修复未引入回归」属**强证据非证明**：T7 判据覆盖 Esc 之外的路径（布局/搜索/排序/负控/输入/验收/打包），Esc 本身由 39 条装机判据覆盖；两者合起来是分层覆盖，而非单点证明。
+- 12 跑中 p4-status 的 `TREE_COUNT` / `LIST_COUNT` / `[SKIP] no reorder interaction requested` 三处为**沿用 M3b 的同一判据口径**（本次未新增断言、非本次跳过的产物），不属于「跑过即等于全断言通过」。
+
+**未验证 / 不掩盖**
+
+- **托盘气泡视觉**、**多显示器 / 不同 DPI 锚定**（本机单屏 175% / DPI=168）、**换键失败 MessageBox 分支** 三项仍未取证（需用户裁决或环境条件）。
+- **主观观感**仍待用户亲自目检（本模型无图像输入）。
+- m1-accept 的 STEP5 是**真实 600s 等待**（本轮确认实际耗时约 10 分钟），任何重跑都需预留同等时长。
+
+**本轮新增工具坑（3 条）**
+
+1. **T7 runner 的期望 exe 哈希是硬编码闸门**：runner 第 16 行原钉死修前 `879A1890…`，对修后产物会直接 `ABORT=exe-hash-mismatch`。换产物后必须同步改该闸门，否则「全绿」根本跑不起来（这一点与其它脚本按路径取 exe、无哈希钉死的做法不同）。
+2. **T7 验收必须走 `.cmd ... < nul` 包装**：后台 spawn 子 pwsh 会撞断管 stdin 报 `0xC0000142` 假红；须经 `build\run-t7.cmd`（内部 `pwsh … > m3-t7-run-m3c.log 2>&1 < nul`）启动。
+3. **验收类 summary 是 Add-Content 追加式**：本轮改用新文件名 `m3-t7-summary-m3c.txt` 规避跨 run 累积；若复用旧名，读结果必须 `-Tail` 定位本轮段。
+
+**下阶段（留档，待用户定夺）**
+
+1. 用户亲手目检截图并给主观反馈（4 张已入库 M3b 截图 + 本轮 scratch `build\m3-esc-shots\`）。
+2. 待补取证项：托盘气泡视觉、多显示器 / 不同 DPI 锚定、换键失败 MessageBox 分支。
+3. 若继续提纯苹果风（搜索框间距 / 下拉自绘 / 卡片阴影）**必须重跑门禁与 Task 7 验收**，不得凭感觉改。
+4. 边界提醒：**仓库无远端** ⇒ 发布 / push / tag 均需用户当轮授权；`build\` 下脚本与夹具不在版本库内，复现从盘上取用（M2/M3 同先例）。
+
