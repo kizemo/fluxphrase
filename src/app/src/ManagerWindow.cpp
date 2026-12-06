@@ -813,7 +813,7 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
                             id(kIdSearch), inst, nullptr);
   if (search_ != nullptr) {
     SendMessageW(search_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"搜索短语"));
-    SendMessageW(search_, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(Scale(30, dpi_), 0));
+    SendMessageW(search_, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(Scale(31, dpi_), 0));
     search_proc_ = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(search_, GWLP_WNDPROC,
                           reinterpret_cast<LONG_PTR>(&ManagerWindow::SearchSubclassProc)));
@@ -1644,7 +1644,7 @@ LRESULT CALLBACK ManagerWindow::SearchSubclassProc(HWND hwnd, UINT msg, WPARAM w
     if (dc != nullptr) {
       RECT rc{};
       GetClientRect(hwnd, &rc);
-      const RECT gr = {rc.left + Scale(8, self->dpi_), rc.top, rc.left + Scale(28, self->dpi_),
+      const RECT gr = {rc.left + Scale(10, self->dpi_), rc.top, rc.left + Scale(24, self->dpi_),
                        rc.bottom};
       fluxui::DrawGlyph(dc, self->search_icon_font_, fluxui::kGlyphSearch, gr,
                         fluxui::kTextSecondary);

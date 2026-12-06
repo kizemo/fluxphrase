@@ -269,7 +269,7 @@ void CreateChildren(SettingsDialogState* state) {
     return reinterpret_cast<HMENU>(static_cast<INT_PTR>(value));
   };
   const DWORD base = WS_CHILD | WS_VISIBLE;
-  const DWORD combo_style = base | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS;
+  const DWORD combo_style = base | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED;
   const DWORD readonly_style = base | ES_READONLY | ES_AUTOHSCROLL;
 
   // 组合框最先建（高矩形含下拉列表）；其余兄弟后建，天然在其上。
@@ -450,6 +450,11 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         DrawDialogButton(state, dis);
         return TRUE;
       }
+      if (fluxui::HandleComboDrawItem(dis, state->font, state->dpi,
+                                      dis != nullptr && dis->hwndItem != nullptr &&
+                                          IsWindowEnabled(dis->hwndItem))) {
+        return TRUE;
+      }
       break;
     }
 
@@ -469,6 +474,11 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
     case WM_CLOSE:
       state->done = true;  // 视同取消；窗口由模态循环收尾销毁
       return 0;
+
+    case WM_CTLCOLORLISTBOX: {
+      // 自绘列表项之外的系统底色也压成白，保持 Cupertino 观感。
+      return reinterpret_cast<LRESULT>(state->bg_brush);
+    }
 
     case WM_CTLCOLOREDIT: {
       HDC dc = reinterpret_cast<HDC>(wp);

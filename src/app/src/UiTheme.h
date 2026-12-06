@@ -5,6 +5,8 @@
 
 #include <windows.h>
 
+#include <commctrl.h>
+
 #include <cwchar>
 
 namespace fluxui {
@@ -75,6 +77,89 @@ inline void DrawLine(HDC dc, int x1, int y1, int x2, int y2, COLORREF color) {
   LineTo(dc, x2, y2);
   SelectObject(dc, op);
   DeleteObject(pen);
+}
+
+// 逻辑像素缩放（与 fluxmanager::MetricsForDpi 同口径：四舍五入到整像素）。
+inline int UiScale(int value, int dpi) {
+  if (dpi <= 0) dpi = 96;
+  return (value * dpi + 48) / 96;
+}
+
+// 组合框自绘件：白底 + 1px hairline 圆角边框（规格 a-cupertino.html .select）。
+inline void DrawSelectFrame(HDC dc, const RECT& rc, int radius, COLORREF fill,
+                            COLORREF border) {
+  HBRUSH br = CreateSolidBrush(fill);
+  HPEN pen = CreatePen(PS_SOLID, 1, border);
+  HGDIOBJ ob = SelectObject(dc, br);
+  HGDIOBJ op = SelectObject(dc, pen);
+  RoundRect(dc, rc.left, rc.top, rc.right - 1, rc.bottom - 1, radius * 2, radius * 2);
+  SelectObject(dc, ob);
+  SelectObject(dc, op);
+  DeleteObject(br);
+  DeleteObject(pen);
+}
+
+// 组合框右侧 chevron（V 形，规格 .select svg path "m4 6 4 4 4-4"）。
+inline void DrawChevron(HDC dc, const RECT& rc, COLORREF color) {
+  const int w = rc.right - rc.left;
+  const int h = rc.bottom - rc.top;
+  if (w <= 2 || h <= 2) return;
+  const int cx = rc.left + w / 2;
+  const int cy = rc.top + h / 2;
+  const int half = w / 2;
+  const int drop = h / 2;
+  HPEN pen = CreatePen(PS_SOLID, 1, color);
+  HGDIOBJ op = SelectObject(dc, pen);
+  MoveToEx(dc, cx - half, cy - drop, nullptr);
+  LineTo(dc, cx, cy + drop);
+  LineTo(dc, cx + half, cy - drop);
+  SelectObject(dc, op);
+  DeleteObject(pen);
+}
+
+// 组合框 WM_DRAWITEM 统一处理：关闭态（itemID < 0）画 select 外观，
+// 下拉列表项画蓝底白字（选中）/ 白底主文字。返回 true 表示已绘制。
+inline bool HandleComboDrawItem(const DRAWITEMSTRUCT* dis, HFONT font, int dpi,
+                                 bool enabled) {
+  if (dis == nullptr || dis->CtlType != ODT_COMBOBOX) return false;
+  const HWND combo = dis->hwndItem;
+  const int radius = UiScale(7, dpi);
+  const int sel = static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
+  if (static_cast<int>(dis->itemID) < 0) {
+    const RECT rc = dis->rcItem;
+    DrawSelectFrame(dis->hDC, rc, radius, RGB(255, 255, 255), kFieldBorder);
+    wchar_t text[256]{};
+    if (sel >= 0) {
+      SendMessageW(combo, CB_GETLBTEXT, static_cast<WPARAM>(sel),
+                   reinterpret_cast<LPARAM>(text));
+    }
+    RECT tr = rc;
+    tr.left += UiScale(10, dpi);
+    tr.right -= UiScale(26, dpi);
+    HGDIOBJ of = SelectObject(dis->hDC, font);
+    SetBkMode(dis->hDC, TRANSPARENT);
+    SetTextColor(dis->hDC, enabled ? kTextPrimary : kTextSecondary);
+    DrawTextW(dis->hDC, text, -1, &tr,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    SelectObject(dis->hDC, of);
+    const RECT cr{rc.right - UiScale(20, dpi), rc.top, rc.right - UiScale(8, dpi), rc.bottom};
+    DrawChevron(dis->hDC, cr, kTextSecondary);
+    return true;
+  }
+  const RECT ir = dis->rcItem;
+  const bool selected = static_cast<int>(dis->itemID) == sel;
+  HBRUSH br = CreateSolidBrush(selected ? kAccent : RGB(255, 255, 255));
+  FillRect(dis->hDC, &ir, br);
+  DeleteObject(br);
+  RECT tr = ir;
+  tr.left += UiScale(8, dpi);
+  HGDIOBJ of = SelectObject(dis->hDC, font);
+  SetBkMode(dis->hDC, TRANSPARENT);
+  SetTextColor(dis->hDC, selected ? RGB(255, 255, 255) : kTextPrimary);
+  DrawTextW(dis->hDC, reinterpret_cast<LPCTSTR>(dis->itemData), -1, &tr,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+  SelectObject(dis->hDC, of);
+  return true;
 }
 
 }  // namespace fluxui

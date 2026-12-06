@@ -233,7 +233,7 @@ void CreateChildren(PhraseDialogState* state) {
   const DWORD base = WS_CHILD | WS_VISIBLE;
 
   state->category = CreateWindowExW(
-      0, WC_COMBOBOXW, L"", base | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
+      0, WC_COMBOBOXW, L"", base | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED,
       0, 0, 0, 0, state->hwnd, id(kIdCategory), instance, nullptr);
   state->content_label = CreateWindowExW(0, L"STATIC", L"内容", base | SS_LEFT | SS_NOPREFIX,
                                          0, 0, 0, 0, state->hwnd, nullptr, instance, nullptr);
@@ -396,6 +396,11 @@ LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, 
         DrawDialogButton(state, dis);
         return TRUE;
       }
+      if (fluxui::HandleComboDrawItem(dis, state->font, state->dpi,
+                                      dis != nullptr && dis->hwndItem != nullptr &&
+                                          IsWindowEnabled(dis->hwndItem))) {
+        return TRUE;
+      }
       break;
     }
 
@@ -409,6 +414,11 @@ LRESULT HandleMessage(PhraseDialogState* state, HWND hwnd, UINT msg, WPARAM wp, 
     case WM_CLOSE:
       state->done = true;  // 视同取消；窗口由模态循环收尾销毁
       return 0;
+
+    case WM_CTLCOLORLISTBOX: {
+      // 自绘列表项之外的系统底色也压成白，保持 Cupertino 观感。
+      return reinterpret_cast<LRESULT>(state->bg_brush);
+    }
 
     case WM_CTLCOLOREDIT: {
       HDC dc = reinterpret_cast<HDC>(wp);
