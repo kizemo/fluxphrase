@@ -1,5 +1,5 @@
 ; FluxPhrase 1.0.0 installer (NSIS 3 / Unicode).
-; - Default install dir: D:\Program Files\fluxphrase (created if missing).
+; - Default install dir: $PROGRAMFILES64\FluxPhrase (created if missing).
 ; - Program and user data share the same folder: config.yaml / phrases.yaml are
 ;   created next to FluxPhrase.exe on first run, so $INSTDIR is granted Modify
 ;   rights to the built-in Users group (SID form, locale independent).
@@ -14,7 +14,7 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel admin
 Name "FluxPhrase"
 OutFile "..\release\FluxPhrase-1.0.0-setup.exe"
-InstallDir "D:\Program Files\fluxphrase"
+InstallDir "$PROGRAMFILES64\FluxPhrase"
 InstallDirRegKey HKLM "Software\FluxPhrase" "InstallDir"
 BrandingText "FluxPhrase 1.0.0"
 ShowInstDetails show
