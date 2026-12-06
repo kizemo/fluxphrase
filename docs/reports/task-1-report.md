@@ -9,7 +9,7 @@ Status: **DONE**
 严格按 brief 完成全部 9 个 Step，所有精确值（路径、GUID、编译开关、命令、提交 message）逐字保留，无任何改写：
 
 1. **Step 1 工具链检测**：vswhere 检测到 `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`（Visual Studio 生成工具 2026，18.7.11919.86），MSBuild.exe 存在（True）。非 VS2019，故 v143 保留原值，未触发 v142 回退。
-2. **Step 2 首提交**：`git init` 安全重初始化（no-op）；user.name=kizemo 已配置，未写任何 git config；`git add docs` + 精确 message 提交 → **7bb0e8f**（2 文件：v2 设计 + M0 计划）。根目录原稿「FluxPhrase 开发计划.md」不在 brief 的 add 列表内，保持未跟踪。
+2. **Step 2 首提交**：`git init` 安全重初始化（no-op）；user.name=kizemo 已配置，未写任何 git config；`git add docs` + 精确 message 提交 → **7bb0e8f**（2 文件：v2 设计 + M0 计划）。根目录原稿「FluxPhrase-Development-Plan.md」不在 brief 的 add 列表内，保持未跟踪。
 3. **Step 3**：`.gitignore` 逐字写入（6 行）。
 4. **Step 4 vendoring**：robocopy 只读复制 rime_claude 的 yaml-cpp include/src → thirdparty/yaml-cpp/。两次 robocopy 退出码均 1（≤7 = 成功）。`src\*.cpp` 计数 = **29**，符合预期。include 37 文件、src 另有 21 个 .h（含 contrib 子目录，/E 全量复制；contrib 的 2 个 cpp 不参与编译，因 ClCompile 通配符非递归——与 brief 一致）。源仓库全程只读，未修改/未在其中运行任何东西。
 5. **Step 5**：harness.h / main.cpp / testutil.h / Utf8.h / Version.h / PhraseCore.cpp / test_smoke.cpp / build-and-test.ps1 全部逐字写入。
@@ -79,7 +79,7 @@ EXITCODE=0
 ## 变更文件清单
 
 提交 7bb0e8f（Step 2）：
-- docs/FluxPhrase-开发计划-v2.md（既有文件入库）
+- docs/fluxphrase-development-plan-v2.md（既有文件入库）
 - docs/plan-m0-phrase-core-2026-12-03.md（既有文件入库）
 
 提交 806af15（Step 9，104 文件）：
@@ -98,7 +98,7 @@ EXITCODE=0
 - thirdparty/yaml-cpp/include/**（37 文件）
 - thirdparty/yaml-cpp/src/**（29 cpp + 21 h + contrib 4 文件）
 
-未入库（按 brief）：根目录原稿「FluxPhrase 开发计划.md」（不在任何 add 列表）、build/（被忽略）、.superpowers/（自忽略，本报告除外）。
+未入库（按 brief）：根目录原稿「FluxPhrase-Development-Plan.md」（不在任何 add 列表）、build/（被忽略）、.superpowers/（自忽略，本报告除外）。
 
 ## 自审发现
 

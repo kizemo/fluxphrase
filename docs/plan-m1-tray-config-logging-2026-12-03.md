@@ -8,7 +8,7 @@
 
 **Tech Stack:** C++17 / MSVC v143 x64 / MSBuild（`flux-phrase.sln` 扩至 7 个 vcxproj）/ yaml-cpp（vendored 自 rime_claude，29 个 `src/*.cpp` 改编进独立 `yaml-cpp.lib`，92 个 vendored 文件字节不动）/ Win32（`Shell_NotifyIcon`、`CreateMutexW`、`SHGetFolderPathW`、`CreateDIBSection`/`CreateIconIndirect`、`GetLocalTime`、`MoveFileExW`）/ 自制最小测试 harness（零网络依赖，`TEST_CASE`/`CHECK`/`CHECK_EQ`）/ PowerShell 7 驱动脚本 / git。
 
-**Spec:** `F:\soft\00selfmade\fluxphrase\docs\FluxPhrase-开发计划-v2.md`（已批准订正版）§7 M1（:230-232）+ §3 技术栈（:92-107）+ §5 模块拆分（:153-182）+ §4.4 容错（:145-149）+ §8 资源预算（:263-277）。本计划覆盖 v2 §7 M1 全部 4 项 + 验收；M2–M7 另出计划。
+**Spec:** `F:\soft\00selfmade\fluxphrase\docs\fluxphrase-development-plan-v2.md`（已批准订正版）§7 M1（:230-232）+ §3 技术栈（:92-107）+ §5 模块拆分（:153-182）+ §4.4 容错（:145-149）+ §8 资源预算（:263-277）。本计划覆盖 v2 §7 M1 全部 4 项 + 验收；M2–M7 另出计划。
 
 **M0 基线（盘上回读，2026-12-03 20:1x）**：HEAD=`b9297ed`（M0 收口交接），`main` 与 `m0-phrase-core` 同指该提交；`39 tests, 0 failed` / `EXITCODE=0`；`search_all_ms=1.431 hits=5000`、`search_selective_ms=1.341 hits=1`；`TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED`；真实样本 `[SKIP]`（`%APPDATA%\Fluxing\phrases.yaml` 不存在）。M1 开工不得回归这 39 项。
 
@@ -63,7 +63,7 @@ M0 计划对若干文本/结构做了**逐字锁定**（见 `docs\plan-m0-phrase
 
 **不在 M1 修订范围、维持 deferred（带裁决）**：
 
-- **M6**（`docs\phrases-yaml-格式说明.md:63` §7 本体旧措辞）——O7b 裁决有意留本体；该句「陈旧但非假」（静态推断确为原依据，现已实证）。M1 不碰该文件，留 backlog。
+- **M6**（`docs\phrases-yaml-format-guide.md:63` §7 本体旧措辞）——O7b 裁决有意留本体；该句「陈旧但非假」（静态推断确为原依据，现已实证）。M1 不碰该文件，留 backlog。
 - **Converter 导出 O(n²) 去重 → unordered_set**——M1 无导出路径，规模未达触发点，留 backlog。
 - **harness 失败形态可读化**（M0 triage T4：CHECK 非致命 + 无 `back[0]` 守卫 ⇒ 目录缺失类失败表现为进程崩溃而非逐用例红）——M1 新增测试会加剧该症状，但**修复它属 M0 既有 brief 行为**，需单独授权；M1 只在新增测试里自备守卫（不依赖 `back[0]`）。
 - **M4**（`AddPhrase/AddCategory` 返回 vector 元素引用 ⇒ 潜在悬空引用）——plan-mandated API 形状，M1 不触碰调用路径，留 backlog。

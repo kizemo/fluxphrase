@@ -3,9 +3,9 @@
 - 计划日期：2026-12-04
 - 分支：`m1-tray-config`（延续，不新建分支、不合并、不 push；M1 尚未合并，避免分叉）
 - 基线提交：`119624fe795a262f07eff4b17ae27bfd9a8c0921`（M1 收口：53 tests / 0 failed / EXITCODE=0）
-- 规格来源：`docs\FluxPhrase-开发计划-v2.md`（M2 节 `:234-236`；§4.3 `:153-182`；P0 `:190-212`）
-- 基座来源：`docs\提取边界盘点.md:41`（FluxingPhrasesDialog 改造范围）
-- 存储约束：`docs\存储方案定案.md:14`（有损往返明示 + 导出前备份选项）
+- 规格来源：`docs\fluxphrase-development-plan-v2.md`（M2 节 `:234-236`；§4.3 `:153-182`；P0 `:190-212`）
+- 基座来源：`docs\extraction-boundary-audit.md:41`（FluxingPhrasesDialog 改造范围）
+- 存储约束：`docs\storage-design-decision.md:14`（有损往返明示 + 导出前备份选项）
 - 台账目录：`.superpowers\sdd\plan-m2-manager-window-2026-12-04\progress.md`（gitignored，本计划 Task 0 创建）
 
 ## 1. Goal
@@ -14,7 +14,7 @@
 Win32 管理窗口，左分类树 / 右短语列表，支持分类与短语的增删改、同类内排序、搜索，以及带损失提示与
 备份选项的 Fluxing 导入导出；所有变更立即原子落盘，重启不丢。
 
-M2 完成即达成 `docs\FluxPhrase-开发计划-v2.md:234-236` 的四项验收：
+M2 完成即达成 `docs\fluxphrase-development-plan-v2.md:234-236` 的四项验收：
 
 1. 增删改分类/短语重启不丢；
 2. 拖拽排序持久化；
@@ -74,7 +74,7 @@ M2 完成即达成 `docs\FluxPhrase-开发计划-v2.md:234-236` 的四项验收�
 
 ## 4. Spec（M2 原文与拆解）
 
-`docs\FluxPhrase-开发计划-v2.md:234-236` 原文：
+`docs\fluxphrase-development-plan-v2.md:234-236` 原文：
 
 > ### M2：管理窗口（2~3 天）
 > 以 FluxingPhrasesDialog 为基座：分类树（左）+ 短语列表（右）、CRUD 对话框、拖拽排序、导入导出 UI（含损失提示与备份选项）。
@@ -92,7 +92,7 @@ M2 完成即达成 `docs\FluxPhrase-开发计划-v2.md:234-236` 的四项验收�
 | 损失提示 | 导入：重复/空条目计数；导出：丢弃 code/层级/排序/时间戳计数 | 预览数据结构 + 对话框文本契约 |
 | 空库引导 | 列表区居中 STATIC：「还没有短语。点击『新建短语』开始，或从 Fluxing 导入。」 | 探针 `WM_GETTEXT` 精确匹配 |
 
-`docs\提取边界盘点.md:41` 的三条硬约束写进设计：
+`docs\extraction-boundary-audit.md:41` 的三条硬约束写进设计：
 
 - 剥离子进程 + 命名 pipe，改进程内调用（`PhrasesDialogIPC.cpp:289-332`、`PipeClient.cpp` 不再参与）；
 - 保留交互骨架：顶部输入 + Add、列表、底部按钮、选中 → 回填输入 → Edit；
@@ -137,7 +137,7 @@ M2 完成即达成 `docs\FluxPhrase-开发计划-v2.md:234-236` 的四项验收�
    ⇒ 脚本只输出 ASCII 标记 `[PASS]/[FAIL]/[SKIP]`。
 9. 互斥名 `Local\FluxPhrase.SingleInstance.v1` 与 app 共用 ⇒ 跑门禁/验收前 `fluxphrase.exe` 进程数必须为 0。
 10. 临时产物只进 gitignored 目录（`build\`、`.superpowers\sdd\`）；SDD 目录整体 gitignored。
-11. 用户未跟踪草稿 `FluxPhrase 开发计划.md` 存在于工作树，**勿 add**。
+11. 用户未跟踪草稿 `FluxPhrase-Development-Plan.md` 存在于工作树，**勿 add**。
 
 M2 新增：
 

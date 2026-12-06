@@ -8,7 +8,7 @@
 
 **Tech Stack:** C++17 / MSVC v143 x64 / MSBuild（flux-phrase.sln + 2 个 vcxproj）/ yaml-cpp（vendored 自 rime_claude，29 个 src/*.cpp 直接编进 phrase-core.lib）/ Win32（MultiByteToWideChar、WideCharToMultiByte、CopyFileW、FindFirstFileW、GetFileAttributesW）/ PowerShell 7 驱动脚本 / git。
 
-**Spec:** `F:\soft\00selfmade\fluxphrase\docs\FluxPhrase-开发计划-v2.md`（已批准订正版）。本计划覆盖其 §7 M0 全部 6 项 + 验收；M1–M7 另出计划。
+**Spec:** `F:\soft\00selfmade\fluxphrase\docs\fluxphrase-development-plan-v2.md`（已批准订正版）。本计划覆盖其 §7 M0 全部 6 项 + 验收；M1–M7 另出计划。
 
 ## Global Constraints
 
@@ -86,11 +86,11 @@ F:\soft\00selfmade\fluxphrase\
       _tmp_*                               # 测试运行时自造临时夹具，不入库，用后即删
   thirdparty\yaml-cpp\                     # robocopy 自 rime_claude\librime\deps\yaml-cpp（include+src）
   docs\
-    FluxPhrase-开发计划-v2.md               # 已存在（spec）
-    FluxPhrase 开发计划.md                  # 已存在（原稿，不动）
-    phrases-yaml-格式说明.md                # Task 3 产出
-    存储方案定案.md                         # Task 7 产出
-    提取边界盘点.md                         # Task 8 产出
+    fluxphrase-development-plan-v2.md               # 已存在（spec）
+    FluxPhrase-Development-Plan.md                  # 已存在（原稿，不动）
+    phrases-yaml-format-guide.md                # Task 3 产出
+    storage-design-decision.md                         # Task 7 产出
+    extraction-boundary-audit.md                         # Task 8 产出
     reports\M0-report.md                   # Task 7 初版 / Task 9 终版
 ```
 
@@ -970,7 +970,7 @@ git commit -m "feat(m0): verbatim Fluxing YAML codec port with characterization 
 ### Task 3: phrases.yaml 格式说明文档
 
 **Files:**
-- Create: `F:\soft\00selfmade\fluxphrase\docs\phrases-yaml-格式说明.md`
+- Create: `F:\soft\00selfmade\fluxphrase\docs\phrases-yaml-format-guide.md`
 - 只读参照: `F:\soft\00selfmade\rime_claude\WeaselServer\PhrasesDialogIPC.cpp:361-486`、`F:\soft\00selfmade\rime_claude\include\FluxingPipeProtocol.h:61-64`
 
 **Interfaces:**
@@ -979,7 +979,7 @@ git commit -m "feat(m0): verbatim Fluxing YAML codec port with characterization 
 
 - [ ] **Step 1: 写文档（完整内容如下，直接落盘）**
 
-`docs\phrases-yaml-格式说明.md`：
+`docs\phrases-yaml-format-guide.md`：
 
 ```markdown
 # Fluxing phrases.yaml 格式说明（M0 盘点）
@@ -1044,7 +1044,7 @@ text 必须是**单行**字符串。任何 `\n`/`\r` 都会破坏条目结构（
 
 ## 7. 超集存储推断（静态，待 Task 7 闸门实证定案）
 
-在 phrases.yaml 中追加 `fluxphrase:` 扩展节（分类表/id/排序/时间戳）会被 G2/G3/G4 机制污染或派生幻影条目 ⇒ **大概率不容忍**（v2 §4.2 静态推断）。注释型扩展加载容忍但保存必丢（G5）⇒ 有损往返无论如何存在，必须在文档与 UI 明示。定案见 `docs/存储方案定案.md`。
+在 phrases.yaml 中追加 `fluxphrase:` 扩展节（分类表/id/排序/时间戳）会被 G2/G3/G4 机制污染或派生幻影条目 ⇒ **大概率不容忍**（v2 §4.2 静态推断）。注释型扩展加载容忍但保存必丢（G5）⇒ 有损往返无论如何存在，必须在文档与 UI 明示。定案见 `docs/storage-design-decision.md`。
 
 ## 8. FluxPhrase 侧口径
 
@@ -1065,7 +1065,7 @@ Expected: 输出 `445`（兜底覆盖行，文档引用 443-446 区间内）。�
 - [ ] **Step 3: 提交**
 
 ```powershell
-git add docs/phrases-yaml-格式说明.md
+git add docs/phrases-yaml-format-guide.md
 git commit -m "docs(m0): phrases.yaml format specification with quirk table (evidence-backed)"
 ```
 
@@ -2038,13 +2038,13 @@ git commit -m "feat(m0): bidirectional Fluxing converter with lossy-export rules
 
 **Files:**
 - Test: `F:\soft\00selfmade\fluxphrase\test\test_tolerance_gate.cpp`
-- Create: `F:\soft\00selfmade\fluxphrase\docs\存储方案定案.md`
+- Create: `F:\soft\00selfmade\fluxphrase\docs\storage-design-decision.md`
 - Create: `F:\soft\00selfmade\fluxphrase\docs\reports\M0-report.md`（初版；Task 9 终版）
 - Modify（临时变异，必须还原）: `F:\soft\00selfmade\fluxphrase\src\phrase-core\src\FluxingCodec.cpp`（BOM 行）
 
 **Interfaces:**
 - Consumes: `LoadFluxingYaml/SaveFluxingYaml`（Task 2）；testutil（Task 1）；Task 5 性能数字、Task 2/4/6 测试计数。
-- Produces: 闸门判定输出行 `TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED`（或 `SUPERSET_TOLERATED`）；`docs/存储方案定案.md`；`docs/reports/M0-report.md`。
+- Produces: 闸门判定输出行 `TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED`（或 `SUPERSET_TOLERATED`）；`docs/storage-design-decision.md`；`docs/reports/M0-report.md`。
 
 判定规则（v2 §4.2）：G2/G3/G4 任一出现污染/幻影 ⇒ **SUPERSET_NOT_TOLERATED** ⇒ 转换器降级为定案（FluxPhrase 自用 library.yaml + 导入导出转换器）。静态推断预期为不容忍；若闸门意外输出 TOLERATED，测试 CHECK 失败 ⇒ 阻塞重审，不得静默改定案。
 
@@ -2197,7 +2197,7 @@ Expected: 退出码 0；`== 35 tests, 0 failed ==`。确认 `git diff src/phrase
 
 - [ ] **Step 5: 写存储方案定案（完整内容如下）**
 
-`docs\存储方案定案.md`：
+`docs\storage-design-decision.md`：
 
 ```markdown
 # FluxPhrase 存储方案定案（M0 闸门实证）
@@ -2253,7 +2253,7 @@ BOM 变异测试：注释掉 SaveFluxingYaml 的 BOM 行 → `codec_roundtrip_by
 
 ## 4. 容忍度闸门（抄输出原文）
 - TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED
-- 定案：docs/存储方案定案.md
+- 定案：docs/storage-design-decision.md
 
 ## 5. 判别力证明（抄变异测试输出）
 - 变异后 FAIL 行：（原文）
@@ -2268,10 +2268,10 @@ BOM 变异测试：注释掉 SaveFluxingYaml 的 BOM 行 → `codec_roundtrip_by
 
 ## 7. 验收清单（对照 v2 §7 M0 验收，Task 9 逐项勾选）
 - [ ] phrase-core 独立编译通过（R9）
-- [ ] 格式说明文档落盘（docs/phrases-yaml-格式说明.md）
+- [ ] 格式说明文档落盘（docs/phrases-yaml-format-guide.md）
 - [ ] Fluxing 真实 phrases.yaml 副本导入导出往返无误（或如实记录不存在）
 - [ ] 负对照判别力证明（损坏文件判红 + BOM 变异判红）
-- [ ] 存储方案定案（docs/存储方案定案.md）
+- [ ] 存储方案定案（docs/storage-design-decision.md）
 
 ## 8. 阻塞与待验证
 - （如实记录；无则写「无」）
@@ -2280,7 +2280,7 @@ BOM 变异测试：注释掉 SaveFluxingYaml 的 BOM 行 → `codec_roundtrip_by
 - [ ] **Step 7: 提交**
 
 ```powershell
-git add test/test_tolerance_gate.cpp docs/存储方案定案.md docs/reports/M0-report.md
+git add test/test_tolerance_gate.cpp docs/storage-design-decision.md docs/reports/M0-report.md
 git commit -m "feat(m0): superset tolerance gate (NOT_TOLERATED) + BOM mutation proof + storage decision"
 ```
 
@@ -2289,12 +2289,12 @@ git commit -m "feat(m0): superset tolerance gate (NOT_TOLERATED) + BOM mutation 
 ### Task 8: 提取边界盘点（只读 rime_claude）
 
 **Files:**
-- Create: `F:\soft\00selfmade\fluxphrase\docs\提取边界盘点.md`
+- Create: `F:\soft\00selfmade\fluxphrase\docs\extraction-boundary-audit.md`
 - 只读 inspect: `F:\soft\00selfmade\rime_claude\include\FluxingTextInjector.h` 及其 .cpp、`F:\soft\00selfmade\rime_claude\WeaselServer\ForegroundCapture.h/.cpp`（若存在）、`F:\soft\00selfmade\rime_claude\WeaselUI\FluxingComponents\`、FluxingPhrasesDialog 搜索相关代码
 
 **Interfaces:**
 - Consumes: 无代码依赖（纯调研）。
-- Produces: `docs/提取边界盘点.md`——M2/M3/M4 提取工作的边界依据（v2 §7 M0 项 2；§6 P0 要求记录 Fluxing 对话框实际搜索能力作参照）。
+- Produces: `docs/extraction-boundary-audit.md`——M2/M3/M4 提取工作的边界依据（v2 §7 M0 项 2；§6 P0 要求记录 Fluxing 对话框实际搜索能力作参照）。
 
 纪律：rime_claude **只读**；全仓 grep 会超时，必须用窄路径 + glob 过滤；找不到的文件如实记「未找到」，不编造路径。
 
@@ -2317,7 +2317,7 @@ Get-ChildItem -Path 'F:\soft\00selfmade\rime_claude\WeaselUI\FluxingComponents' 
 
 - [ ] **Step 3: 写盘点文档（结构如下，发现项由 Step 1/2 实读填写）**
 
-`docs\提取边界盘点.md`：
+`docs\extraction-boundary-audit.md`：
 
 ```markdown
 # Fluxing 资产提取边界盘点（M0，只读调研）
@@ -2357,7 +2357,7 @@ Get-ChildItem -Path 'F:\soft\00selfmade\rime_claude\WeaselUI\FluxingComponents' 
 - [ ] **Step 5: 提交**
 
 ```powershell
-git add docs/提取边界盘点.md
+git add docs/extraction-boundary-audit.md
 git commit -m "docs(m0): extraction boundary inventory for text-sender/ui-components/manager-window (read-only evidence)"
 ```
 

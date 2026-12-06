@@ -8,6 +8,10 @@
 
 <p align="center"><sub><a href="README.md">English</a> · <b>简体中文</b></sub></p>
 
+<p align="center">
+  <img src="docs/assets/banner.jpg" width="820" alt="FluxPhrase — 同一句话不必打第二遍：Windows 托盘短语启动器，Alt + . 随叫随到">
+</p>
+
 # FluxPhrase
 
 **同一句话不必打第二遍。一个快捷键，随叫随到。**

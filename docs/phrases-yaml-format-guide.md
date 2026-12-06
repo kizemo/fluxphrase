@@ -58,9 +58,9 @@ struct PipePhrase { std::wstring text; std::wstring category; /*空=无分类*/ 
 
 text 必须是**单行**字符串。任何 `\n`/`\r` 都会破坏条目结构（G6）。FluxPhrase 导入时含换行的文本按 Fluxing 行为解析（残片），导出时 UI 必须提示「多行文本不被 Fluxing 支持」（M2 落实）。
 
-## 7. 超集存储推断（静态；已由 Task 7 闸门实证定案，见 docs/存储方案定案.md）
+## 7. 超集存储推断（静态；已由 Task 7 闸门实证定案，见 docs/storage-design-decision.md）
 
-在 phrases.yaml 中追加 `fluxphrase:` 扩展节（分类表/id/排序/时间戳）会被 G2/G3/G4 机制污染或派生幻影条目 ⇒ **大概率不容忍**（v2 §4.2 静态推断）。注释型扩展加载容忍但保存必丢（G5）⇒ 有损往返无论如何存在，必须在文档与 UI 明示。定案见 `docs/存储方案定案.md`。
+在 phrases.yaml 中追加 `fluxphrase:` 扩展节（分类表/id/排序/时间戳）会被 G2/G3/G4 机制污染或派生幻影条目 ⇒ **大概率不容忍**（v2 §4.2 静态推断）。注释型扩展加载容忍但保存必丢（G5）⇒ 有损往返无论如何存在，必须在文档与 UI 明示。定案见 `docs/storage-design-decision.md`。
 
 ## 8. FluxPhrase 侧口径
 

@@ -66,7 +66,7 @@ M3b handoff §5.3 诚实记录了一个缺口：**Esc 放弃热键修改的路�
 
 - `build/` 整目录被 `.gitignore:1` 命中（本轮 `git check-ignore -v` 证实）⇒ Esc 取证脚本、证据、日志**全部留 scratch 不入库**；本轮 commit 只含 `src/app/src/SettingsDialog.cpp` + 本 handoff。
 - 已入库的 4 张 `reports\m3\m3-t9-*.png` 与 `build\m3-t9-summary.txt`（历史 force-add tracked）对应**修前二进制 `879A1890…`**，**绝不覆盖**；修后 T9 验收由 scratch 39 判据证据（`build\m3-t9-esc-summary.txt` 等）承载。
-- 有意不入库（沿 M3b）：《FluxPhrase 开发计划.md》（用户草稿）+ 7 张 v1 作废截图（`reports\m3\m3-main.png` 等，含别的应用像素）。
+- 有意不入库（沿 M3b）：《FluxPhrase-Development-Plan.md》（用户草稿）+ 7 张 v1 作废截图（`reports\m3\m3-main.png` 等，含别的应用像素）。
 
 ---
 

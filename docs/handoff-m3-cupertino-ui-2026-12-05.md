@@ -73,7 +73,7 @@ FluxPhrase 是一个 Windows 短语上屏工具（托盘常驻＋管理窗口）
 - **Task 7 裁决**：Step 5 双臂判别跳过（handoff-m2 无强制条款）；m1-acceptance 动真实 config 但自带备份＋字节级还原 ⇒ 接受不改脚本；负对照 n1/n2 保留；r1 红＝期望构造错误（Model.cpp:155–158 移动后按显示序重编号 sort=1..N，期望应为 `1,3,2,4`，已订正并重跑绿）；iv 红＝**锁屏环境红**（解锁重跑 ALL_PASS，非 M3 WS_POPUP 激活缺陷）。
 - **Task 8 裁决**：改抓屏脚本不改产品；判据只加严不放松（属主 PID 闸门／置顶／屏幕 BitBlt／DPI 感知）。
 - **Task 9 裁决**：台账被 `.superpowers\sdd\.gitignore:1:*` 命中 ⇒ **台账不进提交**，提交后追加并注明与计划 :834「含台账」原文的差异（沿 M2 §21.20 I 先例）。
-- 用户草稿《FluxPhrase 开发计划.md》**不入库**。
+- 用户草稿《FluxPhrase-Development-Plan.md》**不入库**。
 
 ---
 
@@ -167,6 +167,6 @@ FluxPhrase 是一个 Windows 短语上屏工具（托盘常驻＋管理窗口）
 ## 9. 收口事实
 
 - 收口提交：**单条本地 commit**，含 13 个设计文件＋M3 计划＋11 个已改源码/测试文件＋3 个新源文件（`UiTheme.h`、`SettingsDialog.h`、`SettingsDialog.cpp`）＋v2 证据 PNG（7 个）＋两份证据 txt＋本 handoff 文档。
-- **不含**：用户草稿《FluxPhrase 开发计划.md》；台账（gitignore 命中，提交后追加）；v1 作废截图（留盘不入库）。
+- **不含**：用户草稿《FluxPhrase-Development-Plan.md》；台账（gitignore 命中，提交后追加）；v1 作废截图（留盘不入库）。
 - **不 push**（仓库无远端）。
 - 本文件随该提交入库，故文内不写自身提交号；提交号以 `git -C F:\soft\00selfmade\fluxphrase log -1 --format=%H` 盘上回读为准（同步记入台账收口节）。

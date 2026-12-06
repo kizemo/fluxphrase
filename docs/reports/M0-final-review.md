@@ -12,7 +12,7 @@
 
 ## Checks Performed（本轮实际核验，诚实区分已验证 vs 报告佐证）
 
-1. git 只读核验（本轮）: HEAD=9ff625d07c51100ed1bd7ee76f453637e3ffb85f、branch=m0-phrase-core、rev-list --count=12、12 subjects 与审查包一致、status --porcelain -uall 仅 ?? 用户原稿「FluxPhrase 开发计划.md」（控制器裁决有意不入库）、diff --stat 尾行 126/16094、rime_claude HEAD=70402853d25c11a5176ba83ce887cb763daa3426 未动。
+1. git 只读核验（本轮）: HEAD=9ff625d07c51100ed1bd7ee76f453637e3ffb85f、branch=m0-phrase-core、rev-list --count=12、12 subjects 与审查包一致、status --porcelain -uall 仅 ?? 用户原稿「FluxPhrase-Development-Plan.md」（控制器裁决有意不入库）、diff --stat 尾行 126/16094、rime_claude HEAD=70402853d25c11a5176ba83ce887cb763daa3426 未动。
 2. 本轮全文回读: src/phrase-core/src/FluxingCodec.cpp(137 行)、rime_claude/WeaselServer/PhrasesDialogIPC.cpp:350-488、docs/reports/M0-report.md(100 行)、progress.md:89-99 + Deferred/Parked rollup:98-99。
 3. codec↔rime 逐字兼容全文对照（本轮 read-through）: FluxingCodec.cpp:10-135 ↔ PhrasesDialogIPC.cpp:361-486，YamlTrim/YamlUnquote/Load/Save 函数体逐字一致，仅授权改名（PhrasesDialogIPC::LoadPhrasesFromYaml→LoadFluxingYaml、SavePhrasesToYaml→SaveFluxingYaml、PipePhrase→FluxingPhrase）+ brief 规定的签名续行对齐空白；quirk 逐项保留（兜底 cur.text=trimmedFull :94↔src:445、inPhrase 永不重置、while(pos<=size)+break、BOM strip :39-42、单对剥引号 :19-27、保存不转义、binary|trunc、close→good :133-134↔src:484-485）。Task 2 审查程序化 124/126 精确（progress.md:28）佐证。
 4. 定点 grep 回读（本轮）: Model.cpp:60 return phrases.back() / :107 return categories.back() / :172 return f.good()；FluxingCodec.cpp:134 return f.good()；test_converter.cpp:123 phrases[1] 越界行；test_model.cpp:76 roundtrip 仅 create_time（.code/update_time 在 :71-77 零命中）；test_tolerance_gate.cpp:81 注释过宽；fmt:54 收窄/:61 定案标题/:63 本体旧措辞。
@@ -76,9 +76,9 @@ M5. test/test_tolerance_gate.cpp:81 — G7 注释「引号内首尾空白保留 
 - 证据: 本轮 grep test_tolerance_gate.cpp:81 注释原文 + fmt:54 收窄文本；brief 逐字锁定注释（progress.md:84，M0-report §5.2 O7a「:81 闸门注释为 brief 逐字锁定，不动」）。
 - 延迟理由: doc 侧已闭合，残余为 brief-locked 测试注释，行为另有覆盖。建议授权测试文本波收窄注释。非阻塞。
 
-M6. docs/phrases-yaml-格式说明.md:63 — §7 本体「大概率不容忍（v2 §4.2 静态推断）」旧措辞与 :61 定案标题并存。
+M6. docs/phrases-yaml-format-guide.md:63 — §7 本体「大概率不容忍（v2 §4.2 静态推断）」旧措辞与 :61 定案标题并存。
 - 触发: :61 标题已「已由 Task 7 闸门实证定案」（O7b），:63 本体仍 hedge「静态推断」。
-- 影响: 标题定案/本体 hedge 轻微不一致；定案 verdict 已录于标题 + docs/存储方案定案.md + M0-report §4，本体 hedge 陈旧但非假（静态推断确为原依据，现已实证）。
+- 影响: 标题定案/本体 hedge 轻微不一致；定案 verdict 已录于标题 + docs/storage-design-decision.md + M0-report §4，本体 hedge 陈旧但非假（静态推断确为原依据，现已实证）。
 - 证据: 本轮 grep fmt:61/:63 原文；O7b 裁决明示本体不动（控制器范围，progress.md:93）。
 - 延迟理由: 控制器范围 doc nit，O7b 有意留本体。建议未来授权措辞波 1 行对齐。非阻塞。
 
@@ -111,9 +111,9 @@ M8. .gitignore:6（EOF）— 末尾无换行。
 - T11 Task6 minor×2 去重键+导出序判别夹具 → CLOSED。O2: test_converter.cpp:113-124（同文异类非重复），mutant Converter.cpp:24 删 category_id ⇒ 39/1 FAIL :119/120/122；O3: :126-154 逐位序敏感，四变异体（cat-id-only/cat-name-only/phrase-id-only/phrase-content-only）各 39/1 只命中新夹具。证据 M0-report §5.1 O2/O3 + progress.md:77。
 - T12 Task7 minor① O2 夹具 :123 变异态 UB → DEFER（= Issue M2）。test-only、仅故意变异触发、正确实现 size=2、红判由 :119/120/122 确定性成立（O2 red log 39/1 未崩溃）。rollup 指定修复波候选，非合并阻塞；建议 1 行短路守卫。证据 progress.md:84 + 本轮 test_converter.cpp:123 grep。
 - T13 Task7 minor② G7 内嵌引号声称过宽 → PARTIAL CLOSED + DEFER 残余（= Issue M5）。doc 侧 O7a 已修（fmt:54 收窄）；闸门注释 test_tolerance_gate.cpp:81 brief-locked 不动；内嵌引号行为另由 codec_embedded_quotes_roundtrip（test_fluxing_codec.cpp:95-105）覆盖。残余测试注释留授权波。证据 progress.md:84 + M0-report §5.2 O7a + 本轮 grep。
-- T14 Task7 minor③ §7:61 标题陈旧 → CLOSED。O7b: fmt:61 改「超集存储推断（静态；已由 Task 7 闸门实证定案，见 docs/存储方案定案.md）」。证据 M0-report §5.2 O7b + 本轮 fmt:61 grep。
+- T14 Task7 minor③ §7:61 标题陈旧 → CLOSED。O7b: fmt:61 改「超集存储推断（静态；已由 Task 7 闸门实证定案，见 docs/storage-design-decision.md）」。证据 M0-report §5.2 O7b + 本轮 fmt:61 grep。
 - T15 Task7 minor④ line30 Task2 mutant 存活声称被 O4 supersede → CLOSED。O4 实证（删 :124 判红）取代旧「mutant 全存活」声称；订正见 Task7 complete 行。证据 progress.md:84 + M0-report §5.1 O4。
-- T16 Task8 minor 安装器默认写值未读 → CLOSED。O8: docs/提取边界盘点.md:49 纯插入「（推断：安装器默认写入值未读）」，既有括号不改；只标记不读安装器代码。证据 M0-report §5.2 O8 + progress.md:89。
+- T16 Task8 minor 安装器默认写值未读 → CLOSED。O8: docs/extraction-boundary-audit.md:49 纯插入「（推断：安装器默认写入值未读）」，既有括号不改；只标记不读安装器代码。证据 M0-report §5.2 O8 + progress.md:89。
 - T17 Task9 minor fmt:63 本体旧措辞 → DEFER（= Issue M6）。控制器范围（O7b 裁决本体不动）；定案已录于标题+定案.md+M0-report §4；本体 hedge 陈旧非假。建议未来授权措辞波。证据 progress.md:93 + 本轮 fmt:63 grep。
 - T18 Final-review prep minor M0-report:6 转引「:11/106」不精确 → DEFER（= Issue M7）。trivial，17.14 仅 :106（:11=VS2026 18.7），自标「未回读」。建议可选 :11/106→:106。证据 progress.md:96 + 本轮 M0-report:6 回读。
 
@@ -157,10 +157,10 @@ M1 backlog（需计划修订/偏离授权，非本分支）:
 
 M0 验收五条（v2:228 / M0-report §7 五勾）逐项:
 - [x] ① phrase-core 独立编译通过（R9）— Steps1/3 构建 phrase-core.lib + phrase-core-tests.exe 成功，EXITCODE=0（log:87）。
-- [x] ② 格式说明文档落盘 — docs/phrases-yaml-格式说明.md 68 行，O7a/O7b 措辞收口（fmt:54/:61）。
+- [x] ② 格式说明文档落盘 — docs/phrases-yaml-format-guide.md 68 行，O7a/O7b 措辞收口（fmt:54/:61）。
 - [x] ③ 真实 phrases.yaml 副本往返或诚实记录不存在 — 源 ABSENT⇒[SKIP] 诚实分支（log:15-16，M0-report §6），⚠️W1 待补验。
 - [x] ④ 负对照判别力证明 — 损坏文件 backup+false（Model.cpp:224）+ BOM 变异 35/3 red + O1–O6 各变异体判红（M0-report §5/§5.1）。
-- [x] ⑤ 存储方案定案 — SUPERSET_NOT_TOLERATED（log:84），docs/存储方案定案.md。
+- [x] ⑤ 存储方案定案 — SUPERSET_NOT_TOLERATED（log:84），docs/storage-design-decision.md。
 
 硬闸门（M0 生效）:
 - 搜索 ≤50 ms @ 5,000 条: ✓ 0.860/0.697 ms（≈58× 裕度，log:72-73）。

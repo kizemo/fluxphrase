@@ -3,7 +3,7 @@
 > 文档类型：项目规划 + 设计基线，可直接交给 AI Agent 启动开发
 > 生成日期：2026-12-03
 > 修订：2026-12-03 源码精读订正（phrases.yaml 字段实为 text+category、手写逐行解析器而非 yaml-cpp、AttachThreadInput 备选废弃、导入导出映射改按分类名；均为语言无关事实，C++ 路线不变。订正处见 §0 行7、§2 F5/F11/F15/F16、§3、§4、§6、§9-R1、§13-O1/O2）
-> 取代：`F:\soft\00selfmade\fluxphrase\FluxPhrase 开发计划.md`（原稿保留作历史参考，冲突时以本版为准）
+> 取代：`F:\soft\00selfmade\fluxphrase\FluxPhrase-Development-Plan.md`（原稿保留作历史参考，冲突时以本版为准）
 > 项目代号：FluxPhrase ｜ 仓库建议名：`flux-phrase` ｜ 工作目录：`F:\soft\00selfmade\fluxphrase`
 > 定位：火流猩输入法（Fluxing）配套的**独立 Windows 短语悬浮调取工具**。全局热键唤起分类短语面板，挑选后上屏到当前焦点输入框。后台托盘常驻，不替换、不接管系统输入法。
 > 参考源码仓库（**只读**）：`F:\soft\00selfmade\rime_claude\`（Fluxing = rime/weasel 的 C++ 二次开发分叉）
@@ -114,7 +114,7 @@ Fluxing 已有 `FluxingPhrasesDialog.exe`（独立进程短语对话框，热键
 
 | | Fluxing（phrases.yaml） | FluxPhrase（富模型） |
 |---|---|---|
-| 字段 | text + category（F5；权威 schema 见 `docs/phrases-yaml-格式说明.md`，M0 输出） | id, content, code, category_id, sort, create_time, update_time |
+| 字段 | text + category（F5；权威 schema 见 `docs/phrases-yaml-format-guide.md`，M0 输出） | id, content, code, category_id, sort, create_time, update_time |
 | 分类 | 有：平铺单级分类名（空=无分类）；无排序/时间戳/层级 | 有（category_id, name, sort, parent_id 预留二级） |
 | 位置 | `%AppData%\Fluxing\phrases.yaml` | `%AppData%\FluxPhrase\library.yaml` |
 
@@ -218,7 +218,7 @@ flux-phrase/
 > 原计划 6.5~8.5 天建立在「phrase-core 现成可提」的假设上；实证后提取、共存验证、公开发布打包增加工作量，修订为 **11~17 天**。复用资产抵消了大部分新增 UI 工作量。
 
 ### M0：格式盘点 + phrase-core 提取（2~3 天）
-1. 通读 `PhrasesDialogIPC.cpp` 的 Load/Save 与 `include\FluxingPipeProtocol.h`，输出 `docs/phrases-yaml-格式说明.md`（字段、编码、容错、已知变体）。
+1. 通读 `PhrasesDialogIPC.cpp` 的 Load/Save 与 `include\FluxingPipeProtocol.h`，输出 `docs/phrases-yaml-format-guide.md`（字段、编码、容错、已知变体）。
 2. 盘点 FluxingTextInjector / ForegroundCapture / FluxingComponents 的可提取边界与依赖。
 3. 提取 phrase-core 纯库（模型+YAML+搜索+排序），扩展富模型与导入导出转换器；yaml-cpp vendored。
 4. **超集容忍度验证闸门**（§4.2，自造夹具，不碰真实数据）→ 定存储方案。
@@ -314,7 +314,7 @@ NSIS 安装包（F13 规范）+ 绿色 exe；安装/卸载/升级干净（注册
 1. `flux-phrase` 源码仓库（本工作目录初始化）。
 2. `phrase-core` 独立 C++ 静态库（可回供 Fluxing）。
 3. `FluxPhrase-Setup-x64.exe`（NSIS）+ `FluxPhrase-portable-x64.exe`（绿色）。
-4. `docs/phrases-yaml-格式说明.md`（M0）。
+4. `docs/phrases-yaml-format-guide.md`（M0）。
 5. README.md：定位、与 Fluxing 关系、迁移指南（导入导出步骤+损失说明）、快捷键、兼容矩阵、构建步骤、SmartScreen 说明。
 6. 每里程碑测试报告 `docs/reports/M*-report.md`。
 7. 资源预算实测记录（M5）。
@@ -331,6 +331,17 @@ NSIS 安装包（F13 规范）+ 绿色 exe；安装/卸载/升级干净（注册
 6. 资源预算（§8）是闸门，超标即阻塞，不静默放宽。
 7. 破坏性测试用自造夹具；不碰用户真实短语数据。
 8. 牢记定位：FluxPhrase 是系统级独立短语宿主，与 Fluxing 格式互通，不是输入法、不是文本扩展器。
+9. **仓库内所有文件与目录名一律用纯英文（ASCII）**，不得含中文或其它非 ASCII 字符——GitHub 仓库首页的 README 文件列表会直接显示这些名字，中文名会让英文读者读不懂。文档**正文**可以用中文，但**文件名必须纯英文**。新增或改名文件前先查 §12.1。
+
+### 12.1 文件与文档命名规范（用户裁决，2026-12-07）
+
+GitHub 仓库首页在 README 下方会列出仓库文件树，文件名直接可见。本项目据此定案：
+
+1. **文件名与目录名纯英文**：只用 ASCII 字母、数字、`-`、`_`、`.`。禁止中文、空格、全角符号。
+2. **文档正文语言不限**：正文可中可英；`README.md` 为英文版，`README.zh-CN.md` 为简体中文版，两者结构对齐。
+3. **改名即改引用**：文件改名后，必须同步修正仓库内所有文档对该文件名的引用（含历史台账与计划书），并确认无残留旧名。
+4. **自检命令**：`git -c core.quotepath=false ls-files | Where-Object { $_ -match '[^\x00-\x7F]' }` 输出为空即达标；不加上 `core.quotepath=false` 时 git 会把中文名转义成八进制，掩盖问题。
+5. **例外**：`.superpowers/`（过程产物，gitignored）与 `thirdparty/`（上游 vendored 代码）不在本规范管辖范围。
 
 ---
 

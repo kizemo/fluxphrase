@@ -80,7 +80,7 @@
 - **还原**：精确反向编辑（非 git checkout，避免 autocrlf smudge 破坏字节口径），SHA-256=`E1E36E288FA24545DD79CFF2BAE2DECD206CC6E38E472641787A6166059AEDEB` 与变异前一致，`git diff` 空，门禁复绿 `== 51 tests, 0 failed ==`（task3-restore-green.log，task-3-report.md §6.3）。注：变异跑时 N=51（tray 2 用例 Task 4 才加，现门禁 53）。
 - **本轮真机第二判别力证据**：STEP3 配置反向对照（info ⇒ INFO_PRESENT=True；error ⇒ INFO_PRESENT=False，log:26/29/31），证明配置确实驱动级别标签且重启生效，非恒真断言。
 
-## 7. 验收清单（对照 v2 §7 M1 验收逐项勾选，docs/FluxPhrase-开发计划-v2.md:230-232）
+## 7. 验收清单（对照 v2 §7 M1 验收逐项勾选，docs/fluxphrase-development-plan-v2.md:230-232）
 - [x] **托盘图标/菜单（常驻托盘）**——STEP1 `托盘图标已注册`（Shell_NotifyIcon TRUE）+ 进程常驻 10 分钟（§4-1/§3）；菜单渲染属真机视觉，未取像素证据（见 §8）。
 - [x] **互斥体单实例（二次启动不多开）**——STEP2 退出码 0 + PROCCOUNT=1 + `检测到已有实例` 行（§4-2）；单测 `tray_second_acquire_fails_while_first_holds` / `tray_acquire_succeeds_after_release`（gate:115-118）。
 - [x] **config.yaml 读写（改配置重启生效）**——STEP3 info↔error 反向对照（§4-3/§5）；config 字段往返由单测 config_roundtrip_preserves_fields 等覆盖（gate:10-11）。

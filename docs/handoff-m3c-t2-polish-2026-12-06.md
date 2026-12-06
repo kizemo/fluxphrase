@@ -8,7 +8,7 @@
 
 ## 1. 背景与目标
 
-- 项目代号 **FluxPhrase**：火流猩输入法（Fluxing）配套的独立短语悬浮调取工具。Windows 常驻托盘，全局热键 `Alt + .` 唤起分类短语面板，鼠标/键盘挑中后把短句打到当前输入框；短语库与 Fluxing 原生兼容、一套数据两端复用。产品需求全表见用户草稿 `F:\soft\00selfmade\fluxphrase\FluxPhrase 开发计划.md`（**只读别动**，用户草稿，untracked）。
+- 项目代号 **FluxPhrase**：火流猩输入法（Fluxing）配套的独立短语悬浮调取工具。Windows 常驻托盘，全局热键 `Alt + .` 唤起分类短语面板，鼠标/键盘挑中后把短句打到当前输入框；短语库与 Fluxing 原生兼容、一套数据两端复用。产品需求全表见用户草稿 `F:\soft\00selfmade\fluxphrase\FluxPhrase-Development-Plan.md`（**只读别动**，用户草稿，untracked）。
 - 上一轮交接：`F:\soft\00selfmade\fluxphrase\docs\handoff-m3c-t1-esc-2026-12-06.md`（M3c Task 1：Esc 放弃未提交热键修改；含 §9 Task 16 收口节：T7 验收在修后二进制上重跑）。再上一份 `F:\soft\00selfmade\fluxphrase\docs\handoff-m3b-2026-12-06.md`（14 条裁决 + 13 条工具坑原文）。M3 原始裁决与 18 条工具坑见 `F:\soft\00selfmade\fluxphrase\docs\handoff-m3-cupertino-ui-2026-12-05.md`。
 - **视觉权威规格**：`F:\soft\00selfmade\fluxphrase\docs\design\ui-proposals-2026-12-05\a-cupertino.html`（方案 A · Cupertino 苹果风；同目录 README.md 是 5 套稿件的对比度裁决记录）。本轮「提纯」的所有目标值均取自该文件的 CSS，不是凭感觉调。
 - **本轮任务来源**：用户在上一轮收口时选择「提纯苹果风 UI 并重跑门禁与 T7 验收」（对应上一份 handoff §7.4 留档的待定项：搜索框间距微调 / 下拉自绘 / 卡片阴影）。
@@ -147,7 +147,7 @@
 - 上一份：`F:\soft\00selfmade\fluxphrase\docs\handoff-m3c-t1-esc-2026-12-06.md`（含 §9 Task 16 收口节）
 - 台账：`F:\soft\00selfmade\fluxphrase\.superpowers\sdd\plan-m3-cupertino-ui-2026-12-05\progress.md`（§2 执行日志，Task 17 收口节在本轮追加）
 - 视觉规格：`F:\soft\00selfmade\fluxphrase\docs\design\ui-proposals-2026-12-05\a-cupertino.html` + 同目录 `README.md`
-- 产品需求全表（用户草稿，只读别动）：`F:\soft\00selfmade\fluxphrase\FluxPhrase 开发计划.md`
+- 产品需求全表（用户草稿，只读别动）：`F:\soft\00selfmade\fluxphrase\FluxPhrase-Development-Plan.md`
 - app 日志：`%LOCALAPPDATA%\FluxPhrase\logs\fluxphrase.log`
 
 **复现命令**

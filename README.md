@@ -8,6 +8,10 @@
 
 <p align="center"><sub><b>English</b> · <a href="README.zh-CN.md">简体中文</a></sub></p>
 
+<p align="center">
+  <img src="docs/assets/banner.jpg" width="820" alt="FluxPhrase — Never type the same line twice: a Windows tray phrase launcher summoned with Alt + .">
+</p>
+
 # FluxPhrase
 
 **Stop retyping the same text. Summon it with one keystroke.**

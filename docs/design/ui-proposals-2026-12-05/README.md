@@ -11,7 +11,7 @@
   2. **不要菜单栏**，尤其不要 Windows 风格蓝色顶部栏；**Esc 退出到任务栏托盘**；不需要右上角最小化/关闭等窗口按钮；
   3. **极简**，且必须含 **一版苹果风** 设计稿。
 - 本轮性质：**纯设计**。不改 Win32 源码、不提交 git。稿件是视觉目标，不是实现承诺；落地路线（Win32 自绘 vs WebView2）待用户选定方向后另行评估。
-- 产品真值：`FluxPhrase 开发计划.md`（用户草稿，untracked，只读别动）。
+- 产品真值：`FluxPhrase-Development-Plan.md`（用户草稿，untracked，只读别动）。
 
 ## 2. 产物清单（盘上回读，2026-12-05）
 
@@ -74,5 +74,5 @@
 - 画廊：`F:\soft\00selfmade\fluxphrase\docs\design\ui-proposals-2026-12-05\index.html`
 - M2 交接：`F:\soft\00selfmade\fluxphrase\docs\handoff-m2-2026-12-05.md`
 - M2 台账：`F:\soft\00selfmade\fluxphrase\.superpowers\sdd\plan-m2-manager-window-2026-12-04\progress.md`（§21.20 在 1688–1792 行）
-- 产品真值：`F:\soft\00selfmade\fluxphrase\FluxPhrase 开发计划.md`（只读别动）
+- 产品真值：`F:\soft\00selfmade\fluxphrase\FluxPhrase-Development-Plan.md`（只读别动）
 - M2 关键产物（已核实勿改）：`src\app\src\ManagerWindow.cpp` 56363 B SHA256 `25EE41088CFBF86F3EFAED0DCF1E20CAC237773DDC36C7DA3BA1102AF7DD8467`；`build\Release\FluxPhrase.exe` 678912 B `A19D2110F91BB07222446253A93339ECEC01D5E8ECBB9828249CFCBADF239729`；`build\subtract-evidence-21.20.tsv` 92 条 `578EE7C6836BFB4C32A09A52D1738E0CAAF0650AB68E35F609F0C391AF8BB698`。

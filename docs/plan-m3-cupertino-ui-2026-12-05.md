@@ -20,7 +20,7 @@
 - 不静默丢弃：code 字段、拖拽排序、层级分类、Alt+Up/Down、导入导出预留 ID 1001/1002。DragSort.h/.cpp **零改动**。
 - 布局测试重写保持总数 **120**；新文件无需改 vcxproj（src\*.cpp/*.h 通配）。
 - 无菜单栏、无 Windows 蓝色顶栏、无右上角窗口按钮；Esc 退到托盘（SW_HIDE）；极简苹果风。
-- 收口单条本地 commit（仓库无远端，不 push）；不含用户草稿《FluxPhrase 开发计划.md》。
+- 收口单条本地 commit（仓库无远端，不 push）；不含用户草稿《FluxPhrase-Development-Plan.md》。
 - 台账数字一律盘上回读；结论写进本仓库 docs/。
 
 ## File Structure
@@ -831,7 +831,7 @@ Expected `== 120 tests, 0 failed ==`；exe 哈希变化。
 
 - [ ] **Step 1: handoff-m3** `docs\handoff-m3-cupertino-ui-2026-12-05.md`（背景/目标/进度/下阶段 + 已验证·推断·未验证 + 证据路径 + 本轮工具坑；正文自带完整内容，数字盘上回读）。
 - [ ] **Step 2: 台账** `.superpowers\sdd\plan-m3-cupertino-ui-2026-12-05\progress.md` 收口节盘上回读复核。
-- [ ] **Step 3: 单条本地 commit**（含 13 设计文件 + 计划 + 台账 + src + handoff；不含用户草稿《FluxPhrase 开发计划.md》；不 push）。
+- [ ] **Step 3: 单条本地 commit**（含 13 设计文件 + 计划 + 台账 + src + handoff；不含用户草稿《FluxPhrase-Development-Plan.md》；不 push）。
 - [ ] **Step 4: 回答正文给一句话接力 prompt**（只给全路径指针，不复述 handoff）。
 
 ---

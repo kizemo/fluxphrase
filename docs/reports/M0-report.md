@@ -19,7 +19,7 @@
 
 ## 4. 容忍度闸门（抄输出原文）
 - TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED（build/task9-step3-real-sample.log:84；Step 1 :84 同）
-- 定案：docs/存储方案定案.md
+- 定案：docs/storage-design-decision.md
 
 ## 5. 判别力证明（抄变异测试输出）
 - 变异内容：`src/phrase-core/src/FluxingCodec.cpp:106` BOM 行临时注释为 `// utf8 += "\xEF\xBB\xBF";  // UTF-8 BOM  [MUTATION-TEST temporary]`（git diff 恰 1 行）
@@ -64,7 +64,7 @@
 - 变异：FluxingCodec.cpp:124 删 `appendLine(L"  text: \"" + p.text + L"\"");` 行 ⇒ `== 39 tests, 2 failed ==`，EXITCODE=1；新夹具 FAIL :142（1 checks）+ 连带 codec_roundtrip_bytes_exact FAIL :33/:37（2 checks）（build/task7-o4-mutation-red.log）
 
 **O5 格式说明措辞裁决（不改文件）**
-- 闸门实证 TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED 与静态推断一致 ⇒ docs/phrases-yaml-格式说明.md :6-7（行为已被表征测试锁定）与 :44（§5 标题「闸门夹具 G1–G8 实证」）措辞保留原文，before/after = 不变。
+- 闸门实证 TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED 与静态推断一致 ⇒ docs/phrases-yaml-format-guide.md :6-7（行为已被表征测试锁定）与 :44（§5 标题「闸门夹具 G1–G8 实证」）措辞保留原文，before/after = 不变。
 - §7 :61 标题「待 Task 7 闸门实证定案」按 progress.md:47 裁决明示不在本任务范围，不动（遗留：Task 9 收口时可更新）。**Task 9 收口已按 O7b 更新**（见 §5.2）。
 
 **O6 搜索 guard 对 loaded id-0 分类行**
@@ -74,9 +74,9 @@
 - fresh 夹具下删 guard 行为等价（FindCategory(0)=nullptr），故必须走保存→加载——此即该夹具的判别力设计。
 
 ### 5.2 Task 9 收口文档动作（控制器裁决②，恰三处修复）
-- O7a：docs/phrases-yaml-格式说明.md:54 G7 行中列收窄为「空白保留（Task 7 闸门夹具实证）；内嵌引号剥一对后稳定往返（源码行为，闸门夹具未断言）」——依据：test/test_tolerance_gate.cpp:82-87 夹具只断言空白「 你好 」，未断言内嵌引号；:81 闸门注释为 brief 逐字锁定，不动、不补内嵌引号断言。
-- O7b：同文件 :61 §7 标题改为「超集存储推断（静态；已由 Task 7 闸门实证定案，见 docs/存储方案定案.md）」，本体 :63 不动。
-- O8：docs/提取边界盘点.md:49 在「故默认安装即 %APPDATA%\Fluxing\phrases.yaml」后纯插入「（推断：安装器默认写入值未读）」，既有括号内容不改。
+- O7a：docs/phrases-yaml-format-guide.md:54 G7 行中列收窄为「空白保留（Task 7 闸门夹具实证）；内嵌引号剥一对后稳定往返（源码行为，闸门夹具未断言）」——依据：test/test_tolerance_gate.cpp:82-87 夹具只断言空白「 你好 」，未断言内嵌引号；:81 闸门注释为 brief 逐字锁定，不动、不补内嵌引号断言。
+- O7b：同文件 :61 §7 标题改为「超集存储推断（静态；已由 Task 7 闸门实证定案，见 docs/storage-design-decision.md）」，本体 :63 不动。
+- O8：docs/extraction-boundary-audit.md:49 在「故默认安装即 %APPDATA%\Fluxing\phrases.yaml」后纯插入「（推断：安装器默认写入值未读）」，既有括号内容不改。
 - 本任务无新代码/测试改动（裁决⑥），TDD Evidence = N/A；验证 = brief Steps 1–3 实际运行 + 文档字节级复验。
 
 ## 6. 真实样本往返（Task 9 填写）
@@ -87,10 +87,10 @@
 
 ## 7. 验收清单（对照 v2 §7 M0 验收，Task 9 逐项勾选）
 - [x] phrase-core 独立编译通过（R9）——Task 9 Steps 1/3 构建 phrase-core.lib + phrase-core-tests.exe 成功，EXITCODE=0
-- [x] 格式说明文档落盘（docs/phrases-yaml-格式说明.md）——已落盘，本任务完成 O7a/O7b 措辞收口
+- [x] 格式说明文档落盘（docs/phrases-yaml-format-guide.md）——已落盘，本任务完成 O7a/O7b 措辞收口
 - [x] Fluxing 真实 phrases.yaml 副本导入导出往返无误（或如实记录不存在）——源 ABSENT，如实记录并以自造样本代替，见 §6
 - [x] 负对照判别力证明（损坏文件判红 + BOM 变异判红）——见 §5/§5.1（Task 7 历史证据，引用的 15 个 task7-*.log 本任务回读确认在盘）
-- [x] 存储方案定案（docs/存储方案定案.md）——SUPERSET_NOT_TOLERATED，见 §4
+- [x] 存储方案定案（docs/storage-design-decision.md）——SUPERSET_NOT_TOLERATED，见 §4
 - M0 六项工作（v2 §7）对应（brief Step 4）：项1→Task 2/3，项2→Task 8，项3→Task 1/2/4/5/6，项4→Task 7，项5→Task 2/4/6/7 测试，项6→Task 1。
 
 ## 8. 阻塞与待验证
