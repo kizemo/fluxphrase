@@ -166,14 +166,26 @@ app 侧计时日志实测：`[perf] lib_load_ms=235`、`[perf] list_build_ms=657
 **口径提醒**：面板隐藏不销毁，所以长跑基线是「面板已创建过」那一档（约 58 MB），
 判据只比**增长**、不比绝对值；绝对值预算由 §6.1 的探针负责。
 
-**当前状态：长稳尚无有效结论，24 h 正在用修好的夹具重跑。未回填前不得声称长稳 PASS。**
+**当前状态：短校准 calib4 已给出有效 PASS（面板档 + 5000 条真实库）；24 h 正式跑已于 22:05:41 启动，终值待出。
+未回填前不得声称 24 h 长稳 PASS。**
 
 > 复跑轨迹：`stability-calib`（首轮，暴露爬坡污染，假 FAIL +8.46 MB）
 > → `stability-calib2`（判据已修，但**摘要格式化实参 bug 导致 exit 1、摘要未生成**，
 > CSV 18 行仍可读，稳态约 58.30–58.36 MB）
 > → `stability-calib3`（格式化已修，摘要写出 `增长 0.145 MB ⇒ PASS`，但**该结论作废**，见下）
-> → `stability-calib4`（修夹具 + 显式 `-PanelVisible` 后重跑，通过才放行 24 h）。
-> 工具坑详见交接卡 §7 第 21–24 条。
+> → `stability-calib4`（修夹具 + 显式 `-PanelVisible`，**有效 PASS**）。
+> 工具坑详见交接卡 §7 第 21–25 条。
+
+**calib4 有效终值**（`reports\m5\stability-calib4-summary.txt`，2026-12-07 22:04:27）：
+计划 0.1 h / 间隔 20 s / 预热 1 min / **启动即显示面板：是**；稳态样本 18 个、爬坡 0 个；
+首段均值 61.585 MB → 末段均值 61.719 MB，**增长 0.134 MB ≤ 5 MB ⇒ PASS**；
+稳态峰值 61.828 MB、谷值 61.539 MB、最大单步跃升 0.266 MB；扰动 0 次
+（6 min 跑不满默认 10 min 间隔，属预期）。
+口径核对（盘上回读 app 日志）：`list_build_ms=703 rows=5000`、
+`panel_create_ms=781 win_create_ms=750 first_paint_ms=31`、`hotkey_to_panel_ms=359`
+⇒ **确实是 5000 条真实库 + 面板已创建**，与 calib3 的空壳结论有本质区别。
+注意这 61.6 MB 基线本身就高于 §8 的 50 MB 峰值预算，与 §6.1 探针判红一致；
+长稳判据只比**增长**，不比绝对值，两者不可互相「洗绿」。
 
 **calib3 为什么作废（两个口径缺陷叠加）**：
 
@@ -184,18 +196,26 @@ app 侧计时日志实测：`[perf] lib_load_ms=235`、`[perf] list_build_ms=657
    修法：循环里先算 `$catId = ($i % $CategoryCount) + 1`，再写 `"    category_id: $catId"`。
    另注意脚本只在 `phrases.yaml` 不存在时才生成，**修完必须删掉旧夹具文件**才会重新生成（两份坏夹具已删）。
 2. **面板从未创建**。calib3 整轮工作集只有 13.188–13.406 MB，是托盘常驻档，
-   不是本节约定的「面板已创建后稳态」档（~58 MB）；依赖热键扰动去叫出面板这条路静默失败了。
+   不是本节约定的「面板已创建后稳态」档（~58–62 MB）；依赖热键扰动去叫出面板这条路静默失败了。
    空库 + 无面板的 PASS 没有鉴别力，按「判绿必须问探针真的执行到被测对象了吗」作废。
 
-**修法与放行闸门**：重跑一律显式 `-PanelVisible`（启动即创建面板、随后隐藏），不再靠热键扰动；
-24 h 启动前强制校验最新 app 日志「`rows>0` + 无『解析失败』 + 有 `panel_create_ms`」，三条不全则拒绝启动。
+**修法与放行闸门（含一次误报的订正）**：重跑一律显式 `-PanelVisible`（启动即创建面板、随后隐藏），
+不再靠热键扰动；启动 24 h 前校验 app 日志「`rows>0` + 无『解析失败』 + 有 `panel_create_ms`」。
+**第一版闸门扫了整份日志，被历史文本误报成 BLOCKED**：该脚本原先用固定文件名
+`fluxphrase-stability.log`，产品是**追加写**，于是 21:16 / 21:31 / 21:45 三轮旧失败记录一直在文件里，
+即使本轮 `rows=5000` 也判红。已把日志改成**按轮次分文件**
+（`fluxphrase-stability-<yyyyMMdd-HHmmss>.log`），校验只看最新那份，根治跨轮污染。
 
-**第一次 24 h 启动已主动停掉**（21:52:22，runner pid 578676 / app pid 530064）：它继承的正是空库夹具，
-跑满 24 h 也只会产出无效结论。停止方式即建 `reports\m5\stability-samples.csv.stop`
-（已验证生效，两进程均退出），该标记与坏夹具随后一并可恢复删除。
-重启命令：`tools\m5-stability-run.ps1 -Hours 24 -Detached -PanelVisible`
-（独立夹具 `%TEMP%\fluxphrase-m5-stability-24h`）。终值落 `reports\m5\stability-summary.txt`，
-**出来后回填本节**。
+**24 h 正式跑**：第一次启动（21:52:22，runner pid 578676 / app pid 530064）继承的正是空库夹具，
+已用停止文件主动停掉并确认两进程退出（跑满一天也只会产出无效结论）；停止标记与坏夹具随后一并可恢复删除。
+**第二次启动（22:05:41，runner pid 605540）已通过回读校验**：
+`rowsLast=5000 parseFail=False panelCreated=True`，日志
+`%TEMP%\fluxphrase-m5-stability-24h\fluxphrase-stability-20261207-220543.log`，
+runner 日志 `reports\m5\stability-run-20261207-220541.log`。
+命令：`tools\m5-stability-run.ps1 -Hours 24 -Detached -PanelVisible`（独立夹具，与校准分开）。
+停止方法：新建 `reports\m5\stability-samples.csv.stop`，或 `Stop-Process -Id 605540`。
+CSV 在预热（默认 3 min）结束后才开始落盘，刚启动时文件不存在属正常。
+终值落 `reports\m5\stability-summary.txt`，**出来后回填本节**。
 
 ### 6.5 与 plan §10 验收第 2 条（"闸门要有鉴别力"）的对应
 

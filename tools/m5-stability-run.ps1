@@ -235,7 +235,9 @@ if (-not (Test-Path (Join-Path $FixtureRoot 'phrases.yaml'))) {
 
 # ---------------------------------------------------------------- 启动
 $tag = (Get-Date -Format 'yyyyMMdd-HHmmss')
-$log = Join-Path $FixtureRoot 'fluxphrase-stability.log'
+# 日志按轮次分文件。固定文件名会跨轮追加，旧轮次的「解析失败」等文本会污染本轮的
+# 放行校验（本棒实测误报过一次：夹具已修好、rows=5000，却因历史日志被判 BLOCKED）。
+$log = Join-Path $FixtureRoot ("fluxphrase-stability-{0}.log" -f $tag)
 $oldInstance = $env:FLUXPHRASE_INSTANCE_NAME
 $oldLog = $env:FLUXPHRASE_LOG_PATH
 $oldAutoShow = $env:FLUXPHRASE_AUTO_SHOW
