@@ -1,6 +1,11 @@
 build/
+build-*/
 .vs/
 *.user
 *.aps
+__pycache__/
+*.py[cod]
 test/fixtures/_tmp_*
 test/fixtures/real-phrases-sample.yaml
+site/fluxphrase/*.exe
+site/fluxphrase/download-count.json

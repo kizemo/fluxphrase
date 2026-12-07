@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-read-d0d7de?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E5%BD%93%E5%89%8D-2f6feb?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -69,7 +69,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 ### 直接下载安装包
 
-到 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.0.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
+到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.1.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
 
 ### 从源码构建
 
@@ -131,6 +131,7 @@ FluxPhrase.exe [--data-dir <目录>] [--import <文件>] [--export <文件>] [--
 
 - **仅 Windows，x64 构建。** 界面是手绘 Win32，没有跨平台计划。
 - **不需要账号，不走云端，不带遥测端点。** 短语就是本地一个 YAML 文件；想在多台机器间同步，用你已有的网盘或 Git 同步它即可。
+- **1.1.0** 加固文本上屏：更安全的剪贴板还原、Unicode SendInput、提权与远程会话处理、双语设置，以及可复跑的资源/稳定性测量工具。
 - **1.0.0** 是第一个公开发布版本：短语与分类管理、两种投递方式、全局快捷键、托盘、命令行导入导出、双语界面、开机启动开关、关于页、安装包。
 
 ## 许可证

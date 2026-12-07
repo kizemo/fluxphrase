@@ -1,4 +1,4 @@
-; FluxPhrase 1.0.0 installer (NSIS 3 / Unicode).
+; FluxPhrase 1.1.0 installer (NSIS 3 / Unicode).
 ; - Default install dir: D:\Program Files\FluxPhrase when D: is a fixed
 ;   drive, otherwise $PROGRAMFILES64\FluxPhrase (created if missing).
 ; - Program and user data share the same folder: config.yaml / phrases.yaml are
@@ -12,9 +12,14 @@
 
 Unicode true
 SetCompressor /SOLID lzma
+
+; Release builds may override this to avoid replacing an exe used by a soak test.
+!ifndef FLUXPHRASE_EXE
+!define FLUXPHRASE_EXE "..\build\Release\FluxPhrase.exe"
+!endif
 RequestExecutionLevel admin
 Name "FluxPhrase"
-OutFile "..\release\FluxPhrase-1.0.0-setup.exe"
+OutFile "..\release\FluxPhrase-1.1.0-setup.exe"
 InstallDir "$PROGRAMFILES64\FluxPhrase"
 InstallDirRegKey HKLM "Software\FluxPhrase" "InstallDir"
 
@@ -33,13 +38,13 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-BrandingText "FluxPhrase 1.0.0"
+BrandingText "FluxPhrase 1.1.0"
 ShowInstDetails show
 
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey "ProductName" "FluxPhrase"
-VIAddVersionKey "ProductVersion" "1.0.0"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "ProductVersion" "1.1.0"
+VIAddVersionKey "FileVersion" "1.1.0"
 VIAddVersionKey "FileDescription" "FluxPhrase Setup"
 VIAddVersionKey "CompanyName" "FluxPhrase"
 VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 FluxPhrase"
@@ -67,7 +72,7 @@ Section "FluxPhrase" SecMain
   SetShellVarContext all
   SetOutPath "$INSTDIR"
   SetOverwrite on
-  File "..\build\Release\FluxPhrase.exe"
+  File "${FLUXPHRASE_EXE}"
 
   ; Users may write config.yaml / phrases.yaml next to the exe. SID form works on
   ; every locale; "$INSTDIR" is quoted because the path contains a space.
@@ -79,7 +84,7 @@ Section "FluxPhrase" SecMain
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKLM "Software\FluxPhrase" "InstallDir" "$INSTDIR"
-  WriteRegStr HKLM "Software\FluxPhrase" "Version" "1.0.0"
+  WriteRegStr HKLM "Software\FluxPhrase" "Version" "1.1.0"
 
   ; T25: start with Windows by default (per-user HKCU Run, no admin needed at
   ; logon). The app re-syncs this value from config.yaml on every launch.
@@ -88,7 +93,7 @@ Section "FluxPhrase" SecMain
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
               "DisplayName" "FluxPhrase"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
-              "DisplayVersion" "1.0.0"
+              "DisplayVersion" "1.1.0"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
               "Publisher" "FluxPhrase"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \

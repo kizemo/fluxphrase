@@ -1,4 +1,4 @@
-// FluxPhrase version resource (1.0.0).
+// FluxPhrase version resource (1.1.0).
 // Only VS_VERSION_INFO here; no icon, so the exe icon stays unchanged.
 // Kept pure ASCII with no BOM: the content needs no UTF-8, and rc.exe
 // handles BOM differently across toolchains, while pure ASCII always compiles.
@@ -6,8 +6,8 @@
 #include <windows.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION     1,0,0,0
- PRODUCTVERSION  1,0,0,0
+ FILEVERSION     1,1,0,0
+ PRODUCTVERSION  1,1,0,0
  FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
  FILEFLAGS       0x0L
  FILEOS          VOS_NT_WINDOWS32
@@ -20,11 +20,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "FluxPhrase"
             VALUE "FileDescription",  "FluxPhrase"
-            VALUE "FileVersion",      "1.0.0"
+            VALUE "FileVersion",      "1.1.0"
             VALUE "InternalName",     "FluxPhrase"
             VALUE "OriginalFilename", "FluxPhrase.exe"
             VALUE "ProductName",      "FluxPhrase"
-            VALUE "ProductVersion",   "1.0.0"
+            VALUE "ProductVersion",   "1.1.0"
             VALUE "LegalCopyright",   "Copyright (C) 2026 FluxPhrase"
         END
     END

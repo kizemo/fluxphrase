@@ -1,0 +1,22 @@
+{
+  "version": "1.1.0",
+  "notes": "# FluxPhrase 1.1.0\n\n## Text delivery hardening\n\n- Added a Unicode SendInput channel alongside clipboard paste, including surrogate-pair handling and configurable character delay.\n- Added foreground-target, elevation and remote-session detection with explicit fallback behavior and logs.\n- Fixed same-integrity-level windows being misclassified as elevated targets.\n- Deferred clipboard restoration so slower applications can consume the pasted phrase; restoration is skipped if the user copies something newer.\n- Non-text clipboard content is never overwritten by the elevated-window fallback.\n- Improved search-box text alignment, selected-row highlighting and bilingual settings text.\n\n## Measurement and reliability\n\n- Added optional performance instrumentation for library loading, panel creation, hotkey-to-panel latency, list rebuilding and search filtering.\n- Added repeatable resource-budget and long-running stability probes using isolated fixture data.\n- Fixed the stability fixture generator, steady-state sampling, warmup handling and per-run application logs.\n\n## Verification\n\n- Release build gate: 129 phrase-core tests and 31 text-sender tests, all passing.\n- M4 automated compatibility matrix: 19 cases passing across Notepad, Edge, Chrome, VS Code, Word, Excel, cmd and PowerShell, with positive and negative samples.\n- The installer contains the x64 Release binary with no third-party runtime dependency.\n\n## Known limits\n\n- WeChat, QQ, TIM, Windows Terminal itself, elevated windows, Remote Desktop and raw-input games still require manual verification.\n- The current 5,000-phrase resource probe still exceeds three plan budgets: panel peak working set, first hotkey-to-panel latency and UI search latency. Product optimization is planned separately; this release does not claim those budgets pass.\n- The 24-hour stability run is still in progress at release time. No 24-hour PASS is claimed here.\n- This release publishes a stable online version manifest for future update clients; in-app automatic update is not included yet.\n\n## Install\n\nDownload `FluxPhrase-1.1.0-setup.exe`, run it and follow the installer. Upgrading keeps `config.yaml` and `phrases.yaml`. Uninstalling also keeps those user data files.",
+  "pub_date": "2026-12-07T14:44:21Z",
+  "sha256": "848a7656846c53376e63bac3dc71924a0a496732aa4b71a280b19105ffa6728a",
+  "release_url": "https://www.aiec.fun/fluxphrase/",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://www.aiec.fun/fluxphrase/FluxPhrase-1.1.0-setup.exe",
+      "signature": ""
+    }
+  },
+  "history": [
+    {
+      "version": "1.0.0",
+      "notes": "First public release: phrase and category management, clipboard and SendInput delivery, global hotkey, tray, CLI import/export, bilingual UI, start-with-Windows setting, About tab, and installer.",
+      "pub_date": "2026-12-07T04:31:46Z",
+      "url": "https://www.aiec.fun/fluxphrase/FluxPhrase-1.0.0-setup.exe",
+      "sha256": "dcd2bf279fc591c3823f67b7a7a01d88abfd5ff5c308c4c779e48da8accca5c5"
+    }
+  ]
+}

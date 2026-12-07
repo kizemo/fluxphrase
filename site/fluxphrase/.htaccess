@@ -1,0 +1,5 @@
+# FluxPhrase update-source directory.
+# The current server uses nginx, so this Apache file is documentation/fallback only.
+# Clients and the page append a timestamp to version.json and use cache: no-store.
+# The upload allowlist never sends Python scripts, notes, or counter state.
+DirectoryIndex index.html

@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-reading-2f6feb?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="Simplified Chinese" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E9%98%85%E8%AF%BB-d0d7de?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -63,7 +63,7 @@ Everything lives in one small card with two tabs. **Settings** holds **Injection
 
 ### Download the installer
 
-Get `FluxPhrase-1.0.0-setup.exe` from the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
+Get `FluxPhrase-1.1.0-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
 
 ### Build from source
 
@@ -125,7 +125,8 @@ FluxPhrase.exe [--data-dir <dir>] [--import <file>] [--export <file>] [--help]
 
 - **Windows only, x64 build.** The UI is hand-drawn Win32, so there is no cross-platform story here.
 - **No account, no cloud, no telemetry endpoints.** Phrases are a local YAML file. If you want them on several machines, sync the file with whatever you already use.
-- **Version 1.0.0** is the first public release: phrase and category management, two delivery modes, hotkey, tray, CLI import/export, bilingual UI, a start-with-Windows toggle, an About tab, and an installer.
+- **Version 1.1.0** hardens text delivery with safer clipboard restoration, Unicode SendInput, elevation and remote-session handling, bilingual settings, and repeatable resource/stability measurement tools.
+- **Version 1.0.0** was the first public release: phrase and category management, two delivery modes, hotkey, tray, CLI import/export, bilingual UI, a start-with-Windows toggle, an About tab, and an installer.
 
 ## License
 

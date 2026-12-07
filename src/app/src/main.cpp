@@ -28,7 +28,7 @@ namespace {
 
 // --help 在读配置之前处理，语言只能按系统首选语言二选一（配置里的 language 尚未加载）。
 constexpr wchar_t kUsageZh[] =
-    L"FluxPhrase — 系统级短语宿主（1.0.0：管理器窗口）\r\n"
+    L"FluxPhrase — 系统级短语宿主（1.1.0：管理器窗口）\r\n"
     L"\r\n"
     L"用法:\r\n"
     L"  FluxPhrase.exe                   启动并常驻托盘（单实例；已有实例时静默退出，退出码 0）\r\n"
@@ -41,7 +41,7 @@ constexpr wchar_t kUsageZh[] =
     L"日志: %LOCALAPPDATA%\\FluxPhrase\\logs\\fluxphrase.log\r\n";
 
 constexpr wchar_t kUsageEn[] =
-    L"FluxPhrase - system-wide phrase host (1.0.0: manager window)\r\n"
+    L"FluxPhrase - system-wide phrase host (1.1.0: manager window)\r\n"
     L"\r\n"
     L"Usage:\r\n"
     L"  FluxPhrase.exe                   Start and stay in the tray (single instance; exits\r\n"
