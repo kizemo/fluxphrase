@@ -121,6 +121,7 @@ public static class M5Win {
   [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] p, int size);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, string l);
   [DllImport("user32.dll", EntryPoint="SendMessageW")] static extern IntPtr SendMessageIntPtr(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", SetLastError=true)] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
@@ -132,7 +133,14 @@ public static class M5Win {
 
   public static int InputSize() { return Marshal.SizeOf(typeof(INPUT)); }
 
-  static void Key(ushort vk, bool up) {
+  // 上一次热键投递方式：sendinput=真实键盘注入；wm-hotkey-post=注入被拒收后的回退投递。
+  public static string LastDeliveryMode = "";
+  // SendInput 被拒收时的 Win32 错误码（5 = ERROR_ACCESS_DENIED，锁屏/安全桌面时出现）。
+  public static int LastSendInputError = 0;
+
+  // SendInput 返回实际注入的事件数：锁屏（安全桌面接管输入）时系统拒收，返回 0 且
+  // GetLastError()==ERROR_ACCESS_DENIED(5)。调用方据此判断是否需要回退投递方式。
+  static int Key(ushort vk, bool up) {
     INPUT[] inp = new INPUT[1];
     inp[0].type = 1; // INPUT_KEYBOARD
     inp[0].U.ki.wVk = vk;
@@ -140,16 +148,20 @@ public static class M5Win {
     inp[0].U.ki.dwFlags = up ? 2u : 0u; // KEYEVENTF_KEYUP
     inp[0].U.ki.time = 0;
     inp[0].U.ki.dwExtraInfo = IntPtr.Zero;
-    SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+    uint n = SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+    if (n == 0) LastSendInputError = Marshal.GetLastWin32Error();
+    return (int)n;
   }
 
-  public static void SendCombo(int vk, bool ctrl, bool alt) {
-    if (ctrl) Key(0x11, false);
-    if (alt) Key(0x12, false);
-    Key((ushort)vk, false);
-    Key((ushort)vk, true);
-    if (alt) Key(0x12, true);
-    if (ctrl) Key(0x11, true);
+  public static int SendCombo(int vk, bool ctrl, bool alt) {
+    int sent = 0;
+    if (ctrl) sent += Key(0x11, false);
+    if (alt) sent += Key(0x12, false);
+    sent += Key((ushort)vk, false);
+    sent += Key((ushort)vk, true);
+    if (alt) sent += Key(0x12, true);
+    if (ctrl) sent += Key(0x11, true);
+    return sent;
   }
 
   public static IntPtr FindTopWindow(int pid, string cls) {
@@ -193,9 +205,31 @@ public static class M5Win {
   // 发热键并等待目标窗口可见；返回耗时 ms（-1 超时）。
   // 面板是懒创建的：必须先发热键、再等窗口出现并可见；
   // 反过来（先等窗口出现再发热键）在懒创建口径下会死等。
+  //
+  // 投递方式自适应：
+  //   1) 首选真实键盘注入 SendInput（走系统级 RegisterHotKey 链路，端到端最真实）。
+  //   2) 屏幕锁着时系统会拒收注入（SendInput 返回 0、错误码 5 = ERROR_ACCESS_DENIED，
+  //      输入队列被安全桌面接管），此时回退为向托盘宿主窗口直接 PostMessage(WM_HOTKEY)，
+  //      仍走 app 内同一条 WM_HOTKEY 分支（→ on_toggle_manager_ → ToggleVisible），
+  //      但**不含**「键盘事件 → 系统热键分发」这一段，测量口径需在报告中标注。
   public static long HotkeyToVisible(int pid, string cls, int vk, bool ctrl, bool alt, int timeoutMs) {
     uint t0 = GetTickCount();
-    SendCombo(vk, ctrl, alt);
+    LastDeliveryMode = "";
+    LastSendInputError = 0;
+    int sent = SendCombo(vk, ctrl, alt);
+    if (sent > 0) {
+      LastDeliveryMode = "sendinput";
+    } else {
+      // 注入被拒（锁屏/安全桌面）：回退为直接投递 WM_HOTKEY。
+      IntPtr tray = FindTopWindow(pid, "FluxPhraseTrayHost");
+      if (tray == IntPtr.Zero) {
+        LastDeliveryMode = "sendinput-rejected(no-tray-hwnd)";
+      } else {
+        // TrayHost: WM_HOTKEY 且 wParam == kHotkeyId(1) 才走热键分支。
+        PostMessageW(tray, 0x0312, new IntPtr(1), IntPtr.Zero);
+        LastDeliveryMode = "wm-hotkey-post";
+      }
+    }
     while ((GetTickCount() - t0) < (uint)timeoutMs) {
       IntPtr w = FindTopWindow(pid, cls);
       if (w != IntPtr.Zero && IsWindowVisible(w)) return (long)(GetTickCount() - t0);
@@ -440,9 +474,47 @@ $inputSize = [M5Win]::InputSize()
 Write-Host "== SendInput INPUT 结构体大小 = $inputSize （x64 必须是 40）=="
 
 $tag = (Get-Date -Format 'yyyyMMdd-HHmmss')
-$vk = 0x78  # F9
-$ctrl = $true
-$alt = $true
+
+# 热键必须与夹具 config 里注册的组合**完全一致**：全局热键是系统级唯一资源，
+# 组合被别的进程占用时 RegisterHotKey 直接失败，脚本发的按键唤不起面板，探针会假失败。
+# 这里从 -Hotkey 文本解析出 vk/修饰键，不再写死 F9（写死会让 -Hotkey 参数形同虚设，
+# 也就无法与并行运行的其它实例用不同组合隔离）。
+function Convert-HotkeySpec {
+  param([string]$Text)
+  $parts = @($Text -split '\+' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+  if ($parts.Count -lt 2) { throw "热键格式无效（需形如 Ctrl+Alt+F10）：$Text" }
+  $key = $parts[-1].ToUpperInvariant()
+  $vk = 0
+  if ($key -match '^F([0-9]{1,2})$') {
+    $n = [int]$Matches[1]
+    if ($n -lt 1 -or $n -gt 24) { throw "不支持的功能键：$key" }
+    $vk = 0x70 + ($n - 1)   # VK_F1 = 0x70
+  } else {
+    $code = [int][char]$key[0]
+    $isLetter = ($code -ge 65 -and $code -le 90)
+    $isDigit = ($code -ge 48 -and $code -le 57)
+    if ($key.Length -ne 1 -or (-not $isLetter -and -not $isDigit)) {
+      throw "暂不支持的主键：$key（仅字母/数字/F1-F24）"
+    }
+    $vk = $code
+  }
+  $ctrl = $false
+  $alt = $false
+  foreach ($m in $parts[0..($parts.Count - 2)]) {
+    switch ($m.ToUpperInvariant()) {
+      'CTRL'  { $ctrl = $true }
+      'ALT'   { $alt = $true }
+      default { throw "本探针只支持 Ctrl/Alt 修饰键（Shift/Win 会让投递的按键与注册不一致）：$m" }
+    }
+  }
+  if (-not ($ctrl -or $alt)) { throw "全局热键必须带 Ctrl 或 Alt 修饰键：$Text" }
+  return [pscustomobject]@{ Vk = $vk; Ctrl = $ctrl; Alt = $alt }
+}
+
+$hotkeySpec = Convert-HotkeySpec -Text $Hotkey
+$vk = $hotkeySpec.Vk
+$ctrl = $hotkeySpec.Ctrl
+$alt = $hotkeySpec.Alt
 
 function Invoke-Scenario {
   param(
@@ -523,15 +595,28 @@ function Invoke-Scenario {
       $sampler.Start($proc.Id, 10)
       Start-Sleep -Milliseconds 200
       $ext = [M5Win]::HotkeyToVisible($proc.Id, 'FluxPhraseManagerWindow', $vk, $ctrl, $alt, 10000)
+      $delivery = [M5Win]::LastDeliveryMode
+      $injectErr = [M5Win]::LastSendInputError
       $panel = [M5Win]::FindTopWindow($proc.Id, 'FluxPhraseManagerWindow')
-      if ($panel -eq [IntPtr]::Zero) { throw '热键后面板窗口未创建' }
+      if ($panel -eq [IntPtr]::Zero) {
+        throw ("热键后面板窗口未创建（投递方式={0}；SendInput 错误码={1}；外部测量={2} ms）" -f $delivery, $injectErr, $ext)
+      }
       $appMs = Wait-PerfValue -Path $log -Tag 'hotkey_to_panel_ms' -TimeoutMs 10000
       $out['HotkeyExternalMs'] = $ext
+      $out['HotkeyDeliveryMode'] = $delivery
+      $out['HotkeySendInputError'] = $injectErr
       $out['HotkeyAppMs'] = $appMs
+      $deliveryNote = if ($delivery -eq 'sendinput') {
+        '投递=SendInput 真实键盘注入（端到端，含系统热键分发段）'
+      } elseif ($delivery -eq 'wm-hotkey-post') {
+        '投递=PostMessage(WM_HOTKEY) 回退（**不含**「键盘事件→系统热键分发」段；SendInput 被拒，错误码={0}）' -f $injectErr
+      } else {
+        '投递={0}（SendInput 错误码={1}）' -f $delivery, $injectErr
+      }
       if ($appMs -ge 0) {
         Add-Judge -Name ("hotkey-to-panel (app log, {0} phrases)" -f $Phrases) `
                   -Value $appMs -Threshold $TH.HotkeyMs -Unit 'ms' `
-                  -Note ("外部测量={0} ms（含按键投递+轮询）" -f $ext)
+                  -Note ("外部测量={0} ms（含按键投递+轮询）；{1}" -f $ext, $deliveryNote)
       } else {
         Add-Result -Name ("hotkey-to-panel (app log, {0} phrases)" -f $Phrases) -Verdict 'FAIL' -Value -1 `
                   -Limit ("<= {0} ms" -f $TH.HotkeyMs) -Note '未读到 [perf] hotkey_to_panel_ms'
@@ -603,6 +688,8 @@ function Invoke-Scenario {
       if ($edit -ne [IntPtr]::Zero) { [void][M5Win]::SetSearchText($panel, $edit, 'm5probe') }
       $flt = Wait-PerfValues -Path $log -Tag 'search_filter_ms' -TimeoutMs 8000 -MinCount 1
       $out['HotkeyExternalMs'] = $ext
+      $out['HotkeyDeliveryMode'] = [M5Win]::LastDeliveryMode
+      $out['HotkeySendInputError'] = [M5Win]::LastSendInputError
       $out['HotkeyAppMs'] = $appMs
       $out['SearchFilterMs'] = $flt
       $out['PerfDelayMs'] = $PerfDelayMs
@@ -669,6 +756,11 @@ foreach ($r in $script:Results) {
 [void]$lines.Add(("panel peak private commit MB: {0}" -f $measure['PanelPeakPrivateMB']))
 [void]$lines.Add(("panel peak MB: {0} (samples={1})" -f $measure['PanelPeakMB'], $measure['PanelSampleCount']))
 [void]$lines.Add(("hotkey app ms: {0}；external ms: {1}" -f $measure['HotkeyAppMs'], $measure['HotkeyExternalMs']))
+[void]$lines.Add(("hotkey 投递方式: {0}；SendInput 错误码: {1}" -f $measure['HotkeyDeliveryMode'], $measure['HotkeySendInputError']))
+if ($measure['HotkeyDeliveryMode'] -ne 'sendinput') {
+  [void]$lines.Add('!! 口径提醒：本次热键投递不是真实键盘注入（SendInput 被系统拒收），而是直接向托盘宿主窗口投递 WM_HOTKEY。')
+  [void]$lines.Add('!! 因此 hotkey-to-panel 判据**不含**「键盘事件 → 系统热键分发」这一段的耗时；该段需在解锁屏幕下另跑一次复测。')
+}
 [void]$lines.Add(("lib load ms: {0}" -f $measure['LibLoadMs']))
 [void]$lines.Add(("list build ms (max): {0}；samples: {1}" -f $measure['ListBuildMaxMs'], $measure['ListBuildCount']))
 [void]$lines.Add(("search filter ms: " + (($measure['SearchFilterMs']) -join ', ')))
