@@ -17,7 +17,7 @@ Session::Session(phrasecore::Library initial, std::wstring path)
 
 const phrasecore::Library& Session::library() const { return library_; }
 
-std::vector<const phrasecore::Phrase*> Session::visible() const { return visible_; }
+const std::vector<const phrasecore::Phrase*>& Session::visible() const { return visible_; }
 
 const std::wstring& Session::last_error() const { return last_error_; }
 

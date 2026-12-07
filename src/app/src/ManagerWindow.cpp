@@ -541,13 +541,9 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
 
 bool ManagerWindow::ActivatePhraseAt(int row) {
   if (session_ == nullptr || list_ == nullptr || row < 0) return false;
-  if (row >= ListView_GetItemCount(list_)) return false;
-  LVITEMW item{};
-  item.mask = LVIF_PARAM;
-  item.iItem = row;
-  if (!ListView_GetItem(list_, &item)) return false;
-  const int64_t id = static_cast<int64_t>(item.lParam);
-  const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
+  const auto& rows = session_->visible();
+  if (static_cast<size_t>(row) >= rows.size()) return false;
+  const phrasecore::Phrase* phrase = rows[row];
   if (phrase == nullptr || phrase->content.empty()) {
     if (status_ != nullptr) SetStatusText(status_, Tr(L"这条短语没有可以上屏的内容"));
     return false;
@@ -735,6 +731,25 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_NOTIFY: {
       auto* hdr = reinterpret_cast<NMHDR*>(lp);
       if (hdr == nullptr) return 0;
+      if (hdr->hwndFrom == list_ && hdr->code == LVN_GETDISPINFOW) {
+        // M5 第一棒 A：LVS_OWNERDATA 虚拟列表——控件不存文本/lParam，按行号向 session_->visible() 取。
+        auto* di = reinterpret_cast<NMLVDISPINFOW*>(lp);
+        const int row = di->item.iItem;
+        const phrasecore::Phrase* p = nullptr;
+        if (session_ != nullptr && row >= 0) {
+          const auto& rows = session_->visible();
+          if (static_cast<size_t>(row) < rows.size()) p = rows[row];
+        }
+        if ((di->item.mask & LVIF_TEXT) != 0 && di->item.pszText != nullptr &&
+            di->item.cchTextMax > 0) {
+          const wchar_t* src = (p != nullptr) ? p->content.c_str() : L"";
+          wcsncpy_s(di->item.pszText, di->item.cchTextMax, src, _TRUNCATE);
+        }
+        if ((di->item.mask & LVIF_PARAM) != 0) {
+          di->item.lParam = (p != nullptr) ? static_cast<LPARAM>(p->id) : 0;
+        }
+        return 0;
+      }
       if (hdr->hwndFrom == tree_ && hdr->code == TVN_SELCHANGEDW) {
         if (!syncing_tree_) OnTreeSelection(reinterpret_cast<NMTREEVIEWW*>(lp));
         return 0;
@@ -985,7 +1000,8 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
 
   list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER |
-                              LVS_OWNERDRAWFIXED | LVS_SHOWSELALWAYS | LVS_SINGLESEL,
+                              LVS_OWNERDATA | LVS_OWNERDRAWFIXED | LVS_SHOWSELALWAYS |
+                              LVS_SINGLESEL,
                           0, 0, 0, 0, hwnd, id(kIdList), inst, nullptr);
   if (list_ != nullptr) {
     ListView_SetExtendedListViewStyle(list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -1182,7 +1198,14 @@ void ManagerWindow::DrawListItem(LPDRAWITEMSTRUCT dis) {
   fluxui::DrawLine(dc, rc.left, rc.bottom - 1, rc.right, rc.bottom - 1, fluxui::kRowDivider);
 
   wchar_t text[4096];
-  ListView_GetItemText(list_, static_cast<int>(dis->itemID), 0, text, 4096);
+  text[0] = L'\0';
+  if (session_ != nullptr) {
+    const auto& rows = session_->visible();
+    const int r = static_cast<int>(dis->itemID);
+    if (r >= 0 && static_cast<size_t>(r) < rows.size() && rows[r] != nullptr) {
+      wcsncpy_s(text, rows[r]->content.c_str(), _TRUNCATE);
+    }
+  }
   // 换行→空格，单行省略。
   // Task 19：按用户裁决去掉「N 字」与「双击或 Enter 上屏」两行副文本，
   // 每行只留短语正文，单行在整行内垂直居中（行高见 Layout 的 list_row_height）。
@@ -1386,26 +1409,21 @@ void ManagerWindow::RefreshList() {
   // M5 计时日志（plan §8 归因）：列表重建是搜索响应与冷启动的主要成本。
   const ULONGLONG t_build = GetTickCount64();
   SendMessageW(list_, WM_SETREDRAW, FALSE, 0);
-  ListView_DeleteAllItems(list_);
+  // M5 第一棒 A：虚拟列表只更新行数，不再逐行 InsertItem、不在控件内复制文本。
+  const auto& rows = session_->visible();
+  const int count = static_cast<int>(rows.size());
+  ListView_SetItemCountEx(list_, count, LVSICF_NOINVALIDATEALL);
   // 行号全部作废：悬停态一并清零，否则刷新后按钮会落在凑巧同号的行上。
   hover_row_ = -1;
   hover_edit_btn_ = false;
-  int row = 0;
-  for (const phrasecore::Phrase* p : session_->visible()) {
-    if (p == nullptr) continue;
-    LVITEMW item{};
-    item.mask = LVIF_TEXT | LVIF_PARAM;
-    item.iItem = row;
-    item.pszText = const_cast<LPWSTR>(p->content.c_str());
-    item.lParam = static_cast<LPARAM>(p->id);
-    ListView_InsertItem(list_, &item);  // M3：单列；code 字段保留但不再展示
-    ++row;
-  }
+  // 对齐旧 DeleteAllItems 语义：清选中/焦点，回顶。
+  ListView_SetItemState(list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+  if (count > 0) ListView_EnsureVisible(list_, 0, FALSE);
   SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
   InvalidateRect(list_, nullptr, TRUE);
   LogToApp(logging::Level::kInfo,
            Tr(L"[perf] list_build_ms=") + std::to_wstring(GetTickCount64() - t_build) +
-               Tr(L" rows=") + std::to_wstring(row));
+               Tr(L" rows=") + std::to_wstring(count));
 }
 
 void ManagerWindow::RefreshStatus() {
@@ -1549,27 +1567,22 @@ void ManagerWindow::ShowTreeContextMenu(POINT pt) {
 }
 
 int64_t ManagerWindow::SelectedPhraseId() const {
-  if (list_ == nullptr) return 0;
+  if (list_ == nullptr || session_ == nullptr) return 0;
   const int index = ListView_GetNextItem(list_, -1, LVNI_SELECTED);
   if (index < 0) return 0;
-  LVITEMW item{};
-  item.mask = LVIF_PARAM;
-  item.iItem = index;
-  if (!ListView_GetItem(list_, &item)) return 0;
-  return static_cast<int64_t>(item.lParam);
+  const auto& rows = session_->visible();
+  if (static_cast<size_t>(index) >= rows.size() || rows[index] == nullptr) return 0;
+  return rows[index]->id;
 }
 
 void ManagerWindow::SelectPhrase(int64_t id) {
-  if (list_ == nullptr || id <= 0) return;
-  const int count = ListView_GetItemCount(list_);
-  for (int i = 0; i < count; ++i) {
-    LVITEMW item{};
-    item.mask = LVIF_PARAM;
-    item.iItem = i;
-    if (!ListView_GetItem(list_, &item)) continue;
-    if (static_cast<int64_t>(item.lParam) != id) continue;
-    ListView_SetItemState(list_, i, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-    ListView_EnsureVisible(list_, i, FALSE);
+  if (list_ == nullptr || session_ == nullptr || id <= 0) return;
+  const auto& rows = session_->visible();
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (rows[i] == nullptr || rows[i]->id != id) continue;
+    ListView_SetItemState(list_, static_cast<int>(i), LVIS_SELECTED | LVIS_FOCUSED,
+                          LVIS_SELECTED | LVIS_FOCUSED);
+    ListView_EnsureVisible(list_, static_cast<int>(i), FALSE);
     return;
   }
 }
@@ -1934,12 +1947,12 @@ LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
         }
       } else if (on_row && PtInRect(&br, pt) != FALSE) {
         // 双击与单击同义：都进编辑（列表默认双击 = 上屏，这里不能落回去）。
-        LVITEMW item{};
-        item.mask = LVIF_PARAM;
-        item.iItem = row;
-        if (ListView_GetItem(hwnd, &item) != FALSE) {
-          self->SelectPhrase(static_cast<int64_t>(item.lParam));
-          self->EditPhrase();
+        if (self->session_ != nullptr) {
+          const auto& rows = self->session_->visible();
+          if (row >= 0 && static_cast<size_t>(row) < rows.size() && rows[row] != nullptr) {
+            self->SelectPhrase(rows[row]->id);
+            self->EditPhrase();
+          }
         }
         return 0;
       }
@@ -2098,7 +2111,13 @@ void ManagerWindow::OnListBeginDrag(int i_item, POINT screen_pt) {
     SetDragHint(DragRejectHint(DragReject::kRowUnresolved));
     return;
   }
-  const int64_t id = GetListItemId(list_, anchor);
+  int64_t id = 0;
+  if (session_ != nullptr) {
+    const auto& rows = session_->visible();
+    if (anchor >= 0 && static_cast<size_t>(anchor) < rows.size() && rows[anchor] != nullptr) {
+      id = rows[anchor]->id;
+    }
+  }
   if (id <= 0) {
     SetDragHint(DragRejectHint(DragReject::kRowUnresolved));
     return;
@@ -2184,8 +2203,14 @@ void ManagerWindow::OnDragMouseMove() {
     // 列表拖拽恒在本 scope 桶内裁决（fixup2 F1）：混合视图的行序夹着别的分类，
     // 异类行按未命中处理，落点与插入线只认同分类行。
     drag_same_scope_ = true;
-    const int64_t hit_id =
-        probe.hit_index >= 0 ? GetListItemId(list_, probe.hit_index) : 0;
+    int64_t hit_id = 0;
+    if (session_ != nullptr && probe.hit_index >= 0) {
+      const auto& rows = session_->visible();
+      if (static_cast<size_t>(probe.hit_index) < rows.size() &&
+          rows[probe.hit_index] != nullptr) {
+        hit_id = rows[probe.hit_index]->id;
+      }
+    }
     const ListDropTarget previous{drag_insert_index_, drag_mark_row_, drag_mark_after_};
     const ListDropTarget target =
         ResolveListDropTarget(probe, hit_id, client.y, drag_scope_ids_,

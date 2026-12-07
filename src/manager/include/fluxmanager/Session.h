@@ -15,7 +15,7 @@ class Session {
   Session(phrasecore::Library initial, std::wstring path);
 
   const phrasecore::Library& library() const;          // 只读快照引用
-  std::vector<const phrasecore::Phrase*> visible() const;  // 当前可见短语（指针指向 library()）
+  const std::vector<const phrasecore::Phrase*>& visible() const;  // 当前可见短语（指针指向 library()）
   const std::wstring& last_error() const;              // 最近一次错误（成功路径不清空亦可）
 
   void SetSaveFn(SaveFn fn);                           // 供测试注入失败
