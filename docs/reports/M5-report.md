@@ -166,14 +166,36 @@ app 侧计时日志实测：`[perf] lib_load_ms=235`、`[perf] list_build_ms=657
 **口径提醒**：面板隐藏不销毁，所以长跑基线是「面板已创建过」那一档（约 58 MB），
 判据只比**增长**、不比绝对值；绝对值预算由 §6.1 的探针负责。
 
-校准复跑与 24 h 长跑的最终数字见
-`reports\m5\stability-calib3-summary.txt` 与 `reports\m5\stability-summary.txt`
-（本棒收口时仍在跑，终值由下一棒或长稳结束后回填；**未回填前不得声称长稳 PASS**）。
+**当前状态：长稳尚无有效结论，24 h 正在用修好的夹具重跑。未回填前不得声称长稳 PASS。**
 
-> 复跑轨迹：`stability-calib`（首轮，暴露爬坡污染）→ `stability-calib2`（判据已修，
-> 但**摘要格式化实参 bug 导致 exit 1、摘要未生成**，CSV 18 行仍可读，稳态约 58.30–58.36 MB）
-> → `stability-calib3`（格式化已修，语法自检 + 冒烟通过后重跑）。
-> 工具坑详见交接卡 §7 第 21–23 条。
+> 复跑轨迹：`stability-calib`（首轮，暴露爬坡污染，假 FAIL +8.46 MB）
+> → `stability-calib2`（判据已修，但**摘要格式化实参 bug 导致 exit 1、摘要未生成**，
+> CSV 18 行仍可读，稳态约 58.30–58.36 MB）
+> → `stability-calib3`（格式化已修，摘要写出 `增长 0.145 MB ⇒ PASS`，但**该结论作废**，见下）
+> → `stability-calib4`（修夹具 + 显式 `-PanelVisible` 后重跑，通过才放行 24 h）。
+> 工具坑详见交接卡 §7 第 21–24 条。
+
+**calib3 为什么作废（两个口径缺陷叠加）**：
+
+1. **夹具短语库是坏的，产品回退空库**。`m5-stability-run.ps1:223` 原为
+   `[void]$sb.AppendLine("    category_id: (($i % $CategoryCount) + 1)")`。
+   PowerShell 双引号字符串只展开变量、**不做算术**，落盘的是字面量 `((5 % 8) + 1)` ⇒ YAML 解析失败。
+   产品日志坐实：「短语库解析失败，已备份并回退空库」⇒ **前三轮校准测的都是空库**。
+   修法：循环里先算 `$catId = ($i % $CategoryCount) + 1`，再写 `"    category_id: $catId"`。
+   另注意脚本只在 `phrases.yaml` 不存在时才生成，**修完必须删掉旧夹具文件**才会重新生成（两份坏夹具已删）。
+2. **面板从未创建**。calib3 整轮工作集只有 13.188–13.406 MB，是托盘常驻档，
+   不是本节约定的「面板已创建后稳态」档（~58 MB）；依赖热键扰动去叫出面板这条路静默失败了。
+   空库 + 无面板的 PASS 没有鉴别力，按「判绿必须问探针真的执行到被测对象了吗」作废。
+
+**修法与放行闸门**：重跑一律显式 `-PanelVisible`（启动即创建面板、随后隐藏），不再靠热键扰动；
+24 h 启动前强制校验最新 app 日志「`rows>0` + 无『解析失败』 + 有 `panel_create_ms`」，三条不全则拒绝启动。
+
+**第一次 24 h 启动已主动停掉**（21:52:22，runner pid 578676 / app pid 530064）：它继承的正是空库夹具，
+跑满 24 h 也只会产出无效结论。停止方式即建 `reports\m5\stability-samples.csv.stop`
+（已验证生效，两进程均退出），该标记与坏夹具随后一并可恢复删除。
+重启命令：`tools\m5-stability-run.ps1 -Hours 24 -Detached -PanelVisible`
+（独立夹具 `%TEMP%\fluxphrase-m5-stability-24h`）。终值落 `reports\m5\stability-summary.txt`，
+**出来后回填本节**。
 
 ### 6.5 与 plan §10 验收第 2 条（"闸门要有鉴别力"）的对应
 

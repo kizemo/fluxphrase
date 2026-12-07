@@ -217,10 +217,14 @@ if (-not (Test-Path (Join-Path $FixtureRoot 'phrases.yaml'))) {
   [void]$sb.AppendLine('phrases:')
   $id = $CategoryCount + 1
   for ($i = 1; $i -le $PhraseCount; $i++) {
+    # 注意：算术表达式必须先在字符串外求值。写成 "category_id: (($i % $CategoryCount) + 1)"
+    # 只会展开变量、留下 ((5 % 8) + 1) 这种字面量，YAML 解析失败 ⇒ 产品回退空库，
+    # 长稳就变成在测「空库托盘常驻」而不是真实数据（本棒实测踩到）。
+    $catId = ($i % $CategoryCount) + 1
     [void]$sb.AppendLine("  - id: $id")
     [void]$sb.AppendLine("    content: m5probe-$i phrase content $i")
     [void]$sb.AppendLine("    code: m5-$i")
-    [void]$sb.AppendLine("    category_id: (($i % $CategoryCount) + 1)")
+    [void]$sb.AppendLine("    category_id: $catId")
     [void]$sb.AppendLine("    sort: $i")
     [void]$sb.AppendLine('    create_time: 0')
     [void]$sb.AppendLine('    update_time: 0')
