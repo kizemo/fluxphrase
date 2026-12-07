@@ -113,20 +113,43 @@ public static class M5Stab {
     return ws;
   }
 
-  static void Key(ushort vk, bool up) {
+  // SendInput 返回实际注入的事件数：屏幕锁着时（安全桌面接管输入队列）系统拒收，
+  // 返回 0 且 GetLastError()==ERROR_ACCESS_DENIED(5)。调用方据此决定是否回退投递方式。
+  public static int LastSendInputError = 0;
+
+  static int Key(ushort vk, bool up) {
     INPUT[] inp = new INPUT[1];
     inp[0].type = 1;
     inp[0].U.ki.wVk = vk;
     inp[0].U.ki.dwFlags = up ? 2u : 0u;
-    SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+    uint n = SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+    if (n == 0) LastSendInputError = Marshal.GetLastWin32Error();
+    return (int)n;
   }
-  public static void SendCombo(int vk, bool ctrl, bool alt) {
-    if (ctrl) Key(0x11, false);
-    if (alt) Key(0x12, false);
-    Key((ushort)vk, false);
-    Key((ushort)vk, true);
-    if (alt) Key(0x12, true);
-    if (ctrl) Key(0x11, true);
+  public static int SendCombo(int vk, bool ctrl, bool alt) {
+    int sent = 0;
+    if (ctrl) sent += Key(0x11, false);
+    if (alt) sent += Key(0x12, false);
+    sent += Key((ushort)vk, false);
+    sent += Key((ushort)vk, true);
+    if (alt) sent += Key(0x12, true);
+    if (ctrl) sent += Key(0x11, true);
+    return sent;
+  }
+
+  [DllImport("user32.dll", SetLastError=true)] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+
+  // 投递热键：优先真实键盘注入；被系统拒收（锁屏）时回退为直接向托盘宿主窗口投递 WM_HOTKEY。
+  // TrayHost 只有在 WM_HOTKEY 且 wParam == kHotkeyId(1) 时才走热键分支（src/app/src/TrayHost.cpp）。
+  // 回退口径仍走 app 内同一条分支，但**不含**「键盘事件 → 系统热键分发」这一段（读数时需标注）。
+  public static string HotkeyDelivery(int pid, int vk, bool ctrl, bool alt) {
+    LastSendInputError = 0;
+    int sent = SendCombo(vk, ctrl, alt);
+    if (sent > 0) return "sendinput";
+    IntPtr tray = FindTopWindow(pid, "FluxPhraseTrayHost");
+    if (tray == IntPtr.Zero) return "sendinput-rejected(no-tray-hwnd)";
+    PostMessageW(tray, 0x0312, new IntPtr(1), IntPtr.Zero);
+    return "wm-hotkey-post";
   }
   public static IntPtr FindTopWindow(int pid, string cls) {
     IntPtr found = IntPtr.Zero;
@@ -164,11 +187,50 @@ public static class M5Stab {
 }
 '@
 
+# ---------------------------------------------------------------- 热键解析
+# 扰动必须发**夹具 config 里注册的那个组合**：全局热键是系统级唯一资源，
+# 发错组合要么唤不起面板（假扰动 ⇒ 长稳测不到生命周期泄漏），要么**唤起别的实例**
+# （污染别人的长稳）。旧实现写死 0x78(F9)+Ctrl+Alt，与 -Hotkey 无关 ⇒ 改为从参数解析。
+function Convert-HotkeySpec {
+  param([string]$Text)
+  $parts = @($Text -split '\+' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+  if ($parts.Count -lt 2) { throw "热键格式无效（需形如 Ctrl+Alt+F11）：$Text" }
+  $key = $parts[-1].ToUpperInvariant()
+  $vk = 0
+  if ($key -match '^F([0-9]{1,2})$') {
+    $n = [int]$Matches[1]
+    if ($n -lt 1 -or $n -gt 24) { throw "不支持的功能键：$key" }
+    $vk = 0x70 + ($n - 1)
+  } else {
+    $code = [int][char]$key[0]
+    $isLetter = ($code -ge 65 -and $code -le 90)
+    $isDigit = ($code -ge 48 -and $code -le 57)
+    if ($key.Length -ne 1 -or (-not $isLetter -and -not $isDigit)) { throw "暂不支持的主键：$key（仅字母/数字/F1-F24）" }
+    $vk = $code
+  }
+  $ctrl = $false
+  $alt = $false
+  foreach ($m in $parts[0..($parts.Count - 2)]) {
+    switch ($m.ToUpperInvariant()) {
+      'CTRL' { $ctrl = $true }
+      'ALT'  { $alt = $true }
+      default { throw "本长稳工具只支持 Ctrl/Alt 修饰键：$m" }
+    }
+  }
+  if (-not ($ctrl -or $alt)) { throw "全局热键必须带 Ctrl 或 Alt 修饰键：$Text" }
+  return [pscustomobject]@{ Vk = $vk; Ctrl = $ctrl; Alt = $alt }
+}
+$hkSpec = Convert-HotkeySpec -Text $Hotkey
+$script:DeliveryModes = @{}
+
 # 一次面板生命周期扰动：唤起 -> 搜索 -> 清空 -> 隐藏。
 # 热键之后必须重新枚举窗口：懒创建口径下面板 HWND 此前并不存在。
+# 投递方式自适应：真实键盘注入优先；屏幕锁着（SendInput 被系统拒收，错误码 5）时
+# 回退为直接向托盘宿主窗口投递 WM_HOTKEY —— 仍走 app 内同一条热键分支。
 function Invoke-Perturbation {
   param($Proc, [ref]$PanelRef)
-  [void][M5Stab]::SendCombo(0x78, $true, $true)
+  $mode = [M5Stab]::HotkeyDelivery($Proc.Id, $hkSpec.Vk, $hkSpec.Ctrl, $hkSpec.Alt)
+  $script:DeliveryModes[$mode] = 1 + [int]$script:DeliveryModes[$mode]
   Start-Sleep -Milliseconds 600
   $h = [M5Stab]::FindTopWindow($Proc.Id, 'FluxPhraseManagerWindow')
   if ($h -ne [IntPtr]::Zero) { $PanelRef.Value = $h }
@@ -325,6 +387,21 @@ $verdict = if ($vals.Count -lt 2) { 'INSUFFICIENT' } elseif ($growth -le 5.0) { 
 $lastSeg = $vals.Count - $seg
 $firstR = [Math]::Round($first, 3)
 $lastR = [Math]::Round($last, 3)
+# 鉴别力：app 日志里 hotkey_to_panel_ms 的条数 = 热键真的到达 app 的次数（扰动不是假扰动）。
+# 日志可能是 UTF-16LE / 带 BOM 的 UTF-8 / 无 BOM UTF-8，按 BOM 判别后再统计。
+$appHotkeyHits = 0
+if (Test-Path $log) {
+  $bytes = [IO.File]::ReadAllBytes($log)
+  $logText = if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+    [Text.Encoding]::Unicode.GetString($bytes)
+  } elseif ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+    [Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3)
+  } else {
+    [Text.Encoding]::UTF8.GetString($bytes)
+  }
+  $appHotkeyHits = ([regex]::Matches($logText, 'hotkey_to_panel_ms=')).Count
+}
+$modeText = (@($script:DeliveryModes.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ')
 $summary = @(
   ("M5 长稳测试结论 {0}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
   ("计划时长: {0} h；采样间隔: {1} s；预热: {2} min；启动即显示面板: {3}" -f $Hours, $IntervalSeconds, $WarmupMinutes, $(if ($PanelVisible) { '是' } else { '否（托盘常驻口径）' }))
@@ -334,6 +411,8 @@ $summary = @(
   ("增长: {0} MB   阈值: <= 5 MB   判定: {1}" -f $growth, $verdict)
   ("稳态峰值: {0} MB；稳态谷值: {1} MB；最大单步跃升: {2} MB" -f $peak, $trough, $maxStep)
   ("扰动次数(稳态): {0}" -f @($steady | Where-Object { $_.Act -eq 1 }).Count)
+  ("扰动投递方式: {0}（sendinput=真实键盘注入；wm-hotkey-post=锁屏下回退直投 WM_HOTKEY，不含系统热键分发段）" -f $modeText)
+  ("app 日志确认的热键命中数: {0}（= 热键真的到达 app 的次数；为 0 说明扰动是假扰动）" -f $appHotkeyHits)
   ("CSV: {0}" -f $CsvPath)
 )
 [IO.File]::WriteAllLines($SummaryPath, $summary, [Text.UTF8Encoding]::new($false))
