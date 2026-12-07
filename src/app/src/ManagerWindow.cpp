@@ -25,6 +25,10 @@ namespace fluxphrase::app {
 
 namespace {
 
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
+
 constexpr wchar_t kWindowClass[] = L"FluxPhraseManagerWindow";
 // 双击上屏的解耦消息。comctl32 在自己的鼠标帧内派发 NM_DBLCLK；在通知栈上直接切前台
 // 并泵消息，剩余鼠标/重绘消息会被重入派回 ListView（排查期间观测到过 AppCrash）。
@@ -495,13 +499,18 @@ bool ManagerWindow::DeliverText(const std::wstring& text) {
   // 这里最多等 250ms 让宿主的输入焦点落回子控件；等不到（宿主没有子级输入框、
   // 或焦点由宿主自行管理）就按旧行为直接注入，不改变既有语义。
   WaitForInputFocus(host, 250);
-  std::wstring used;
-  if (!SendTextToForeground(text, inject_mode_, &used)) {
+  const SendResult result = SendTextToForeground(text, inject_mode_, sendinput_delay_ms_);
+  if (!result.ok) {
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
-    if (status_ != nullptr) SetStatusText(status_, Tr(L"上屏失败：无法写入宿主窗口"));
+    if (status_ != nullptr) {
+      SetStatusText(status_,
+                    result.message.empty() ? Tr(L"上屏失败：无法写入宿主窗口") : result.message);
+    }
     return false;
   }
+  // 降级（剪贴板非文本 / 提权窗口 / 粘贴失败）也给用户一句说明，别静默换通道。
+  if (!result.message.empty() && status_ != nullptr) SetStatusText(status_, result.message);
   return true;
 }
 
@@ -898,12 +907,15 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
   };
 
   // M3：搜索框平铺无边框；左边距给放大镜留位，圆角 region 在 Layout() 里随尺寸设置。
+  // M4：改用多行 EDIT。单行 EDIT 不处理 EM_SETRECT（微软文档：该消息只被多行编辑框处理），
+  // 排版矩形（左边距 + 垂直位置）只有多行 EDIT 才能精确控制。
+  // 代价：回车会插入换行 ⇒ SearchSubclassProc 拦掉；超宽文本由排版矩形裁剪（不换行）。
   search_ = CreateWindowExW(0, L"EDIT", L"",
-                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 0, 0, hwnd,
+                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE, 0, 0, 0, 0, hwnd,
                             id(kIdSearch), inst, nullptr);
   if (search_ != nullptr) {
     SendMessageW(search_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(Tr(L"搜索短语")));
-    SendMessageW(search_, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(Scale(31, dpi_), 0));
+    UpdateSearchTextMetrics();
     search_proc_ = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(search_, GWLP_WNDPROC,
                           reinterpret_cast<LONG_PTR>(&ManagerWindow::SearchSubclassProc)));
@@ -1013,6 +1025,36 @@ void ManagerWindow::ApplyFont() {
   for (HWND kid : kids) {
     if (kid != nullptr) SendMessageW(kid, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
   }
+  UpdateSearchTextMetrics();
+}
+
+// 搜索框是多行 EDIT：排版矩形（formatting rectangle）决定文字绘制区域，
+// 只有多行 EDIT 才会处理 EM_SETRECT（微软文档：该消息只被多行编辑框处理）。
+// left = 放大镜图标宽 + 呼吸位 ⇒ 左侧文字边距；top = (高 - 字体行高)/2 ⇒ 垂直居中。
+// right 远大于客户区宽度 ⇒ 长文本不折行（折行位置由排版矩形决定）。
+void ManagerWindow::UpdateSearchTextMetrics() {
+  if (search_ == nullptr) return;
+  RECT client{};
+  if (!GetClientRect(search_, &client)) return;
+  const int width = client.right - client.left;
+  const int height = client.bottom - client.top;
+  if (width <= 0 || height <= 0) return;
+  HDC dc = GetDC(search_);
+  if (dc == nullptr) return;
+  HFONT font = reinterpret_cast<HFONT>(SendMessageW(search_, WM_GETFONT, 0, 0));
+  HGDIOBJ old_font = font != nullptr ? SelectObject(dc, font) : nullptr;
+  TEXTMETRICW tm{};
+  const bool measured = GetTextMetricsW(dc, &tm) != FALSE;
+  if (old_font != nullptr) SelectObject(dc, old_font);
+  ReleaseDC(search_, dc);
+  if (!measured || tm.tmHeight <= 0) return;
+  const int top = (height - tm.tmHeight) / 2;
+  // 左边距：放大镜图标占 10~24px，文字从 34px 起（图标 + 呼吸位）。
+  // right 远大于客户区宽度：折行位置由排版矩形决定，right 够大就不会折行。
+  const int left = Scale(34, dpi_);
+  RECT text_rect{left, top, width + 2048, top + tm.tmHeight};
+  // wParam 必须为 0（普通编辑框按绝对坐标处理 lParam 的 RECT）。
+  SendMessageW(search_, EM_SETRECT, 0, reinterpret_cast<LPARAM>(&text_rect));
 }
 
 void ManagerWindow::Layout() {
@@ -1108,7 +1150,8 @@ void ManagerWindow::DrawListItem(LPDRAWITEMSTRUCT dis) {
   HDC dc = dis->hDC;
   RECT rc = dis->rcItem;
   const bool selected = (dis->itemState & ODS_SELECTED) != 0;
-  HBRUSH bg = CreateSolidBrush(selected ? fluxui::kSelection : fluxui::kWindowBg);
+  // 选中行用浅蓝底（kAccentSoft），文字保持主文字色 ⇒ 醒目又不刺眼。
+  HBRUSH bg = CreateSolidBrush(selected ? fluxui::kAccentSoft : fluxui::kWindowBg);
   FillRect(dc, &rc, bg);
   DeleteObject(bg);
   fluxui::DrawLine(dc, rc.left, rc.bottom - 1, rc.right, rc.bottom - 1, fluxui::kRowDivider);
@@ -1381,6 +1424,14 @@ void ManagerWindow::OnSearchChanged() {
       std::vector<wchar_t> buf(static_cast<size_t>(len) + 1, L'\0');
       GetWindowTextW(search_, buf.data(), len + 1);
       query.assign(buf.data(), static_cast<size_t>(len));
+      // M4：多行 EDIT 可能把粘贴的多行文本带进搜索词，过滤掉 CR/LF。
+      std::wstring cleaned;
+      cleaned.reserve(query.size());
+      for (wchar_t ch : query) {
+        if (ch == L'\r' || ch == L'\n') continue;
+        cleaned.push_back(ch);
+      }
+      query.swap(cleaned);
     }
   }
   if (session_ != nullptr) session_->SetSearch(query);
@@ -1937,11 +1988,19 @@ LRESULT CALLBACK ManagerWindow::SearchSubclassProc(HWND hwnd, UINT msg, WPARAM w
     ShowWindow(self->hwnd_, SW_HIDE);
     return 0;
   }
+  // M4：搜索框改多行 EDIT ⇒ 回车会插入换行，这里吞掉回车并把焦点移到列表，
+  // 保持单行搜索框时代的操作习惯（回车 = 进列表）。
+  // 两处都要拦：WM_KEYDOWN 拦掉默认处理，WM_CHAR 拦掉 TranslateMessage 生成的 '\r'。
+  if (msg == WM_CHAR && wp == 13) return 0;
+  if (self != nullptr && msg == WM_KEYDOWN && wp == VK_RETURN) {
+    self->FocusList();
+    return 0;
+  }
   WNDPROC original = self != nullptr ? self->search_proc_ : nullptr;
   const LRESULT result = original != nullptr ? CallWindowProcW(original, hwnd, msg, wp, lp)
                                              : DefWindowProcW(hwnd, msg, wp, lp);
   if (msg == WM_PAINT && self != nullptr && self->search_icon_font_ != nullptr) {
-    // EDIT 无 ownerdraw：原过程画完后叠加放大镜图标（左边距已在 EM_SETMARGINS 留出）。
+    // EDIT 无 ownerdraw：原过程画完后叠加放大镜图标（左边距已在排版矩形里留出）。
     HDC dc = GetDC(hwnd);
     if (dc != nullptr) {
       RECT rc{};
@@ -1952,6 +2011,11 @@ LRESULT CALLBACK ManagerWindow::SearchSubclassProc(HWND hwnd, UINT msg, WPARAM w
                         fluxui::kTextSecondary);
       ReleaseDC(hwnd, dc);
     }
+  }
+  // 尺寸/字体/DPI 变了 ⇒ 重新算垂直居中的排版矩形。
+  if (self != nullptr &&
+      (msg == WM_SIZE || msg == WM_FONTCHANGE || msg == WM_DPICHANGED)) {
+    self->UpdateSearchTextMetrics();
   }
   return result;
 }

@@ -12,6 +12,8 @@ struct Config {
   LogLevel log_level = LogLevel::kError;    // 正式版默认错误级（spec §204）
   std::wstring hotkey = L"Alt+.";           // M3 消费
   std::wstring inject_mode = L"clipboard";  // M4 消费
+  // 逐字输入（sendinput）时每个字符的延时毫秒（0~100）：防目标应用输入队列被塞爆掉字。
+  int sendinput_delay_ms = 3;
   // 界面语言："auto"（跟随系统，默认）/ "zh-CN" / "en-US"。
   std::wstring language = L"auto";
   bool autostart = true;                    // 开机启动（HKCU Run，默认开启）

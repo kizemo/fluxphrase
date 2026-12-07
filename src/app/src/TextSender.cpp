@@ -1,181 +1,77 @@
 ﻿#include "TextSender.h"
 
-#include <windows.h>
-
-#include <cstring>
-#include <cwctype>
-#include <string>
-#include <vector>
+#include "AppLog.h"
+#include "fluxconfig/I18n.h"
+#include "fluxtextsender/TextSender.h"
 
 namespace fluxphrase::app {
 namespace {
 
-// 剪贴板里只允许出现这些格式才走「粘贴 + 还原」：其余格式（图片/文件/HTML 等）
-// 我们不保证能还原，宁可不碰，直接降级成模拟键入。
-struct ClipboardSnapshot {
-  bool has_text = false;
-  bool has_other = false;
-  std::wstring text;
-};
-
-bool EqualsIgnoreCase(const std::wstring& value, const wchar_t* expected) {
-  size_t i = 0;
-  for (; i < value.size(); ++i) {
-    if (expected[i] == L'\0') return false;
-    if (std::towlower(value[i]) != std::towlower(expected[i])) return false;
+// 降级/失败原因 → 给用户看的一句话（走 Tr()，英文界面自动切英文）。
+std::wstring MessageFor(fluxphrase::textsender::DegradeReason reason, bool degraded) {
+  using fluxphrase::textsender::DegradeReason;
+  switch (reason) {
+    case DegradeReason::kEmptyText:
+      return Tr(L"上屏失败：短语内容为空");
+    case DegradeReason::kNoTarget:
+      return Tr(L"上屏失败：没有拿到前台窗口");
+    case DegradeReason::kSecureDesktop:
+      return Tr(L"上屏失败：当前是系统安全桌面（如管理员确认框），无法上屏");
+    case DegradeReason::kTargetElevated:
+      return Tr(L"目标窗口以管理员身份运行，已把短语复制到剪贴板，请在目标窗口按 Ctrl+V 粘贴");
+    case DegradeReason::kTargetElevatedNonTextClipboard:
+      return Tr(L"目标窗口以管理员身份运行，且剪贴板里是图片/文件等无法还原的内容，已取消上屏以免破坏你的剪贴板");
+    case DegradeReason::kTargetElevatedClipboardBusy:
+      return Tr(L"目标窗口以管理员身份运行，且剪贴板被其它程序占用，已取消上屏");
+    case DegradeReason::kClipboardNonText:
+      return Tr(L"剪贴板里是图片/文件等非文本内容，已改用逐字输入（你的剪贴板没被改动）");
+    case DegradeReason::kClipboardBusy:
+      return Tr(L"剪贴板被其它程序占用，已改用逐字输入");
+    case DegradeReason::kPasteFailed:
+      return Tr(L"粘贴没有成功，已改用逐字输入");
+    case DegradeReason::kSendInputFailed:
+      return Tr(L"上屏失败：逐字输入也没有成功");
+    case DegradeReason::kRemoteSession:
+      return Tr(L"当前是远程桌面会话，上屏可能受影响");
+    case DegradeReason::kNone:
+      break;
   }
-  return expected[i] == L'\0';
-}
-
-bool IsTextFormat(UINT format) {
-  return format == CF_UNICODETEXT || format == CF_TEXT || format == CF_OEMTEXT ||
-         format == CF_LOCALE;
-}
-
-// 剪贴板是独占资源：别的进程短暂持有属正常，重试 10 次（约 100ms）。
-bool OpenClipboardRetry() {
-  for (int attempt = 0; attempt < 10; ++attempt) {
-    if (OpenClipboard(nullptr) != FALSE) return true;
-    Sleep(10);
-  }
-  return false;
-}
-
-bool CaptureClipboard(ClipboardSnapshot* out) {
-  if (out == nullptr) return false;
-  if (!OpenClipboardRetry()) return false;
-  UINT format = EnumClipboardFormats(0);
-  while (format != 0) {
-    if (!IsTextFormat(format)) out->has_other = true;
-    format = EnumClipboardFormats(format);
-  }
-  if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
-    HANDLE handle = GetClipboardData(CF_UNICODETEXT);
-    if (handle != nullptr) {
-      const auto* text = static_cast<const wchar_t*>(GlobalLock(handle));
-      if (text != nullptr) {
-        out->text.assign(text);
-        out->has_text = true;
-        GlobalUnlock(handle);
-      }
-    }
-  }
-  CloseClipboard();
-  return true;
-}
-
-bool WriteClipboardText(const std::wstring& text) {
-  if (!OpenClipboardRetry()) return false;
-  if (!EmptyClipboard()) {
-    CloseClipboard();
-    return false;
-  }
-  const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
-  HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
-  if (mem == nullptr) {
-    CloseClipboard();
-    return false;
-  }
-  void* dst = GlobalLock(mem);
-  if (dst == nullptr) {
-    GlobalFree(mem);
-    CloseClipboard();
-    return false;
-  }
-  std::memcpy(dst, text.c_str(), bytes);
-  GlobalUnlock(mem);
-  if (SetClipboardData(CF_UNICODETEXT, mem) == nullptr) {
-    GlobalFree(mem);  // 成功后所有权归系统，不能再释放
-    CloseClipboard();
-    return false;
-  }
-  CloseClipboard();
-  return true;
-}
-
-void RestoreClipboard(const ClipboardSnapshot& snapshot) {
-  // 调用方已确认捕获时没有非文本格式，这里只需还原文本（或留空）。
-  if (!OpenClipboardRetry()) return;
-  EmptyClipboard();
-  if (snapshot.has_text) {
-    const size_t bytes = (snapshot.text.size() + 1) * sizeof(wchar_t);
-    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
-    if (mem != nullptr) {
-      void* dst = GlobalLock(mem);
-      if (dst != nullptr) {
-        std::memcpy(dst, snapshot.text.c_str(), bytes);
-        GlobalUnlock(mem);
-        if (SetClipboardData(CF_UNICODETEXT, mem) == nullptr) GlobalFree(mem);
-      } else {
-        GlobalFree(mem);
-      }
-    }
-  }
-  CloseClipboard();
-}
-
-bool SendCtrlV() {
-  INPUT input[4]{};
-  input[0].type = INPUT_KEYBOARD;
-  input[0].ki.wVk = VK_CONTROL;
-  input[1].type = INPUT_KEYBOARD;
-  input[1].ki.wVk = 'V';
-  input[2].type = INPUT_KEYBOARD;
-  input[2].ki.wVk = 'V';
-  input[2].ki.dwFlags = KEYEVENTF_KEYUP;
-  input[3].type = INPUT_KEYBOARD;
-  input[3].ki.wVk = VK_CONTROL;
-  input[3].ki.dwFlags = KEYEVENTF_KEYUP;
-  return SendInput(4, input, sizeof(INPUT)) == 4;
-}
-
-bool TypeUnicodeText(const std::wstring& text) {
-  size_t sent = 0;
-  while (sent < text.size()) {
-    INPUT batch[64]{};
-    UINT count = 0;
-    while (sent < text.size() && count + 2 <= 64) {
-      const wchar_t ch = text[sent++];
-      batch[count].type = INPUT_KEYBOARD;
-      batch[count].ki.wScan = ch;
-      batch[count].ki.dwFlags = KEYEVENTF_UNICODE;
-      ++count;
-      batch[count] = batch[count - 1];
-      batch[count].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
-      ++count;
-    }
-    if (SendInput(count, batch, sizeof(INPUT)) != count) return false;
-    Sleep(1);
-  }
-  return true;
+  if (degraded) return Tr(L"已降级为逐字输入");
+  return std::wstring();
 }
 
 }  // namespace
 
-bool SendTextToForeground(const std::wstring& text, const std::wstring& mode,
-                          std::wstring* used) {
-  if (text.empty()) return false;
+SendResult SendTextToForeground(const std::wstring& text, const std::wstring& mode,
+                                 int sendinput_delay_ms) {
+  SendResult result;
+  const auto outcome = fluxphrase::textsender::SendTextToForeground(text, mode, sendinput_delay_ms);
+  result.ok = outcome.ok;
+  result.channel = fluxphrase::textsender::InjectChannelName(outcome.channel);
+  result.degraded = outcome.degraded;
+  result.manual_paste = outcome.manual_paste;
+  result.reason = fluxphrase::textsender::DegradeReasonName(outcome.reason);
+  result.elapsed_ms = outcome.elapsed_ms;
+  result.message = MessageFor(outcome.reason, outcome.degraded);
 
-  if (!EqualsIgnoreCase(mode, L"sendinput")) {
-    ClipboardSnapshot snapshot;
-    const bool captured = CaptureClipboard(&snapshot);
-    if (captured && !snapshot.has_other && WriteClipboardText(text)) {
-      Sleep(20);  // 让剪贴板写完，再发 Ctrl+V
-      if (SendCtrlV()) {
-        // 目标应用异步处理 WM_PASTE：先留出消费时间再还原，否则可能把旧内容粘回去。
-        Sleep(200);
-        RestoreClipboard(snapshot);
-        if (used != nullptr) *used = L"clipboard";
-        return true;
-      }
-      RestoreClipboard(snapshot);
-    }
+  // 日志：失败记 error，降级记 warn，成功且无降级记 info。
+  std::wstring detail = L"inject: channel=" + result.channel + L" reason=" + result.reason +
+                        L" elapsed_ms=" + std::to_wstring(result.elapsed_ms);
+  if (!outcome.target_class.empty()) detail += L" target_class=" + outcome.target_class;
+  if (!outcome.target_title.empty()) detail += L" target_title=" + outcome.target_title;
+  if (outcome.remote_session) detail += L" remote_session=1";
+  if (!outcome.ok) {
+    LogToApp(logging::Level::kError, detail);
+  } else if (outcome.degraded || outcome.manual_paste) {
+    LogToApp(logging::Level::kWarn, detail);
   } else {
+    LogToApp(logging::Level::kInfo, detail);
   }
+  return result;
+}
 
-  if (!TypeUnicodeText(text)) return false;
-  if (used != nullptr) *used = L"sendinput";
-  return true;
+bool RestorePendingClipboard() {
+  return fluxphrase::textsender::RestorePendingClipboard();
 }
 
 }  // namespace fluxphrase::app

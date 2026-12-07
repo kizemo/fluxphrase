@@ -12,6 +12,10 @@ if (-not (Test-Path $msbuild)) { Write-Host "BLOCKED: MSBuild not found at $msbu
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $exe = Join-Path $repoRoot "build\$Configuration\phrase-core-tests.exe"
 & $exe (Join-Path $repoRoot 'test\fixtures')
+if ($LASTEXITCODE -ne 0) { Write-Host "PHRASE-CORE TESTS FAILED ($LASTEXITCODE)"; exit $LASTEXITCODE }
+$tsExe = Join-Path $repoRoot "build\$Configuration\text-sender-tests.exe"
+& $tsExe
+if ($LASTEXITCODE -ne 0) { Write-Host "TEXT-SENDER TESTS FAILED ($LASTEXITCODE)"; exit $LASTEXITCODE }
 $app = Join-Path $repoRoot "build\$Configuration\FluxPhrase.exe"
 Write-Host "APP: $app (exists=$(Test-Path $app))"
-exit $LASTEXITCODE
+exit 0

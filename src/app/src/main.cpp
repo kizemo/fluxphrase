@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "ManagerWindow.h"
+#include "TextSender.h"
+#include "AppLog.h"
 #include "SettingsDialog.h"
 #include "TrayHost.h"
 #include "fluxconfig/Config.h"
@@ -211,6 +213,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     if (logging::ParseLevel(config::LogLevelName(cfg.log_level), &parsed)) level = parsed;
   }
   logger.Open(logging::DefaultLogPath(), level);
+  fluxphrase::app::SetAppLogger(&logger);  // M4 等模块通过 AppLog.h 写日志
   logger.Write(level, Tr(L"FluxPhrase 启动，单实例已获取"));
 
   // 5) 短语库：缺文件视为空库（不备份、不写盘）；损坏则备份后按空库继续。
@@ -236,6 +239,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
   app::ManagerWindow manager;
   manager.SetSession(&session);
   manager.SetInjectMode(cfg.inject_mode);
+  manager.SetSendInputDelay(cfg.sendinput_delay_ms);
 
   // 7) 托盘宿主 + 消息循环。
   app::TrayHost host;
@@ -304,6 +308,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     if (!cfg_path.empty()) config::SaveConfig(cfg_path, cfg);
     ApplyAutostart(cfg.autostart);
     manager.SetInjectMode(cfg.inject_mode);
+    manager.SetSendInputDelay(cfg.sendinput_delay_ms);
     logging::Level parsed = logging::Level::kError;
     if (logging::ParseLevel(config::LogLevelName(cfg.log_level), &parsed)) logger.SetMinLevel(parsed);
   };
@@ -340,5 +345,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
 
   const int rc = host.Run();
   logger.Write(level, Tr(L"FluxPhrase 退出"));
+  fluxphrase::app::RestorePendingClipboard();  // 提权窗口手动粘贴暂存的原剪贴板，在此还原
   return rc;
 }

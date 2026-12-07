@@ -33,6 +33,9 @@ class ManagerWindow {
   // config.yaml 的 inject_mode："clipboard"（默认）/ "sendinput"。
   void SetInjectMode(std::wstring mode) { inject_mode_ = std::move(mode); }
 
+  // 逐字输入（sendinput）时每个字符的延时毫秒（0~100）。
+  void SetSendInputDelay(int ms) { sendinput_delay_ms_ = ms; }
+
   // 注册窗口类（幂等）并按需创建窗口，随后显示到前台。失败返回 false 并写 *error。
   bool Show(HINSTANCE instance, std::wstring* error);
 
@@ -61,6 +64,8 @@ class ManagerWindow {
 
   void CreateChildren(HWND hwnd);
   void ApplyFont();
+  // 搜索框：多行 EDIT 的排版矩形（EM_SETRECT）⇒ 文字垂直居中 + 左侧文字边距。
+  void UpdateSearchTextMetrics();
   void Layout();
   void RebuildRegion();  // 圆角 region（WM_SIZE / DPI 变化后重建）
   void RefreshTree();
@@ -177,6 +182,7 @@ class ManagerWindow {
 
   // 上屏簿记。
   std::wstring inject_mode_ = L"clipboard";
+  int sendinput_delay_ms_ = 3;  // 逐字输入每字符延时（M4 速率控制）
   std::wstring hotkey_text_ = L"Alt+.";  // 底栏提示用的全局热键文案
   HWND host_window_ = nullptr;  // 最近一次外部前台窗口
   HWINEVENTHOOK fg_hook_ = nullptr;

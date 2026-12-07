@@ -104,6 +104,7 @@ bool WriteConfigYaml(std::ostream& out, const Config& cfg) {
          << ToUtf8(LogLevelName(cfg.log_level));
   emitter << YAML::Key << "hotkey" << YAML::Value << ToUtf8(cfg.hotkey);
   emitter << YAML::Key << "inject_mode" << YAML::Value << ToUtf8(cfg.inject_mode);
+  emitter << YAML::Key << "sendinput_delay_ms" << YAML::Value << cfg.sendinput_delay_ms;
   emitter << YAML::Key << "language" << YAML::Value << ToUtf8(cfg.language);
   emitter << YAML::Key << "autostart" << YAML::Value << cfg.autostart;
   emitter << YAML::Key << "panel_x" << YAML::Value << cfg.panel_x;
@@ -242,6 +243,15 @@ bool LoadConfig(const std::wstring& path, Config& out) {
     if (root["inject_mode"] && root["inject_mode"].IsScalar()) {
       try {
         tmp.inject_mode = FromUtf8(root["inject_mode"].as<std::string>());
+      } catch (const YAML::Exception&) {
+      }
+    }
+    if (root["sendinput_delay_ms"] && root["sendinput_delay_ms"].IsScalar()) {
+      try {
+        int value = root["sendinput_delay_ms"].as<int>();
+        if (value < 0) value = 0;
+        if (value > 100) value = 100;
+        tmp.sendinput_delay_ms = value;
       } catch (const YAML::Exception&) {
       }
     }
