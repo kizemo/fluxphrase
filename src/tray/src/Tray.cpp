@@ -16,6 +16,20 @@ const wchar_t* const kSingleInstanceMutexName = L"Local\\FluxPhrase.SingleInstan
 
 namespace {
 
+// 单实例互斥体名：默认用 kSingleInstanceMutexName。
+// 环境变量 FLUXPHRASE_INSTANCE_NAME 可指定另一个名字，让测试探针与用户已安装的实例
+// 在同一台机器上并存（未设置时行为完全不变）。
+std::wstring SingleInstanceMutexName() {
+  static const std::wstring name = [] {
+    wchar_t buf[128] = {};
+    const DWORD n = GetEnvironmentVariableW(L"FLUXPHRASE_INSTANCE_NAME", buf, 128);
+    if (n == 0 || n >= 128) return std::wstring(kSingleInstanceMutexName);
+    // "Local" + 分隔符（十六进制转义，避免源码里出现裸反斜杠）+ 名称 + 后缀。
+    return std::wstring(L"Local\x5C") + std::wstring(buf, n) + L".SingleInstance.v1";
+  }();
+  return name;
+}
+
 // 托盘图标 ID 与提示文本。
 constexpr UINT kTrayIconId = 1;
 constexpr int kTrayIconSize = 16;
@@ -62,7 +76,7 @@ bool SingleInstanceGuard::Acquire(std::wstring* error) {
     return true;
   }
 
-  HANDLE h = CreateMutexW(nullptr, TRUE, kSingleInstanceMutexName);
+  HANDLE h = CreateMutexW(nullptr, TRUE, SingleInstanceMutexName().c_str());
   if (h == nullptr) {
     const DWORD err = GetLastError();
     SetError(error, Tr(L"创建单实例互斥体失败"), err);

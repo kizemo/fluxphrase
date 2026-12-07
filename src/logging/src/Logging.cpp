@@ -177,6 +177,13 @@ std::wstring DefaultLogDir() {
 }
 
 std::wstring DefaultLogPath() {
+  // 环境变量 FLUXPHRASE_LOG_PATH：测试探针把日志写进自己的目录，
+  // 避免与用户已安装的实例共用同一个日志文件（未设置时行为完全不变）。
+  {
+    wchar_t buf[1024] = {};
+    const DWORD n = GetEnvironmentVariableW(L"FLUXPHRASE_LOG_PATH", buf, 1024);
+    if (n > 0 && n < 1024) return std::wstring(buf, n);
+  }
   const std::wstring dir = DefaultLogDir();
   if (dir.empty()) return std::wstring();
   // dir 不带尾分隔符（见 DefaultLogDir），这里必须自己补一个，

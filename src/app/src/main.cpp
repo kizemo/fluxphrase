@@ -226,6 +226,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     lib_path = L"phrases.yaml";
   }
   phrasecore::Library library;
+  const ULONGLONG t_lib = GetTickCount64();
   if (GetFileAttributesW(lib_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
     if (!phrasecore::LoadLibrary(lib_path, library)) {
       phrasecore::BackupCorruptFile(lib_path);
@@ -233,6 +234,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
       logger.Write(level, Tr(L"短语库解析失败，已备份并回退空库: ") + lib_path);
     }
   }
+  // M5 计时日志（plan §8 冷启动与搜索响应的归因依据）。
+  logger.Write(logging::Level::kInfo,
+              Tr(L"[perf] lib_load_ms=") + std::to_wstring(GetTickCount64() - t_lib));
   fluxmanager::Session session(library, lib_path);
 
   // 6) 管理器窗口：懒创建；托盘「管理编辑器」/ 双击图标时显示。
@@ -314,9 +318,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
   };
   manager.SetOnOpenSettings(open_settings);
   host.SetOnOpenSettings(open_settings);
-  host.SetOnToggleManager([&manager]() {
+  host.SetOnToggleManager([&manager, &host, &logger]() {
+    const ULONGLONG t0 = host.last_hotkey_tick();
     std::wstring e;
     manager.ToggleVisible(GetModuleHandleW(nullptr), &e);
+    // M5 计时日志（plan §8「热键 → 面板可见」）：默认日志级别 error 不落盘，
+    // 探针把 log_level 调成 info 才看得到。
+    if (t0 != 0) {
+      logger.Write(logging::Level::kInfo,
+                  Tr(L"[perf] hotkey_to_panel_ms=") + std::to_wstring(GetTickCount64() - t0));
+    }
   });
   if (!host.Start(&err)) {
     logger.Write(logging::Level::kError, Tr(L"托盘宿主启动失败: ") + err);
@@ -336,7 +347,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
 
   // 探针可见性：给了 --data-dir 且未要求导入/导出时，启动即显示管理器窗口。
   // Task 7 的 headless 分支（--import/--export）必须优先于此。
-  if (!opts.data_dir.empty() && opts.import_path.empty() && opts.export_path.empty()) {
+  // FLUXPHRASE_AUTO_SHOW=0 可关闭自动显示：探针要测「托盘常驻」口径（面板尚未创建），
+  // 未设置该环境变量时行为与之前完全一致。
+  bool auto_show = true;
+  {
+    wchar_t show_buf[16] = {};
+    const DWORD show_n = ::GetEnvironmentVariableW(L"FLUXPHRASE_AUTO_SHOW", show_buf, 16);
+    if (show_n > 0 && show_buf[0] == L'0') auto_show = false;
+  }
+  if (auto_show && !opts.data_dir.empty() && opts.import_path.empty() && opts.export_path.empty()) {
     std::wstring window_error;
     if (!manager.Show(GetModuleHandleW(nullptr), &window_error)) {
       logger.Write(logging::Level::kError, Tr(L"管理器窗口创建失败: ") + window_error);

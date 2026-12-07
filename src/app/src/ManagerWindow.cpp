@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "AppLog.h"
 #include "CategoryDialog.h"
 #include "DragSort.h"
 #include "PhraseDialog.h"
@@ -30,6 +31,18 @@ namespace {
 #endif
 
 constexpr wchar_t kWindowClass[] = L"FluxPhraseManagerWindow";
+
+// M5 负控钩子：FLUXPHRASE_PERF_DELAY_MS 在计时窗口内注入人为延迟（毫秒）。
+// 用途只有一个——证明性能判据能把「超标」判红（坏样本必须判红，plan §10.2）。
+// 默认未设置 => 行为完全不变。
+void ApplyPerfDelayForNegativeControl() {
+  wchar_t buf[32] = {};
+  const DWORD n = GetEnvironmentVariableW(L"FLUXPHRASE_PERF_DELAY_MS", buf, 32);
+  if (n == 0 || n >= 32) return;
+  int ms = 0;
+  for (DWORD i = 0; i < n && buf[i] >= L'0' && buf[i] <= L'9'; ++i) ms = ms * 10 + (buf[i] - L'0');
+  if (ms > 0) Sleep(static_cast<DWORD>(ms));
+}
 // 双击上屏的解耦消息。comctl32 在自己的鼠标帧内派发 NM_DBLCLK；在通知栈上直接切前台
 // 并泵消息，剩余鼠标/重绘消息会被重入派回 ListView（排查期间观测到过 AppCrash）。
 // 双击只投递本消息，等鼠标帧完整退栈后再真正上屏。
@@ -234,6 +247,10 @@ int ManagerWindow::SystemDpi() const {
 }
 
 bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
+  ApplyPerfDelayForNegativeControl();  // M5 负控钩子（默认无延迟）
+  // M5 归因：面板创建分三段计时（窗体创建含 WM_CREATE 内的树+列表构建 / 首绘 / 合计）。
+  // 计时起点放在负控钩子之后 ⇒ 负控注入的延迟不污染归因数据。
+  const ULONGLONG t_show0 = GetTickCount64();
   if (hwnd_ != nullptr) {
     // 从宿主点回管理器时前台已是自己，缓存里必须留着上一个外部窗口；
     // IsOwnProcessWindow 会挡掉自己，所以这里照记不误。
@@ -289,6 +306,8 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     if (error != nullptr) *error = Tr(L"管理器窗口创建失败");
     return false;
   }
+  // M5 归因：CreateWindowExW 同步触发 WM_CREATE ⇒ 树与列表都在这一步构建。
+  const ULONGLONG t_win = GetTickCount64();
   shadow_.Create(hwnd_, 12);  // M3c Task 4: card drop shadow
   // 弹窗贴在输入宿主的输入框（光标）附近；找不到宿主时回落工作区居中。
   PlaceWindowNearAnchor(w, h);
@@ -297,6 +316,7 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
   NoteExternalForeground(GetForegroundWindow());
   ShowWindow(hwnd_, SW_SHOW);
   UpdateWindow(hwnd_);
+  const ULONGLONG t_paint = GetTickCount64();
   SetForegroundWindow(hwnd_);
   FocusList();  // 同上：默认焦点落在短语列表
   if (g_self == nullptr) g_self = this;
@@ -306,6 +326,11 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
                                &ManagerWindow::OnForegroundEvent, 0, 0,
                                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
   }
+  // M5 归因日志：面板创建三段耗时（窗体构建含列表 / 首绘 / 合计）。
+  LogToApp(logging::Level::kInfo,
+           Tr(L"[perf] panel_create_ms=") + std::to_wstring(t_paint - t_show0) +
+           Tr(L" win_create_ms=") + std::to_wstring(t_win - t_show0) +
+           Tr(L" first_paint_ms=") + std::to_wstring(t_paint - t_win));
   return true;
 }
 
@@ -1358,6 +1383,8 @@ void ManagerWindow::RefreshTree() {
 
 void ManagerWindow::RefreshList() {
   if (list_ == nullptr || session_ == nullptr) return;
+  // M5 计时日志（plan §8 归因）：列表重建是搜索响应与冷启动的主要成本。
+  const ULONGLONG t_build = GetTickCount64();
   SendMessageW(list_, WM_SETREDRAW, FALSE, 0);
   ListView_DeleteAllItems(list_);
   // 行号全部作废：悬停态一并清零，否则刷新后按钮会落在凑巧同号的行上。
@@ -1376,6 +1403,9 @@ void ManagerWindow::RefreshList() {
   }
   SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
   InvalidateRect(list_, nullptr, TRUE);
+  LogToApp(logging::Level::kInfo,
+           Tr(L"[perf] list_build_ms=") + std::to_wstring(GetTickCount64() - t_build) +
+               Tr(L" rows=") + std::to_wstring(row));
 }
 
 void ManagerWindow::RefreshStatus() {
@@ -1434,6 +1464,10 @@ void ManagerWindow::OnSearchChanged() {
       query.swap(cleaned);
     }
   }
+  // M5 计时日志（plan §8「搜索过滤响应 ≤50 ms @5,000 条」）：
+  // 计时范围 = 过滤 + 列表重建 + 状态栏刷新（用户能看到的整段响应）。
+  const ULONGLONG t0 = GetTickCount64();
+  ApplyPerfDelayForNegativeControl();  // M5 负控钩子（默认无延迟）
   if (session_ != nullptr) session_->SetSearch(query);
 
   // M3：菜单栏已撤；搜索态排序禁用改由 ShowListContextMenu 灰化 1104/1105 承担。
@@ -1441,6 +1475,10 @@ void ManagerWindow::OnSearchChanged() {
   RefreshList();
   RefreshEmptyState();
   RefreshStatus();
+  const size_t hits = session_ != nullptr ? session_->visible().size() : 0;
+  LogToApp(logging::Level::kInfo,
+           Tr(L"[perf] search_filter_ms=") + std::to_wstring(GetTickCount64() - t0) +
+               Tr(L" hits=") + std::to_wstring(hits));
 }
 
 void ManagerWindow::OnTreeSelection(NMTREEVIEWW* tv) {

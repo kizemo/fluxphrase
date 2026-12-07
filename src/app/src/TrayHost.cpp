@@ -146,6 +146,8 @@ LRESULT CALLBACK TrayHost::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 LRESULT TrayHost::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (msg == WM_HOTKEY && wp == static_cast<WPARAM>(kHotkeyId)) {
+    // M5：先记时刻再回调，main 用它算「热键 → 面板可见」耗时。
+    last_hotkey_tick_ = GetTickCount64();
     if (on_toggle_manager_) on_toggle_manager_();
     return 0;
   }

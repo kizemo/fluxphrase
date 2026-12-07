@@ -58,6 +58,10 @@ class TrayHost {
   // 当前全局热键是否真的注册成功（被别的程序占用时为 false）。
   bool hotkey_active() const { return hotkey_active_; }
 
+  // 最近一次热键消息被处理时的 GetTickCount64() 时刻；0 = 还没按过热键。
+  // 供 main 测「热键 → 面板可见」耗时（plan §8 的计时日志口径）。
+  ULONGLONG last_hotkey_tick() const { return last_hotkey_tick_; }
+
   // 托盘气泡提醒：全局热键与其它程序冲突 / 未生效。
   void NotifyHotkeyConflict(const std::wstring& hotkey_text);
 
@@ -72,6 +76,7 @@ class TrayHost {
   std::function<void()> on_toggle_manager_;
   std::function<void()> on_open_settings_;
   std::wstring hotkey_text_;    // 当前注册成功的热键文本
+  ULONGLONG last_hotkey_tick_ = 0;  // 热键消息处理时刻（M5 性能计时用）
   bool hotkey_active_ = false;  // 热键是否注册成功
   fluxphrase::tray::TrayIcon tray_;
 };

@@ -1,0 +1,223 @@
+# M5 报告：设置 + 容错 + 稳定性打磨（资源与性能实测部分）
+
+- 项目：FluxPhrase
+- 里程碑：M5（plan v2 §7）
+- 本报告覆盖范围：§8 资源与性能预算硬闸门的**可自动化实测部分** + §10 验收第 8 条
+- 上一棒：M4 文本发送（`docs/reports/M4-report.md`，交接 `docs/handoff-t28-m4-text-sender-2026-12-07.md`）
+- 日期：2026-12-07
+
+---
+
+## 1. 本棒目标
+
+plan v2 §8 把资源占用列为**硬验收闸门**（用户选型标准 = 资源占用最小）：
+
+| 指标 | 目标 | 测量方式（plan） | 本棒覆盖 |
+|---|---|---|---|
+| 空闲常驻工作集 | ≤ 20 MB | 托盘常驻 10 分钟后任务管理器/性能计数器 | ✅ 自动实测（10 min 空闲窗口） |
+| 面板唤起峰值工作集 | ≤ 50 MB | 唤起+搜索操作期间峰值 | ✅ 自动实测 |
+| 分发包体积 | 绿色 exe ≤ 10 MB；安装包 ≤ 15 MB | 产物实测 | ✅ exe 实测；安装包需打包阶段（本棒未打包） |
+| 运行依赖 | 零第三方运行时（VC++ 运行库静态链接或随包） | 干净虚拟机验证 | ✅ PE 导入表静态判定（干净虚拟机项未做） |
+| 热键→面板可见 | ≤ 200 ms | 计时日志 | ✅ 产品侧计时日志 + 端到端实测 |
+| 搜索过滤响应 | ≤ 50 ms @ 5,000 条短语 | 基准夹具 | ✅ UI 端到端实测（另见 §5 口径说明） |
+| 长稳 | 常驻 24h 工作集增长 ≤ 5 MB | 长稳测试 | ⚠️ 本棒只做短时校准 + 启动 24 h 脱离式长跑 |
+
+本棒同时把 M4 未提交的代码先提交保护（`c09cbd4`），再做 M5 插桩，保证里程碑边界清晰。
+
+---
+
+## 2. 已验证事实（产品侧插桩）
+
+为让「热键→面板」与「搜索过滤」能被真实测量，而不是靠外部估算，在产品代码里加了 11 处插桩
+（全部为默认无行为变化的可选路径）：
+
+| 文件:行 | 插桩 | 作用 |
+|---|---|---|
+| `src/tray/src/Tray.cpp:20-25` | `FLUXPHRASE_INSTANCE_NAME` 覆盖单实例互斥体名 | 探针实例与用户已安装实例互不干扰 |
+| `src/logging/src/Logging.cpp:180-184` | `FLUXPHRASE_LOG_PATH` 覆盖日志文件路径 | 探针日志不写用户真实日志目录 |
+| `src/app/src/main.cpp:350-355` | `FLUXPHRASE_AUTO_SHOW=0` 关闭「启动即显示面板」 | 让探针能测 plan §8 的**托盘常驻**口径（面板尚未创建）；放在原 `--data-dir` 自动显示分支之前 |
+| `src/app/src/TrayHost.h:63,79` + `src/app/src/TrayHost.cpp:150` | `last_hotkey_tick()`：记录 WM_HOTKEY 处理时刻 | 热键→面板延迟的起点 |
+| `src/app/src/main.cpp:322,329` | 切换回调后写 INFO 级 `[perf] hotkey_to_panel_ms=N` | 热键→面板延迟的终点与落盘 |
+| `src/app/src/main.cpp:239` | `[perf] lib_load_ms=` | 短语库 yaml 解析耗时（区分「加载」与「建列表」） |
+| `src/app/src/ManagerWindow.cpp:1407` | `[perf] list_build_ms=N rows=M` | 列表重建耗时（**当前主要瓶颈**） |
+| `src/app/src/ManagerWindow.cpp:1480` | `[perf] search_filter_ms=N hits=M` | 搜索端到端耗时（过滤 + 列表重建 + 状态栏） |
+| `src/app/src/ManagerWindow.cpp:331-333` | `[perf] panel_create_ms= / win_create_ms= / first_paint_ms=` | 面板创建三段计时，拆分「建窗口」与「首帧」成本 |
+| `src/app/src/ManagerWindow.cpp:35-40` | `FLUXPHRASE_PERF_DELAY_MS` 在计时窗口内注入人为延迟 | **负控钩子**：证明搜索判据在真实路径上能判红 |
+| `src/app/src/ManagerWindow.cpp:250`（`Show()`）与 `:1470`（`OnSearchChanged()`） | 负控钩子调用点 | 覆盖「唤起」与「搜索」两条路径 |
+
+未设置任何环境变量时，行为与 M4 提交 `c09cbd4` 完全一致（默认路径未改）；所有计时日志为 INFO 级，不影响默认使用。
+
+---
+
+## 3. 测量隔离手段（不碰用户真实数据）
+
+| 隔离项 | 手段 |
+|---|---|
+| 数据 | `--data-dir` 指向 `%TEMP%\fluxphrase-m5\...` 自造夹具 |
+| 单实例 | `FLUXPHRASE_INSTANCE_NAME` 指定独立互斥体名 |
+| 日志 | `FLUXPHRASE_LOG_PATH` 写入探针自己的目录 |
+| 开机自启 | 夹具 `autostart: false`（`src/config/src/Config.cpp:265-267` 已核实该字段被真实解析）⇒ 探针不会改用户 HKCU Run |
+| 热键 | 夹具专属 `Ctrl+Alt+F9`（`src/config/src/Hotkey.cpp:52-63` 核实 F1..F24 均可解析），不抢用户已装的 `Alt+.` |
+| 破坏性目标 | 只对自造夹具与自造窗口操作（记事本等），不碰用户真实数据与 `rime_claude` 仓库 |
+
+---
+
+## 4. 工具
+
+| 工具 | 作用 |
+|---|---|
+| `tools/m5-resource-probe.ps1` | 一次跑完：判据自检 → 夹具生成 → 空闲工作集 / 面板峰值 / 热键延迟 / 搜索响应（含负控）/ exe 体积 / PE 导入表 → 报告落盘 `reports/m5/resource-probe-<ts>.txt` → 失败 exit 1 |
+| `tools/m5-stability-run.ps1` | 长稳采样：CSV 逐样本记录工作集（`时间,工作集MB,扰动标记,阶段`），每 `ActivityEveryMinutes` 分钟做一轮「唤起面板→搜索→清空→隐藏」扰动暴露生命周期泄漏；**启动后先走一遍完整面板生命周期并静置 `-WarmupMinutes`（默认 3 min）作为预热窗口**，把「面板首次创建」的一次性内存阶跃移出测量窗口；判定 = **稳态样本**末段均值 − 首段均值 ≤ 5 MB（爬坡样本单独统计、不参与判定）；默认按 plan §8 的托盘常驻口径启动（`FLUXPHRASE_AUTO_SHOW=0`，`-PanelVisible` 可切回「启动即显示」）；支持 `-Detached` 脱离会话运行、`<CsvPath>.stop` 提前停止；输出 `reports/m5/stability-summary.txt` |
+
+---
+
+## 5. 判据口径与鉴别力
+
+- **判据自检**：探针启动时先跑一组「好样本 / 坏样本」自检，好样本必须 PASS、坏样本必须 FAIL；
+  6 条自检全部按预期通过 ⇒ 阈值比较有鉴别力（plan §10 第 2 条）。
+- **负控**：用产品侧 `FLUXPHRASE_PERF_DELAY_MS` 注入人为延迟，让**同一条搜索判据在真实测量路径上判红**。
+  没有用「放大短语库规模」做负控——5000 条实测过滤仅约 1 ms，10× 规模也压不到 50 ms 阈值，判红证明不成立。
+- **搜索闸门只管非空查询**：清空搜索词会导致 5000 行全量重建，属「列表重建」不属「搜索过滤响应」，
+  单独记录为 `FullListRebuildMs`，不参与闸门（不放宽阈值来凑绿灯）。
+- **搜索基准分层**：纯逻辑层已有单测闸门 `search_perf_5000_within_50ms`（`search_all_ms=0.937 hits=5000`、
+  `search_selective_ms=0.774 hits=1`）；本棒探针测的是 **UI 端到端层**（过滤 + 列表重建 + 状态栏），
+  两者口径不同，不可互相引用为同一条证据。
+
+---
+
+## 6. 实测结果
+
+### 6.1 硬闸门判据结果（全量探针：5000 条短语 / 50 分类 / 600 s 空闲窗口）
+
+被测程序 `build/Release/FluxPhrase.exe`；空闲窗口 600 s；完整报告 `reports/m5/resource-probe-20261207-211634.txt`。
+
+| # | 指标（plan §8） | 阈值 | 实测 | 判定 |
+|---|---|---|---|---|
+| 1 | 空闲常驻工作集（托盘常驻，面板未创建，600 s，120 样本） | ≤ 20 MB | **15.14 MB**（avg 15.03 / min 14.93；私有提交 avg 4.59 / max 4.71 MB） | ✅ PASS |
+| 2 | 面板唤起峰值工作集（327 样本） | ≤ 50 MB | **61.77 MB**（峰值时私有提交 36.39 MB） | ❌ FAIL |
+| 3 | 热键→面板可见（app 侧计时日志） | ≤ 200 ms | **1140 ms**（外部端到端 734 ms，含按键投递与轮询） | ❌ FAIL |
+| 4 | 搜索过滤响应（UI 端到端，5000 条） | ≤ 50 ms | **781 ms**（avg 238 ms；4 次查询；命中 500 / 5000 / 500 / 0；全量重建 688 ms 不参与闸门） | ❌ FAIL |
+| 5 | 分发包体积（绿色 exe） | ≤ 10 MB | **0.8 MB** | ✅ PASS |
+| 6 | 零第三方运行时（PE 导入表） | 无 VC 运行库 | 仅 `SHELL32 / GDI32 / USER32 / COMCTL32 / ADVAPI32 / KERNEL32` | ✅ PASS |
+| 7 | 安装包体积 | ≤ 15 MB | **未测**（本棒未打包，安装包体积需在发布阶段实测） | ⏳ 未做 |
+
+**汇总：failed checks = 3**（第 2、3、4 项），**expected-red checks = 5**（判据自检坏样本 3 条 + 负控 2 条，本来就必须判红）。
+
+同口径短探针（60 s 空闲、含负控）复测结果一致：托盘常驻 14.99 MB PASS、热键 1703 ms FAIL、面板峰值 61.37 MB FAIL、搜索 875 ms FAIL、exe 0.8 MB PASS、负控两条判红 PASS。
+
+### 6.2 三项判红的根因（已定位到源码行）
+
+**根因一：非虚拟 ListView 的逐行插入，是热键与搜索两条耗时判据的共同瓶颈。**
+
+列表控件是 `WC_LISTVIEWW` + `LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_OWNERDRAWFIXED | LVS_SHOWSELALWAYS | LVS_SINGLESEL`（`src/app/src/ManagerWindow.cpp:986-998`，单列、行内容由 `DrawListItem` 自绘），
+每行一次 `ListView_InsertItem`（`src/app/src/ManagerWindow.cpp:1383-1392`），**没有 LVS_OWNERDATA 虚拟化**。
+app 侧计时日志实测：`[perf] lib_load_ms=235`、`[perf] list_build_ms=657`、`[perf] hotkey_to_panel_ms=1140`、`[perf] search_filter_ms=78,781,62,31`。
+5000 行 × 约 0.13 ms/行 ≈ 650 ms ⇒ 一次列表重建就吃掉热键预算的 3 倍以上、搜索预算的 15 倍以上。
+
+对照：**纯过滤逻辑本身不慢**——单元测试 `search_all_ms=3.478 hits=5000`、`search_selective_ms=1.691 hits=1`（即 ≤ 50 ms 的阈值在算法层是达标的）。
+慢在「过滤完之后把结果重新插回控件」这一步，不是搜索算法。
+
+**根因二：面板峰值 ~45 MB 是 Win32 GUI 栈固定成本，不是短语数据撑出来的。**
+
+| 短语规模 | 面板唤起峰值工作集 |
+|---|---|
+| 100 条 | 57.61 MB |
+| 5000 条 | 61.08 MB / 61.77 MB（两次测量） |
+
+规模翻 50 倍，峰值只涨约 3.5 MB ⇒ 数据部分约 0.7 KB/条；其余约 45 MB 是面板创建带来的 Win32 GUI 固定成本（字体、comctl32、DWM 等）。
+且峰值工作集 61.77 MB 与峰值私有提交 36.39 MB 相差约 25 MB ⇒ 该差额是**已释放但仍驻留的工作集页面**，不是进程真实占用。
+因此「≤ 50 MB」这条阈值对当前架构可能天然不可达（详见 §7）。
+
+### 6.3 判据鉴别力（负控，必须判红的项确实判红）
+
+| 自检/负控 | 好样本 | 坏样本 | 结论 |
+|---|---|---|---|
+| 热键判据 | 120 ms → PASS | 320 ms → FAIL | 有鉴别力 |
+| 搜索判据 | 18 ms → PASS | 140 ms → FAIL | 有鉴别力 |
+| 内存判据 | 12.5 MB → PASS | 33 MB → FAIL | 有鉴别力 |
+| 负控（产品侧注入 `FLUXPHRASE_PERF_DELAY_MS=250`） | — | hotkey 265 ms 判红、search 266 ms 判红 | 两条耗时判据在**真实测量路径**上能判红 |
+| 跨进程驱动有效性 `search-text-reaches-app` | — | 命中序列 500 / 5000 / 500 / 0 | 末位查询 `zzz` 命中 0 ⇒ 文本确实进了 app（若等于总数则驱动失败） |
+
+### 6.4 长稳（24 h）
+
+首轮 12 分钟校准（`reports/m5/stability-calib.csv`）暴露了长稳工具自身的**判据缺陷**：第 1 个样本采于面板尚未创建时（8.266 MB），
+被算进首段均值，导致「增长 8.46 MB」的假 FAIL；而第 2→第 12 个样本实际只从 58.129 MB 涨到 58.32 MB（**+0.19 MB**）。
+已修复长稳工具：① 预热窗口（先走一遍完整面板生命周期再静置 `-WarmupMinutes`），把「面板首次创建」的一次性阶跃移出测量窗口；
+② 只用稳态样本做首段/末段均值判定，爬坡样本单独统计；③ CSV 增加 `phase` 列；④ 默认按 plan §8 的**托盘常驻**口径启动（`FLUXPHRASE_AUTO_SHOW=0`）。
+
+**本轮修掉了长稳工具的一个判据缺陷（重要，否则会得到假结论）。**
+第一次 12 分钟校准给出「首段均值 49.93 MB → 末段 58.39 MB，增长 8.46 MB，**FAIL**」。
+盘上回读 CSV 发现：**第一个样本是 8.266 MB**（那一刻面板还没创建），
+随后两个样本 58.227 / 58.254 MB。把爬坡样本算进首段均值，就把
+「面板首次创建的一次性阶跃」误判成了「持续泄漏」。
+剔除首样本后，真实增长只有 **58.129 → 58.32 MB ≈ +0.19 MB / 9 分钟**。
+
+修法（已落盘 `tools/m5-stability-run.ps1`）：
+- 新增 `-WarmupMinutes`（默认 3）：**预热窗口先让面板走完一整轮生命周期再静置**，
+  把一次性分配挡在测量窗口之外；
+- CSV 增加 `phase` 列（`warmup` / `ramp` / `steady`），
+  **首段/末段均值只用 `steady` 样本**，爬坡样本单列报告；
+- 新增 `Invoke-Perturbation`：扰动时**先发热键**（懒创建口径下面板 HWND 可能不存在）、
+  重新枚举 HWND、搜索→清空→隐藏，避免在「面板从未创建」的进程上白跑；
+- 默认 `FLUXPHRASE_AUTO_SHOW=0`（托盘常驻口径），`-PanelVisible` 才等 HWND 90 s；
+  托盘常驻口径直接发热键创建面板，不白等；
+- 摘要新增「最大单步跃升」与「扰动次数」；稳态样本 < 2 判 `INSUFFICIENT` 而不是假绿。
+
+**口径提醒**：面板隐藏不销毁，所以长跑基线是「面板已创建过」那一档（约 58 MB），
+判据只比**增长**、不比绝对值；绝对值预算由 §6.1 的探针负责。
+
+校准复跑与 24 h 长跑的最终数字见
+`reports\m5\stability-calib2-summary.txt` 与 `reports\m5\stability-summary.txt`
+（本棒收口时仍在跑，终值由下一棒或长稳结束后回填；**未回填前不得声称长稳 PASS**）。
+
+### 6.5 与 plan §10 验收第 2 条（"闸门要有鉴别力"）的对应
+
+探针自带的 7 条自检 + 2 条负控构成完整鉴别力证据：好样本必绿、坏样本必红、真实路径注入延迟必红、跨进程驱动有效性必绿。
+**这意味着第 2、3、4 项的 FAIL 是真实的达标失败，而不是测量失真。**
+
+---
+
+## 7. 未验证 / 风险（诚实边界）
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 安装包体积 ≤ 15 MB | **未做** | 本棒未打包；绿色 exe 已实测 0.8 MB。打包需用户授权版本号与 release notes（见 `docs/handoff-t27-release-v1.0.0-2026-12-07.md`） |
+| 干净虚拟机零依赖验证 | **未做（以静态判定代替）** | PE 导入表只含 6 个系统 DLL，可证「不依赖 VC++ 运行库」；但真机双击启动、字体缺失、UAC、杀软拦截等仍需干净环境验证 |
+| 24 h 长稳终值 | **本棒只启动长跑** | 24 h 脱离式采样已启动，CSV 与停止方法见 §6.4；终值判定由下一棒读取 |
+| 冷启动「进程→面板可见」耗时 | **未测** | 本棒测的是「已常驻 → 热键唤起」；冷启动（含 yaml 解析、配置加载、托盘注册）另需一档 |
+| 真实聊天软件（微信 / QQ / TIM）发送 | **未验证** | 需用户真机在真实聊天框操作（M4 遗留人工项） |
+| raw input 不吃 SendInput 的场景 | **未验证** | Windows Terminal 本体、提权窗口、远程桌面、游戏仍需人工项（SendInput 对 raw input 应用无效） |
+| 界面观感 | **本模型不能读图** | 本棒只改了计时日志与默认无行为变化的插桩，界面无改动；但 M4 的两项界面改动仍待用户真机目检 |
+| 多机 / 多分辨率 / 多 DPI | **未测** | 全部数据来自单台开发机、单一 DPI |
+
+### 7.1 三项预算超标的两条出路（**待用户裁决，本棒未自行决定**）
+
+实测把问题定位清楚了，两条路互斥且都会改动 plan §8：
+
+1. **改产品侧，让指标达标**：
+   - 列表控件虚拟化（`LVS_OWNERDATA` + 改 `DrawListItem` 自绘与命中逻辑为按需取行）⇒ 直接消掉 `list_build_ms=657` 这一大块，
+     热键 1140 ms 与搜索 781 ms 有望同时进入预算；风险是要动自绘、键盘导航、滚动定位等交互逻辑。
+   - 后台预热（托盘常驻时先把列表数据预构建好）⇒ 把 650 ms 挪出热键关键路径，但增加常驻内存（当前私有提交仅 4.6 MB，余量够）。
+   - 减少首帧行数（先渲染可见区）⇒ 同属虚拟化的轻量版本。
+   - 工作集回收（面板隐藏后 `SetProcessWorkingSetSize`）⇒ 只能压「工作集」这个口径，压不下私有提交，也掩盖不了首帧耗时。
+2. **改预算，接受 Win32 GUI 基线**：把「面板峰值 ≤ 50 MB」改成「≤ 65 MB（GUI 固定成本）＋ 数据部分 ≤ 1 KB/条」，或把口径从「工作集」改成「私有提交」（36.39 MB，达标）。
+   但「热键 ≤ 200 ms」与「搜索 ≤ 50 ms」是用户可见的响应速度，不适合靠改预算过关。
+
+按本项目惯例，**明显的工程问题可直接按推荐方案修**；但这里改的是 plan v2 的验收基线（用户选型标准），属于用户裁决范围，因此本棒只报数 + 给证据，不自行放宽 §8。
+
+---
+
+## 8. 证据路径
+
+| 证据 | 路径 |
+|---|---|
+| 门禁日志（插桩后重跑，末行 `EXITCODE=0`） | `reports/m5-build-03.log`、`reports/m5-build-04.log`、`reports/m5-build-05.log` |
+| 串联运行汇总（构建 → 探针 → 长稳） | `reports/m5/m5-final-run.log` |
+| 全量探针运行日志 | `reports/m5/probe-final.log` |
+| **全量探针报告（最终结论）** | `reports/m5/resource-probe-20261207-211634.txt` |
+| 短探针（自检 + 负控）报告 | `reports/m5/probe-fix-check.log`、`reports/m5/probe-control-check.log`、`reports/m5/resource-probe-20261207-205339.txt` |
+| 长稳首轮校准（暴露判据缺陷） | `reports/m5/stability-calib.csv`、`reports/m5/stability-calib-summary.txt` |
+| 长稳修正后校准 | `reports/m5/stability-calib2.csv`、`reports/m5/stability-calib2-summary.txt` |
+| 24 h 脱离式长跑 | `reports/m5/stability-samples.csv`、`reports/m5/stability-summary.txt`、`reports/m5/stability-run-<ts>.log`（+ `.err`） |
+| 被测夹具（自造，不含用户数据） | `%TEMP%\fluxphrase-m5\run-measure-20261207-210627`（5000 条）与 `...\run-control-20261207-210627`（500 条，负控） |
+| 计划原文 | `docs/fluxphrase-development-plan-v2.md`（§7 M5 / §8 / §10） |
