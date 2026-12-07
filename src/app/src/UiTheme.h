@@ -16,6 +16,7 @@ constexpr COLORREF kWindowBg      = RGB(0xF5, 0xF5, 0xF7);
 constexpr COLORREF kSidebarBg     = RGB(0xEC, 0xEC, 0xF1);
 constexpr COLORREF kSearchBg      = RGB(0xE9, 0xE9, 0xEE);
 constexpr COLORREF kAccent        = RGB(0x00, 0x71, 0xE3);  // 白字 4.68:1
+constexpr COLORREF kAccentSoft    = RGB(0xE6, 0xF0, 0xFE);  // 选中项浅蓝底（配主文字，可读）
 constexpr COLORREF kSelection     = RGB(0xE8, 0xE8, 0xED);
 constexpr COLORREF kTextPrimary   = RGB(0x1D, 0x1D, 0x1F);
 constexpr COLORREF kTextSecondary = RGB(0x6E, 0x6E, 0x73);
@@ -159,15 +160,21 @@ inline void DrawChevron(HDC dc, const RECT& rc, COLORREF color) {
   DeleteObject(pen);
 }
 
-// 组合框 WM_DRAWITEM 统一处理：关闭态（itemID < 0）画 select 外观，
-// 下拉列表项画蓝底白字（选中）/ 白底主文字。返回 true 表示已绘制。
+// 组合框 WM_DRAWITEM 统一处理：关闭态画 select 外观（白底 + 当前项文字），
+// 下拉列表项画浅蓝底主文字（选中）/ 白底主文字。返回 true 表示已绘制。
+// 注意：① CBS_HASSTRINGS 下 itemData 不是字符串指针，文字一律走 CB_GETLBTEXT；
+//       ② CBS_OWNERDRAWFIXED 的关闭态重绘也会带 itemID >= 0（且 rcItem 与列表首项同形），
+//         判「是否展开」必须用 CB_GETDROPPEDSTATE，不能靠 itemID 或 ComboLBox 探测。
 inline bool HandleComboDrawItem(const DRAWITEMSTRUCT* dis, HFONT font, int dpi,
                                  bool enabled) {
   if (dis == nullptr || dis->CtlType != ODT_COMBOBOX) return false;
   const HWND combo = dis->hwndItem;
   const int radius = UiScale(7, dpi);
   const int sel = static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
-  if (static_cast<int>(dis->itemID) < 0) {
+  const bool dropped =
+      SendMessageW(combo, CB_GETDROPPEDSTATE, 0, 0) != 0;
+  const bool closed = static_cast<int>(dis->itemID) < 0 || !dropped;
+  if (closed) {
     const RECT rc = dis->rcItem;
     DrawSelectFrame(dis->hDC, rc, radius, RGB(255, 255, 255), kFieldBorder);
     wchar_t text[256]{};
@@ -184,21 +191,24 @@ inline bool HandleComboDrawItem(const DRAWITEMSTRUCT* dis, HFONT font, int dpi,
     DrawTextW(dis->hDC, text, -1, &tr,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
     SelectObject(dis->hDC, of);
-    const RECT cr{rc.right - UiScale(20, dpi), rc.top, rc.right - UiScale(8, dpi), rc.bottom};
-    DrawChevron(dis->hDC, cr, kTextSecondary);
+    // 不自绘 chevron：原生下拉箭头已在右侧，再画一个会重复且被 item 高度拉成畸形 V。
     return true;
   }
   const RECT ir = dis->rcItem;
-  const bool selected = static_cast<int>(dis->itemID) == sel;
-  HBRUSH br = CreateSolidBrush(selected ? kAccent : RGB(255, 255, 255));
+  const bool selected = static_cast<int>(dis->itemID) == sel ||
+                        (dis->itemState & ODS_SELECTED) != 0;
+  HBRUSH br = CreateSolidBrush(selected ? kAccentSoft : RGB(255, 255, 255));
   FillRect(dis->hDC, &ir, br);
   DeleteObject(br);
+  wchar_t item_text[256]{};
+  SendMessageW(combo, CB_GETLBTEXT, static_cast<WPARAM>(dis->itemID),
+               reinterpret_cast<LPARAM>(item_text));
   RECT tr = ir;
   tr.left += UiScale(8, dpi);
   HGDIOBJ of = SelectObject(dis->hDC, font);
   SetBkMode(dis->hDC, TRANSPARENT);
-  SetTextColor(dis->hDC, selected ? RGB(255, 255, 255) : kTextPrimary);
-  DrawTextW(dis->hDC, reinterpret_cast<LPCTSTR>(dis->itemData), -1, &tr,
+  SetTextColor(dis->hDC, enabled ? kTextPrimary : kTextSecondary);
+  DrawTextW(dis->hDC, item_text, -1, &tr,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
   SelectObject(dis->hDC, of);
   return true;

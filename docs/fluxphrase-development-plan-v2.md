@@ -342,6 +342,8 @@ GitHub 仓库首页在 README 下方会列出仓库文件树，文件名直接�
 3. **改名即改引用**：文件改名后，必须同步修正仓库内所有文档对该文件名的引用（含历史台账与计划书），并确认无残留旧名。
 4. **自检命令**：`git -c core.quotepath=false ls-files | Where-Object { $_ -match '[^\x00-\x7F]' }` 输出为空即达标；不加上 `core.quotepath=false` 时 git 会把中文名转义成八进制，掩盖问题。
 5. **例外**：`.superpowers/`（过程产物，gitignored）与 `thirdparty/`（上游 vendored 代码）不在本规范管辖范围。
+6. **提交信息纯英文（ASCII）**：GitHub 仓库首页的文件列表会在每个文件名旁显示「最近一次改动该文件的提交说明」（commit subject）。提交信息含中文，英文读者就会在文件列表里看到中文——即使文件名本身全是 ASCII。故所有 commit message（subject 与 body）一律用英文。自检：`git log --format='%s' | Where-Object { $_ -match '[^\x00-\x7F]' }` 输出为空即达标。历史遗留的中文提交说明须改写为英文并强制推送才能从文件列表消除（改写会变更提交编号，宜在首个 Release 打标签前完成）。
+7. **README 截图语言须与 README 一致**：英文 `README.md` 只嵌英文界面截图（`en-*.png`，截图时强制 `en-US` + 英文短语数据）；简体中文 `README.zh-CN.md` 只嵌中文界面截图（`zh-*.png`，强制 `zh-CN` + 中文短语数据）。截图内容语言混排会让对应语言的读者看到外语文字。截图数据须用 app 原生 `library.yaml` 格式（`version: 1` 的 map），不是 Fluxing 平铺互换格式，否则主库解析为空、截到空库界面。
 
 ---
 

@@ -1067,28 +1067,8 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
   FillRect(dc, &side, sb);
   DeleteObject(sb);
   fluxui::DrawLine(dc, side.right - 1, side.top, side.right - 1, side.bottom, fluxui::kSidebarEdge);
-  // 侧栏头「分类」。Task 19：左起不用固定 14，而是量取树控件首个根项的文字矩形左缘，
-  // 让标题与分类文字共用同一条左基线（原生树文字左缘随主题/dpi 变化，量取才稳）。
-  int label_x = side.left + Scale(14, dpi_);
-  if (tree_ != nullptr) {
-    HTREEITEM first = TreeView_GetRoot(tree_);
-    RECT text_rc{};
-    if (first != nullptr && TreeView_GetItemRect(tree_, first, &text_rc, TRUE)) {
-      label_x = layout_.tree.left + text_rc.left;
-    }
-  }
-  // 有「+」时头行右缘让位，标题不被按钮压住（无按钮时仍是原 8px 内缩）。
-  int hr_right = side.right - Scale(8, dpi_);
-  if (add_category_btn_ != nullptr && layout_.sidebar_add.width() > 0) {
-    hr_right = layout_.sidebar_add.left - Scale(4, dpi_);
-  }
-  hr_right = std::max(label_x, hr_right);
-  RECT hr = {label_x, side.top, hr_right, side.top + metrics.sidebar_header};
-  HGDIOBJ of = SelectObject(dc, sidebar_header_font_);
-  SetTextColor(dc, fluxui::kTextSecondary);
-  SetBkMode(dc, TRANSPARENT);
-  DrawTextW(dc, Tr(L"分类"), -1, &hr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-  SelectObject(dc, of);
+  // 侧栏头「分类」标题已按用户要求移除（2026-12-07）：分类树直接从侧栏顶部开始显示，
+  // 新建分类的「+」改到侧栏右下角（见 Layout.cpp sidebar_add）。
   // toolbar 下边线。
   fluxui::DrawLine(dc, 0, layout_.toolbar.bottom - 1, client.right, layout_.toolbar.bottom - 1,
                    fluxui::kDivider);
@@ -1097,7 +1077,7 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
                        layout_.status.bottom};
   fluxui::DrawLine(dc, 0, bottom.top, client.right, bottom.top, fluxui::kDivider);
   const int bp = metrics.bottom_padding;
-  of = SelectObject(dc, meta_font_);
+  HGDIOBJ of = SelectObject(dc, meta_font_);
   SetTextColor(dc, fluxui::kTextSecondary);
   // 版本号固定贴右下角（本阶段只展示；后续点它做在线升级）。
   const std::wstring version_text = std::wstring(L"v") + fluxmanager::kVersion;

@@ -28,7 +28,7 @@ UiMetrics MetricsForDpi(int dpi) {
   m.new_width = Scale(76, dpi);
   m.sidebar_width = Scale(150, dpi);
   m.sidebar_padding = Scale(8, dpi);
-  m.sidebar_header = Scale(24, dpi);
+  m.sidebar_header = Scale(8, dpi);  // 侧栏顶部留白（不再有「分类」标题行）
   m.bottom_height = Scale(34, dpi);
   m.bottom_padding = Scale(14, dpi);
   // Task 19：列表行去掉「N 字」副文本后只留单行正文，行高由 56 收到 40（约 9+19+10）。
@@ -90,7 +90,7 @@ ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   l.sidebar.right = std::min(w, side_w);
   l.sidebar.bottom = std::max(l.sidebar.top, l.status.top);
 
-  // 树：侧栏内缩左 2 / 右 8，顶＝侧栏顶 + 头高（「分类」头由父窗画）。
+  // 树：侧栏内缩左 2 / 右 8，顶＝侧栏顶 + 顶部留白（标题已移除，分类直接从侧栏顶开始）。
   // Task 19：左缘由 6 收到 2（原生树文字左起随之落到 ≈18，与 a-cupertino.html 的 .cat 文字左缘一致），
   //           右缘由 6 放到 8，整行选中条不贴侧栏右缘线。
   const int inset_l = Scale(2, m.dpi);
@@ -98,16 +98,16 @@ ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   l.tree.left = std::min(l.sidebar.right, l.sidebar.left + inset_l);
   l.tree.right = std::max(l.tree.left, l.sidebar.right - inset_r);
   l.tree.top = std::min(l.sidebar.bottom, l.sidebar.top + std::max(0, m.sidebar_header));
-  l.tree.bottom = l.sidebar.bottom;
 
-  // 侧栏「+」：落在「分类」头行内，右缘对齐树整行选中条右缘，垂直居中于头高。
-  // 头行由父窗自绘，但「+」必须是真控件才能点击。
+  // 侧栏「+」：标题行移除后落到侧栏右下角（树尾之下），右缘对齐树整行选中条右缘。
+  // 「+」必须是真控件才能点击；树底要让出一行，避免压住最后一个分类。
   const int add_size = std::max(0, m.sidebar_add_size);
+  const int add_pad = Scale(6, m.dpi);
+  l.sidebar_add.bottom = std::max(l.sidebar.top, l.sidebar.bottom - add_pad);
+  l.sidebar_add.top = std::max(l.sidebar.top, l.sidebar_add.bottom - add_size);
   l.sidebar_add.right = std::max(l.sidebar.left, l.tree.right);
   l.sidebar_add.left = std::max(l.sidebar.left, l.sidebar_add.right - add_size);
-  l.sidebar_add.top =
-      l.sidebar.top + std::max(0, (std::max(0, m.sidebar_header) - add_size) / 2);
-  l.sidebar_add.bottom = std::min(l.sidebar.bottom, l.sidebar_add.top + add_size);
+  l.tree.bottom = std::max(l.tree.top, std::min(l.sidebar.bottom, l.sidebar_add.top - add_pad));
 
   // 列表：侧栏右 → 客户区右，toolbar 下 → 底栏上。
   l.list.left = std::min(w, l.sidebar.right);
