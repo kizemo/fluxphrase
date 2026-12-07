@@ -296,7 +296,12 @@ if (-not (Test-Path (Join-Path $FixtureRoot 'phrases.yaml'))) {
 }
 
 # ---------------------------------------------------------------- 启动
-$tag = (Get-Date -Format 'yyyyMMdd-HHmmss')
+$tag = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-p' + $PID
+# tag 必须**每轮唯一**：实例名（命名互斥体）= "FluxPhraseStab$tag"，全局只有一份。
+# 旧实现只用秒级时间戳 ⇒ 同一秒内启动的两轮会拿到同一个 tag ⇒ 第二个被测实例
+# 静默退出（app 日志：「命名互斥体已存在（ERROR_ALREADY_EXISTS，错误码 183）」）
+# ⇒ 长稳跑到 0 个样本、摘要判 INSUFFICIENT，还容易被误读成「A 版跑不起来」。
+# 加 PID 后即便同一秒启动两轮也不会撞名。
 # 日志按轮次分文件。固定文件名会跨轮追加，旧轮次的「解析失败」等文本会污染本轮的
 # 放行校验（本棒实测误报过一次：夹具已修好、rows=5000，却因历史日志被判 BLOCKED）。
 $log = Join-Path $FixtureRoot ("fluxphrase-stability-{0}.log" -f $tag)
@@ -336,6 +341,12 @@ if ($PanelVisible) {
 }
 # 托盘常驻口径下面板是懒创建的，启动时根本没有 HWND ⇒ 不能等，直接发热键让它被创建出来。
 Invoke-Perturbation -Proc $proc -PanelRef ([ref]$panel)
+# 被测实例提前退出要立刻报错，不要静默跑成 0 样本 + INSUFFICIENT（本棒实测踩到：
+# 同秒启动两轮 ⇒ 命名互斥体撞名 ⇒ 第二个实例退出码 0 + 错误码 183）。
+if ($proc.HasExited) {
+  throw ("被测实例已退出（pid={0}，退出码={1}）。先看 app 日志首行：若是「命名互斥体已存在（错误码 183）」" +
+         "⇒ 同一秒内启动了多轮长稳，实例名撞名（tag 已加 PID 修复）；若是其它原因按日志定位。" -f $proc.Id, $proc.ExitCode)
+}
 Start-Sleep -Seconds ([Math]::Max(0, $WarmupMinutes) * 60)
 $phase = 'steady'
 $deadline = (Get-Date).AddHours($Hours)

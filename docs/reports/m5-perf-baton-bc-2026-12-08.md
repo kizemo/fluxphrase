@@ -250,9 +250,49 @@
 | 用途 | runner pid | 被测二进制 | 热键 | 计划 | CSV / 摘要 |
 |---|---|---|---|---|---|
 | **A 版 24 h 长稳**（§8 唯一未闭合闸门） | 329484 | `build-perf-a24h\FluxPhrase.exe`（SHA256 `0E5F018F…F5AB88`，与 `build-perf` 同指纹的独立副本） | Ctrl+Alt+F11 | 24 h，扰动每 10 min | `reports\m5\stability-a24h-samples.csv` / `stability-a24h-summary.txt` |
-| 增长曲线特征化（每 1 min 一轮，约 50 轮） | 594864 | `build-perf\FluxPhrase.exe` | Ctrl+Alt+F12 | 0.85 h | `reports\m5\stability-a-growth-samples.csv` / `-summary.txt` |
+| 增长曲线特征化（每 1 min 一轮，约 50 轮） | **786488**（首轮 594864 因互斥体撞名早退，见 §11.4） | `build-perf\FluxPhrase.exe` | Ctrl+Alt+F12 | 0.85 h | `reports\m5\stability-a-growth-samples.csv` / `-summary.txt` |
 | **条目数缩放判别**（500 条 vs 5000 条） | 518812 | `build-perf\FluxPhrase.exe` | Ctrl+Alt+F13 | 0.25 h | `reports\m5\stability-a500-samples.csv` / `-summary.txt` |
 
 - 24 h 跑用**独立副本** `build-perf-a24h\`（只复制 `FluxPhrase.exe`）⇒ 本棒后续重编 `build-perf\` 不会污染在跑的 24 h 实验。
 - 三个热键互不相同（全局热键是系统级唯一资源）；旧版长稳仍占 Ctrl+Alt+F9。
 - 工具修复已入库：`354a701`（`tools\m5-stability-run.ps1`：`-Hotkey` 解析 + 自适应投递 + 摘要新增「扰动投递方式 / app 日志热键命中数」两行判据）。
+
+## 11. 条目数缩放判别：每轮阶跃是**固定大小**（与条目数无关）⇒ 嫌疑从「按行分配」转向「面板显隐」
+
+### 11.1 实验设计（判别式）
+
+同一口径（A 版二进制、扰动每 1 min、锁屏下 WM_HOTKEY 回退投递、app 日志确认热键命中数 > 0），
+只改夹具条目数：**500 条** vs **5000 条**。
+- 若每轮阶跃**随条目数缩放** ⇒ 按行分配（如 `ListView_SetItemCountEx` 的按行数组、`Search.cpp` 的逐条小写拷贝）；
+- 若每轮阶跃**不变** ⇒ 固定大小分配（与条目数无关的路径）。
+
+### 11.2 实测（盘上回读）
+
+| 夹具 | 每轮 WS 阶跃（`act=1` 采样点） | 结论 |
+|---|---|---|
+| **500 条**（`reports\m5\stability-a500-samples.csv`） | **+4.23 / +4.23 / +4.22 MB** | 与 5000 条**同值** |
+| 5000 条（`reports\m5\stability-a-smoke-samples.csv`） | **+4.211 / +4.219 / +7.183 / +4.433 MB** | 基准 |
+
+⇒ **每轮阶跃 ≈ 4.2 MB 是固定大小，与条目数无关**：
+
+1. **否证**「`ListView_SetItemCountEx` 按行数组重分配」这一首要假设（那会随条目数缩放）；
+2. **否证**「`src\phrase-core\src\Search.cpp` 的 `ToLower` 逐条小写拷贝」作为主因（同理是按条目数缩放）；
+3. 嫌疑转向**与条目数无关的固定路径**：面板显隐（`ToggleVisible` → 显示/隐藏 → 重绘/重排），
+   或搜索路径里与条目数无关的固定分配（**尚未逐项排除**，下一棒的任务）。
+
+### 11.3 增长是线性的，不是平台期
+
+A 版 500 条实例在 01:30→01:34 的约 4 轮扰动里 WS 40.27 → 61.26 MB（≈ +5 MB/轮），
+旧实例同样未见平台期 ⇒ **泄漏无上限** ⇒ 24 h（144 轮）预计 **+600 MB 量级**，§8 闸门必 FAIL。
+
+### 11.4 本棒新增工具坑（第 16、17 条）
+
+16. **同秒启动两轮长稳 ⇒ 命名互斥体撞名**：实例名 = `FluxPhraseStab$tag`，旧 tag 只有秒级时间戳 ⇒
+    同一秒启动的两轮拿到同一个 tag ⇒ 第二个被测实例**静默退出**（app 日志首行：「检测到已有实例，静默退出（退出码 0）；
+    命名互斥体已存在（ERROR_ALREADY_EXISTS，错误码 183）」）⇒ 长稳跑成 **0 个样本 + 摘要判 INSUFFICIENT**，
+    极易被误读成「A 版跑不起来」。**已修**：tag 加 PID（`tools\m5-stability-run.ps1`），并在预热扰动后
+    显式检查 `$proc.HasExited` 直接报错，不再静默产出 INSUFFICIENT。
+17. **app 日志文件名 = `<夹具根>\fluxphrase-stability-<app 启动秒>.log`**，与 runner 的 tag 不同步
+    （runner 传 `FLUXPHRASE_LOG_PATH`，实测 app 仍按自己的启动时间命名）⇒ 查日志要按**夹具根 + 时间戳**找，
+    不要按 runner 的 tag 猜文件名。
+
