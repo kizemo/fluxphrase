@@ -167,8 +167,13 @@ app 侧计时日志实测：`[perf] lib_load_ms=235`、`[perf] list_build_ms=657
 判据只比**增长**、不比绝对值；绝对值预算由 §6.1 的探针负责。
 
 校准复跑与 24 h 长跑的最终数字见
-`reports\m5\stability-calib2-summary.txt` 与 `reports\m5\stability-summary.txt`
+`reports\m5\stability-calib3-summary.txt` 与 `reports\m5\stability-summary.txt`
 （本棒收口时仍在跑，终值由下一棒或长稳结束后回填；**未回填前不得声称长稳 PASS**）。
+
+> 复跑轨迹：`stability-calib`（首轮，暴露爬坡污染）→ `stability-calib2`（判据已修，
+> 但**摘要格式化实参 bug 导致 exit 1、摘要未生成**，CSV 18 行仍可读，稳态约 58.30–58.36 MB）
+> → `stability-calib3`（格式化已修，语法自检 + 冒烟通过后重跑）。
+> 工具坑详见交接卡 §7 第 21–23 条。
 
 ### 6.5 与 plan §10 验收第 2 条（"闸门要有鉴别力"）的对应
 

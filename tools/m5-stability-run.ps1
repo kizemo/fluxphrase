@@ -316,12 +316,15 @@ $maxStep = if ($steps.Count -gt 0) { [double](($steps | Measure-Object -Maximum)
 $peak = if ($vals.Count -gt 0) { [double](($vals | Measure-Object -Maximum).Maximum) } else { 0 }
 $trough = if ($vals.Count -gt 0) { [double](($vals | Measure-Object -Minimum).Minimum) } else { 0 }
 $verdict = if ($vals.Count -lt 2) { 'INSUFFICIENT' } elseif ($growth -le 5.0) { 'PASS' } else { 'FAIL' }
+$lastSeg = $vals.Count - $seg
+$firstR = [Math]::Round($first, 3)
+$lastR = [Math]::Round($last, 3)
 $summary = @(
   ("M5 长稳测试结论 {0}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
   ("计划时长: {0} h；采样间隔: {1} s；预热: {2} min；启动即显示面板: {3}" -f $Hours, $IntervalSeconds, $WarmupMinutes, $(if ($PanelVisible) { '是' } else { '否（托盘常驻口径）' }))
   ("样本: 稳态 {0} 个 / 爬坡 {1} 个（爬坡不参与增长判定）" -f $vals.Count, $rampVals.Count)
-  ("首段均值(稳态前 {0} 个): {1} MB" -f $seg, [Math]::Round($first, 3))
-  ("末段均值(稳态后 {0} 个): {2} MB" -f $seg, $vals.Count - $seg, [Math]::Round($last, 3))
+  ("首段均值(稳态前 {0} 个): {1} MB" -f $seg, $firstR)
+  ("末段均值(稳态后 {0} 个): {1} MB" -f $lastSeg, $lastR)
   ("增长: {0} MB   阈值: <= 5 MB   判定: {1}" -f $growth, $verdict)
   ("稳态峰值: {0} MB；稳态谷值: {1} MB；最大单步跃升: {2} MB" -f $peak, $trough, $maxStep)
   ("扰动次数(稳态): {0}" -f @($steady | Where-Object { $_.Act -eq 1 }).Count)
