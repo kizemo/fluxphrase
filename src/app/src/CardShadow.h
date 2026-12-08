@@ -271,8 +271,25 @@ class Shadow {
 
   void Hide() {
     for (int i = 0; i < kStripCount; ++i) {
-      if (strips_[i].hwnd != nullptr) ShowWindow(strips_[i].hwnd, SW_HIDE);
+      if (strips_[i].hwnd != nullptr) {
+        // 分层窗口被隐藏后，它覆盖的屏幕区域不会自动重画 ⇒ 屏幕会留下「残影」
+        // （用户报的：关闭面板后屏幕右侧/下部残留阴影；左侧那条带在屏外看不见）。
+        // 隐藏前记住矩形，隐藏后主动让桌面重画这块区域，把残影擦掉。
+        RECT rc{};
+        const bool has_rect = GetWindowRect(strips_[i].hwnd, &rc) != FALSE;
+        ShowWindow(strips_[i].hwnd, SW_HIDE);
+        if (has_rect) RepaintScreenRect(rc);
+      }
     }
+  }
+
+  // 让桌面重画指定矩形（擦掉分层窗口隐藏后留下的残影）。
+  static void RepaintScreenRect(const RECT& rc) {
+    if (rc.right <= rc.left || rc.bottom <= rc.top) return;
+    HWND desk = GetDesktopWindow();
+    if (desk == nullptr) return;
+    InvalidateRect(desk, &rc, TRUE);
+    RedrawWindow(desk, &rc, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
   }
 
   void Rebuild(const RECT& card, int dpi) {

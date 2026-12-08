@@ -277,13 +277,19 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     // IsOwnProcessWindow 会挡掉自己，所以这里照记不误。
     NoteExternalForeground(GetForegroundWindow());
     // 复用窗口：每次唤起都重新贴到输入宿主的输入框附近。
-    RECT cur{};
-    if (GetWindowRect(hwnd_, &cur)) {
-      PlaceWindowNearAnchor(cur.right - cur.left, cur.bottom - cur.top);
+    // M5 二分开关：FLUXPHRASE_NO_PLACE=1 跳过重贴（SetWindowPos），
+    // FLUXPHRASE_NO_FOCUS=1 跳过 SetFocus，用来把「每轮 +4.2 MB」二分到显隐路径的具体环节。
+    if (!EnvSwitchOff(L"FLUXPHRASE_NO_PLACE")) {
+      RECT cur{};
+      if (GetWindowRect(hwnd_, &cur)) {
+        PlaceWindowNearAnchor(cur.right - cur.left, cur.bottom - cur.top);
+      }
     }
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
-    FocusList();  // 焦点交给短语列表：↑↓ 选行、Enter 上屏
+    if (!EnvSwitchOff(L"FLUXPHRASE_NO_FOCUS")) {
+      FocusList();  // 焦点交给短语列表：↑↓ 选行、Enter 上屏
+    }
     return true;
   }
   if (instance == nullptr) {
@@ -304,7 +310,11 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
 
   WNDCLASSEXW wc{};
   wc.cbSize = static_cast<UINT>(sizeof(wc));
-  wc.style = CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW;
+  wc.style = CS_HREDRAW | CS_VREDRAW;
+  // M5 阴影残留修复：不挂系统方形阴影（CS_DROPSHADOW）。
+  // 面板本身已有自绘的分层软阴影（fluxshadow::Shadow，右侧/下侧那两条带），
+  // 再叠一层 DWM 方形阴影 = 双重阴影；隐藏面板时 DWM 侧那层容易在屏幕右侧/下部留残影。
+  // 只保留自绘软阴影。
   wc.lpfnWndProc = &ManagerWindow::WndProc;
   wc.hInstance = instance;
   wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);

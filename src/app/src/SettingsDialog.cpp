@@ -772,7 +772,7 @@ void RegisterDialogClass(HINSTANCE instance) {
   wc.cbSize = static_cast<UINT>(sizeof(wc));
   wc.lpfnWndProc = &DialogProc;
   wc.hInstance = instance;
-  wc.style = CS_DROPSHADOW;
+  wc.style = 0;  // M5 阴影残留修复：去掉系统方形阴影，卡片阴影由 fluxshadow::Shadow 自绘
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   wc.hbrBackground = nullptr;
   wc.lpszClassName = kSettingsDialogClass;
