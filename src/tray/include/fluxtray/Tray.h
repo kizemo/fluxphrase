@@ -41,8 +41,13 @@ class SingleInstanceGuard {
   HANDLE handle_ = nullptr;
 };
 
-// 运行时生成占位图标（GDI，无二进制资源依赖）；失败返回 nullptr。
-// 调用方负责 DestroyIcon。
+// 应用图标资源 ID：与 src/app/fluxphrase-app.rc 里的 `ICON` 语句一一对应。
+// 两端共用这一个常量，避免 101 这个魔数在 rc 与 C++ 里各写一份而漂移。
+inline constexpr int kAppIconResourceId = 101;
+
+// 取应用图标（exe 内嵌的 kAppIconResourceId 资源，按 size 挑最合适的帧）。
+// 资源缺失时回落到运行时用 GDI 生成的占位图标，保证没有资源也能起托盘。
+// 失败返回 nullptr；调用方负责 DestroyIcon。
 HICON CreateAppIcon(int size);
 
 // 托盘图标包装（Shell_NotifyIcon 的薄封装）。

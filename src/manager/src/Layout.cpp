@@ -65,12 +65,18 @@ ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   l.settings_button.top = btn_top;
   l.settings_button.bottom = l.new_button.bottom;
 
-  // 搜索框左起，宽夹正，右界不越过设置按钮。
+  // 左上角品牌标识（logo 生成的 exe 图标）占位：搜索框左缘让出「图标宽 + 间距」。
+  // 尺寸与 ManagerWindow::PaintChrome 画图标处同源，改一处必须同步改另一处。
+  const int brand_size = Scale(20, m.dpi);
+  const int brand_gap = Scale(10, m.dpi);
+  const int search_left = std::min(std::max(0, pad) + brand_size + brand_gap, w);
+
+  // 搜索框左起（品牌位之后），宽夹正，右界不越过设置按钮。
   const int search_h = std::max(0, m.search_height);
   const int search_top = std::max(0, (l.toolbar.bottom - search_h) / 2);
-  const int avail = l.settings_button.left - std::max(0, m.toolbar_gap) - pad;
+  const int avail = l.settings_button.left - std::max(0, m.toolbar_gap) - search_left;
   const int search_w = std::max(0, std::min(std::max(0, m.search_width), avail));
-  l.search.left = std::min(pad, w);
+  l.search.left = search_left;
   l.search.right = std::min(w, l.search.left + search_w);
   l.search.top = search_top;
   l.search.bottom = std::min(l.toolbar.bottom, search_top + search_h);

@@ -22,6 +22,7 @@
 #include "fluxmanager/DialogLogic.h"
 #include "fluxmanager/Layout.h"
 #include "fluxmanager/Version.h"
+#include "fluxtray/Tray.h"
 
 namespace fluxphrase::app {
 
@@ -358,7 +359,15 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
   // 只保留自绘软阴影。
   wc.lpfnWndProc = &ManagerWindow::WndProc;
   wc.hInstance = instance;
-  wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  // 窗口/任务栏图标：用 exe 内嵌的 logo 图标（与托盘、左上角标识同源）。
+  wc.hIcon = static_cast<HICON>(
+      LoadImageW(instance, MAKEINTRESOURCEW(fluxphrase::tray::kAppIconResourceId), IMAGE_ICON,
+                 GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+  if (wc.hIcon == nullptr) wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  wc.hIconSm = static_cast<HICON>(
+      LoadImageW(instance, MAKEINTRESOURCEW(fluxphrase::tray::kAppIconResourceId), IMAGE_ICON,
+                 GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+  if (wc.hIconSm == nullptr) wc.hIconSm = LoadIconW(nullptr, IDI_APPLICATION);
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   wc.hbrBackground = bg_brush_ != nullptr
                          ? bg_brush_
@@ -1251,6 +1260,23 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
   // toolbar 下边线。
   fluxui::DrawLine(dc, 0, layout_.toolbar.bottom - 1, client.right, layout_.toolbar.bottom - 1,
                    fluxui::kDivider);
+  // 左上角品牌标识：exe 内嵌图标（与托盘同源），20 逻辑像素、左缘 = toolbar_padding、
+  // 在 toolbar 内垂直居中；与 Layout.cpp 里搜索框让位的品牌占位同源，改一处必须同步改另一处。
+  // HICON 按像素尺寸缓存：只有 DPI 变化才重建，避免每帧 LoadImage 抖动句柄。
+  const int brand_px = Scale(20, dpi_);
+  static HICON brand_icon = nullptr;
+  static int brand_icon_px = 0;
+  if (brand_icon_px != brand_px) {
+    if (brand_icon != nullptr) DestroyIcon(brand_icon);
+    brand_icon = static_cast<HICON>(
+        LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(fluxphrase::tray::kAppIconResourceId),
+                   IMAGE_ICON, brand_px, brand_px, LR_DEFAULTCOLOR));
+    brand_icon_px = brand_px;
+  }
+  if (brand_icon != nullptr) {
+    DrawIconEx(dc, metrics.toolbar_padding, (layout_.toolbar.bottom - brand_px) / 2, brand_icon,
+               brand_px, brand_px, 0, nullptr, DI_NORMAL);
+  }
   // 底栏：左快捷键提示 + 右状态文本（2005 隐藏 STATIC）。
   const RECT bottom = {layout_.status.left, layout_.status.top, layout_.status.right,
                        layout_.status.bottom};

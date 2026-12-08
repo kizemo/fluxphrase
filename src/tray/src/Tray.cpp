@@ -112,6 +112,14 @@ SingleInstanceGuard::~SingleInstanceGuard() { Release(); }
 HICON CreateAppIcon(int size) {
   if (size <= 0) return nullptr;
 
+  // 优先用 exe 内嵌的图标资源（由 logo 生成的 16~256 多尺寸 .ico）：
+  // LoadImage 会按请求尺寸挑最接近的那一帧，缩放质量由系统负责。
+  // 只有资源缺失（未编进 exe / 独立测试 exe）时才回落到下面的 GDI 占位图。
+  HICON from_resource = static_cast<HICON>(
+      LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconResourceId), IMAGE_ICON,
+                 size, size, LR_DEFAULTCOLOR));
+  if (from_resource != nullptr) return from_resource;
+
   // 32bpp 自顶向下 DIB：GDI 往里画品牌色，最后再逐像素补 alpha。
   BITMAPINFO bi = {};
   bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -208,7 +216,10 @@ bool TrayIcon::Add(HWND owner, UINT callback_message, std::wstring* error) {
   data_.uID = kTrayIconId;
   data_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
   data_.uCallbackMessage = callback_message;
-  data_.hIcon = CreateAppIcon(kTrayIconSize);
+  // 托盘用小图标尺寸（随 DPI 变：100% = 16，150% = 24）；多尺寸 ico 里挑最接近的一帧。
+  int tray_icon_size = GetSystemMetrics(SM_CXSMICON);
+  if (tray_icon_size <= 0) tray_icon_size = kTrayIconSize;
+  data_.hIcon = CreateAppIcon(tray_icon_size);
   if (data_.hIcon == nullptr) {
     SetError(error, Tr(L"生成托盘图标失败"), 0);
     return false;
@@ -262,8 +273,9 @@ int TrayIcon::ShowContextMenu(HWND owner, HWND foreground) {
   try {
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) return -1;
-    // 三项一律 MF_STRING：管理编辑器 / 设置 / 退出在 M1 都要可点。
-    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenManager), Tr(L"管理编辑器"));
+    // 三项一律 MF_STRING：显示界面 / 设置 / 退出在 M1 都要可点。
+    // 文案按用户 2026-12-08 裁决：首项叫「显示界面」（命令 ID 仍是 kOpenManager）。
+    AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenManager), Tr(L"显示界面"));
     AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenSettings), Tr(L"设置"));
     AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kExit), Tr(L"退出"));
 

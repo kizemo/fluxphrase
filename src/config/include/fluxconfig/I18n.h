@@ -80,6 +80,7 @@ inline const wchar_t* Tr(const wchar_t* zh) {
       {L"注册托盘图标失败（Shell_NotifyIcon NIM_ADD）",
        L"Failed to register the tray icon (Shell_NotifyIcon NIM_ADD)"},
       {L"管理编辑器", L"Open Manager"},
+      {L"显示界面", L"Show Window"},
       {L"设置", L"Settings"},
       {L"退出", L"Exit"},
 
