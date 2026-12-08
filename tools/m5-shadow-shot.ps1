@@ -1,15 +1,11 @@
 # m5-shadow-shot.ps1
-# 阴影「截图法」取证：把屏幕区域存成 PNG，直接肉眼比对
+# 阴影「截图法」取证（动态取景版）：
 #   1) 面板显示态  2) WM_CLOSE 之后  3) 进程退出之后（桌面基线）
-# 目的：GDI 读数受 DWM 合成影响（分层窗口/系统阴影不一定进得了 GDI 抓屏），
-#       截图是唯一能证明「用户到底看到了什么」的手段。
+# 取景按面板实际矩形外扩（把右/下两条阴影带一起框进来），并用 SetWindowPos(HWND_TOPMOST)
+# 把面板置前，否则面板会被别的窗口压住 ⇒ 截到的不是目标。
 param(
   [Parameter(Mandatory = $true)][string]$ExePath,
   [Parameter(Mandatory = $true)][string]$OutDir,
-  [int]$RectX = 0,
-  [int]$RectY = 600,
-  [int]$RectW = 900,
-  [int]$RectH = 700,
   [int]$ReadySeconds = 8,
   [int]$AfterHideSeconds = 3
 )
@@ -29,9 +25,12 @@ public static class Shot {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder sb, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int h2, uint flags);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
   public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 
-  // 把屏幕矩形 blit 进目标 DC（captureBlt=true 时带 CAPTUREBLT，含分层窗口）。
   public static bool BitBltTo(IntPtr dstHdc, int x, int y, int w, int h, bool captureBlt) {
     IntPtr src = GetDC(IntPtr.Zero);
     uint rop = captureBlt ? 0x40CC0020u : 0x00CC0020u;
@@ -40,38 +39,41 @@ public static class Shot {
     return ok;
   }
 
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int h2, uint flags);
   public static void Topmost(IntPtr h, bool on) {
     SetWindowPos(h, on ? new IntPtr(-1) : new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);
   }
-  public static IntPtr FindManager(uint target) {
+
+  public static IntPtr FindManager(uint target, out RECT rect) {
     IntPtr found = IntPtr.Zero;
+    RECT r = new RECT();
     EnumWindows(delegate(IntPtr h, IntPtr l) {
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (pid == target) {
         System.Text.StringBuilder sb = new System.Text.StringBuilder(256);
         GetClassNameW(h, sb, 256);
-        if (sb.ToString() == "FluxPhraseManagerWindow") { found = h; return false; }
+        if (sb.ToString() == "FluxPhraseManagerWindow") { found = h; GetWindowRect(h, out r); return false; }
       }
       return true;
     }, IntPtr.Zero);
+    rect = r;
     return found;
   }
 }
 '@
 
+$script:sx = 0; $script:sy = 0; $script:sw = 100; $script:sh = 100
+
 function Shot-Save([string]$name, [bool]$captureBlt) {
   $path = Join-Path $OutDir $name
-  $bmp = New-Object System.Drawing.Bitmap($RectW, $RectH)
+  $bmp = New-Object System.Drawing.Bitmap($script:sw, $script:sh)
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $hdc = $g.GetHdc()
-  $ok = [Shot]::BitBltTo($hdc, $RectX, $RectY, $RectW, $RectH, $captureBlt)
+  $ok = [Shot]::BitBltTo($hdc, $script:sx, $script:sy, $script:sw, $script:sh, $captureBlt)
   $g.ReleaseHdc($hdc)
   $g.Dispose()
   $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
   $bmp.Dispose()
-  "shot $name captureBlt=$captureBlt blt_ok=$ok bytes=$((Get-Item $path).Length)"
+  "shot $name region=($script:sx,$script:sy)-$($script:sx + $script:sw),$($script:sy + $script:sh) captureBlt=$captureBlt blt_ok=$ok bytes=$((Get-Item $path).Length)"
 }
 
 $proc = $null
@@ -84,13 +86,22 @@ try {
   $proc = Start-Process -FilePath $ExePath -ArgumentList @('--data-dir', ('"{0}"' -f $fixture)) -PassThru -WorkingDirectory $fixture
   "instance=$tag pid=$($proc.Id)"
   Start-Sleep -Seconds $ReadySeconds
-  $h0 = [Shot]::FindManager([uint32]$proc.Id)
-  if ($h0 -ne [IntPtr]::Zero) { [Shot]::Topmost($h0, $true); Start-Sleep -Milliseconds 800 }
+
+  $rc = New-Object Shot+RECT
+  $h = [Shot]::FindManager([uint32]$proc.Id, [ref]$rc)
+  "manager_hwnd=0x$('{0:X}' -f $h.ToInt64()) rect=($($rc.Left),$($rc.Top))-($($rc.Right),$($rc.Bottom))"
+  if ($h -eq [IntPtr]::Zero) { throw 'manager window not found' }
+  [Shot]::Topmost($h, $true)
+  Start-Sleep -Milliseconds 900
+
+  $smw = [Shot]::GetSystemMetrics(0); $smh = [Shot]::GetSystemMetrics(1)
+  $script:sx = [math]::Max(0, $rc.Left - 140)
+  $script:sy = [math]::Max(0, $rc.Top - 60)
+  $script:sw = [math]::Min($smw - $script:sx, ($rc.Right - $rc.Left) + 320)
+  $script:sh = [math]::Min($smh - $script:sy, ($rc.Bottom - $rc.Top) + 260)
   Shot-Save '1-shown.png' $true
 
-  $h = [Shot]::FindManager([uint32]$proc.Id)
-  "manager_hwnd=0x$('{0:X}' -f $h.ToInt64())"
-  if ($h -ne [IntPtr]::Zero) { [void][Shot]::PostMessageW($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+  [void][Shot]::PostMessageW($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
   Start-Sleep -Seconds $AfterHideSeconds
   Shot-Save '2-after-close.png' $true
 
