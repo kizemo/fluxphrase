@@ -30,6 +30,9 @@ param(
   [int]$ActivityEveryMinutes = 10,
   [int]$WarmupMinutes = 3,
   [switch]$PanelVisible,
+  # 扰动模式：full=热键显隐+搜索+隐藏（默认，等价旧行为）；hotkey=仅热键显隐；search=仅搜索。
+  # 用途：把「每轮固定 +4.2 MB 阶跃」二分到具体子路径（交接卡 t32 §12 下一棒第一任务）。
+  [ValidateSet('full','hotkey','search')][string]$PerturbMode = 'full',
   [string]$Hotkey = 'Ctrl+Alt+F9',
   [string]$CsvPath = (Join-Path $PSScriptRoot '..\reports\m5\stability-samples.csv'),
   [string]$SummaryPath = (Join-Path $PSScriptRoot '..\reports\m5\stability-summary.txt'),
@@ -47,7 +50,7 @@ if ($Detached) {
             '-Hours', "$Hours", '-IntervalSeconds', "$IntervalSeconds", '-PhraseCount', "$PhraseCount",
             '-CategoryCount', "$CategoryCount", '-ActivityEveryMinutes', "$ActivityEveryMinutes",
             '-WarmupMinutes', "$WarmupMinutes",
-            '-Hotkey', $Hotkey, '-CsvPath', $CsvPath, '-SummaryPath', $SummaryPath)
+            '-Hotkey', $Hotkey, '-PerturbMode', $PerturbMode, '-CsvPath', $CsvPath, '-SummaryPath', $SummaryPath)
   if ($PanelVisible) { $args += '-PanelVisible' }
   $p = Start-Process -FilePath 'pwsh' -ArgumentList $args -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $out -RedirectStandardError ($out + '.err')
@@ -229,21 +232,32 @@ $script:DeliveryModes = @{}
 # 回退为直接向托盘宿主窗口投递 WM_HOTKEY —— 仍走 app 内同一条热键分支。
 function Invoke-Perturbation {
   param($Proc, [ref]$PanelRef)
-  $mode = [M5Stab]::HotkeyDelivery($Proc.Id, $hkSpec.Vk, $hkSpec.Ctrl, $hkSpec.Alt)
-  $script:DeliveryModes[$mode] = 1 + [int]$script:DeliveryModes[$mode]
-  Start-Sleep -Milliseconds 600
-  $h = [M5Stab]::FindTopWindow($Proc.Id, 'FluxPhraseManagerWindow')
-  if ($h -ne [IntPtr]::Zero) { $PanelRef.Value = $h }
-  Start-Sleep -Milliseconds 300
-  $edit = [M5Stab]::FindChild($PanelRef.Value, 'Edit')
-  if ($edit -ne [IntPtr]::Zero) {
-    [void][M5Stab]::SetSearchText($PanelRef.Value, $edit, 'm5probe')
-    Start-Sleep -Milliseconds 400
-    [void][M5Stab]::SetSearchText($PanelRef.Value, $edit, '')
-    Start-Sleep -Milliseconds 400
+  # 扰动模式二分：hotkey 只走「热键 -> 面板显隐」；search 只走「搜索文本设置 -> 清空」；
+  # full 两条都走（旧行为）。三种模式各自只暴露一条子路径，用来定位固定阶跃来自哪条路径。
+  if ($PerturbMode -ne 'search') {
+    $mode = [M5Stab]::HotkeyDelivery($Proc.Id, $hkSpec.Vk, $hkSpec.Ctrl, $hkSpec.Alt)
+    $script:DeliveryModes[$mode] = 1 + [int]$script:DeliveryModes[$mode]
+    Start-Sleep -Milliseconds 600
+    $h = [M5Stab]::FindTopWindow($Proc.Id, 'FluxPhraseManagerWindow')
+    if ($h -ne [IntPtr]::Zero) { $PanelRef.Value = $h }
+    Start-Sleep -Milliseconds 300
   }
-  [M5Stab]::Hide($PanelRef.Value)
-  Start-Sleep -Milliseconds 300
+  if ($PerturbMode -ne 'hotkey') {
+    if ($PanelRef.Value -eq [IntPtr]::Zero) {
+      $PanelRef.Value = [M5Stab]::FindTopWindow($Proc.Id, 'FluxPhraseManagerWindow')
+    }
+    $edit = [M5Stab]::FindChild($PanelRef.Value, 'Edit')
+    if ($edit -ne [IntPtr]::Zero) {
+      [void][M5Stab]::SetSearchText($PanelRef.Value, $edit, 'm5probe')
+      Start-Sleep -Milliseconds 400
+      [void][M5Stab]::SetSearchText($PanelRef.Value, $edit, '')
+      Start-Sleep -Milliseconds 400
+    }
+  }
+  if ($PerturbMode -ne 'search') {
+    [M5Stab]::Hide($PanelRef.Value)
+    Start-Sleep -Milliseconds 300
+  }
 }
 
 $exe = [IO.Path]::GetFullPath($ExePath)
@@ -319,6 +333,7 @@ if ($PanelVisible) {
 
 $proc = Start-Process -FilePath $exe -ArgumentList @('--data-dir', ('"{0}"' -f $FixtureRoot)) -PassThru -WorkingDirectory $FixtureRoot
 Write-Host ("长稳实例已启动 pid={0} 时长={1}h 间隔={2}s CSV={3}" -f $proc.Id, $Hours, $IntervalSeconds, $CsvPath)
+Write-Host ("扰动模式={0}（full=热键显隐+搜索+隐藏 / hotkey=仅热键显隐 / search=仅搜索）" -f $PerturbMode)
 
 $stopFile = "$CsvPath.stop"
 $samples = New-Object System.Collections.ArrayList
