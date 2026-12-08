@@ -47,6 +47,21 @@ bool TrayHost::Start(std::wstring* error) {
   }
   // TrayIcon::Add 内部生成 16px 占位图标并 NIM_ADD（实际 API 不收外部 HICON）。
   if (!tray_.Add(hwnd_, kTrayCallbackMessage, error)) return false;
+  // UIPI 放行：本进程常以管理员完整性运行（安装器拉起，或用户在提权终端里
+  // 直接跑），而 explorer 是中等完整性。默认 UIPI 会丢弃来自低完整性进程的
+  // 这两条消息 ⇒ 图标在、点击却毫无反应（2026-12-08 实测）。
+  // ChangeWindowMessageFilterEx 只在 _WIN32_WINNT >= 0x0601 时声明，本工程
+  // target 更低，故用 GetProcAddress 动态解析（Win7 起的系统都提供该 API）。
+  using ChangeFilterExFn = BOOL(WINAPI*)(HWND, UINT, DWORD, void*);
+  const auto change_filter = reinterpret_cast<ChangeFilterExFn>(
+      GetProcAddress(GetModuleHandleW(L"user32.dll"), "ChangeWindowMessageFilterEx"));
+  if (change_filter != nullptr) {
+    constexpr DWORD kMsgFilterAllow = 1;  // MSGFLT_ALLOW
+    change_filter(hwnd_, kTrayCallbackMessage, kMsgFilterAllow, nullptr);
+    if (taskbar_created_ != 0) {
+      change_filter(hwnd_, taskbar_created_, kMsgFilterAllow, nullptr);
+    }
+  }
   // 全局热键不在这里写死：由 main 读配置后调 ApplyHotkey（默认 Alt+.）。
   return true;
 }
@@ -161,10 +176,9 @@ LRESULT TrayHost::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (mouse == WM_RBUTTONUP || mouse == WM_CONTEXTMENU) {
       if (menu_active_) return 0;  // 菜单模态期间不重入
       menu_active_ = true;
-      // I-2 路由：把弹出时刻的前台窗口传给 ShowContextMenu，
-      // 由其转交 TrackPopupMenuEx（owner 仅用于 SetForegroundWindow）。
-      const HWND foreground = GetForegroundWindow();
-      const int cmd = tray_.ShowContextMenu(hwnd, foreground);
+      // owner 传自己的隐藏窗口：TrackPopupMenuEx 的 hwnd 必须属于本进程，
+      // 旧代码把 GetForegroundWindow()（explorer / 终端）传进去，菜单不显示。
+      const int cmd = tray_.ShowContextMenu(hwnd);
       menu_active_ = false;
       if (cmd == static_cast<int>(fluxphrase::tray::MenuCommand::kExit)) {
         DestroyWindow(hwnd);  // ⇒ WM_DESTROY ⇒ PostQuitMessage

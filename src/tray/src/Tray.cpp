@@ -269,7 +269,7 @@ bool TrayIcon::Notify(const wchar_t* title, const wchar_t* text) {
   return ok != FALSE;
 }
 
-int TrayIcon::ShowContextMenu(HWND owner, HWND foreground) {
+int TrayIcon::ShowContextMenu(HWND owner) {
   try {
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) return -1;
@@ -279,14 +279,21 @@ int TrayIcon::ShowContextMenu(HWND owner, HWND foreground) {
     AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kOpenSettings), Tr(L"设置"));
     AppendMenuW(menu, MF_STRING, static_cast<UINT>(MenuCommand::kExit), Tr(L"退出"));
 
-    // 必须先把 owner 提到前台，否则菜单在失去焦点后不会自动消失。
+    // owner 必须是本进程窗口：TrackPopupMenuEx 的 hwnd 参数只在调用线程自己的
+    // 窗口上有效。旧写法传的是当时的前台窗口（explorer / 终端，属于别的进程），
+    // 菜单因此创建失败且不显示（2026-12-08 实测 #32768 菜单窗口数 = 0）。
+    // 先把自己提到前台，否则菜单在失去焦点后不会自动消失。
     SetForegroundWindow(owner);
     POINT pt = {0, 0};
     GetCursorPos(&pt);
     const UINT cmd = TrackPopupMenuEx(menu,
                                       TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
-                                      pt.x, pt.y, foreground, nullptr);
-    EndMenu();
+                                      pt.x, pt.y, owner, nullptr);
+    // 菜单退出后补一条 WM_NULL：不补的话下一次点击托盘只会激活本进程，
+    // 要点两次才出菜单（Win32 托盘菜单的经典怪癖）。
+    PostMessageW(owner, WM_NULL, 0, 0);
+    // TPM_NONOTIFY 不接管菜单所有权，句柄必须自己释放（旧代码从不释放）。
+    DestroyMenu(menu);
     if (cmd == 0) return -1;  // 用户取消 / ESC
     return static_cast<int>(cmd);
   } catch (...) {

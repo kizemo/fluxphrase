@@ -65,7 +65,10 @@ class TrayIcon {
 
   // 弹出托盘右键菜单，返回被选中的 MenuCommand 值（1001/1002/1003）；
   // 用户取消 / 菜单创建失败 ⇒ 返回 -1。永不抛异常。
-  int ShowContextMenu(HWND owner, HWND foreground);
+  //
+  // owner 必须是本进程自己的窗口：TrackPopupMenuEx 的 hwnd 参数跨进程无效，
+  // 传别的进程窗口（旧写法传 GetForegroundWindow()）会让菜单静默不显示。
+  int ShowContextMenu(HWND owner);
 
  private:
   NOTIFYICONDATAW data_{};
