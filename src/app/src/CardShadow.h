@@ -133,6 +133,10 @@ class Shadow {
     radius_ = radius_logical;
     dpi_ = detail::WindowDpi(owner);
     if (dpi_ == 0) dpi_ = 96;
+    // 性能二分开关（仅实验用，正式发布不设）：FLUXPHRASE_NO_SHADOW=1 时不建阴影带，
+    // 用于区分「阴影路径」与「区域/字体刷新路径」对工作集增长的贡献。
+    wchar_t no_shadow[8] = {};
+    if (GetEnvironmentVariableW(L"FLUXPHRASE_NO_SHADOW", no_shadow, 8) != 0) return true;
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = &Shadow::WndProc;

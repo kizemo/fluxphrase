@@ -376,3 +376,66 @@ CSV 01:36:49 采样点 WS 30.766 → **35.082 MB（+4.316，act=1）** ⇒ 与�
 ### 13.3 口径变化（副产物，解锁了旧未闭合项）
 
 本轮三组扰动的投递方式为 **sendinput=4**（真实键盘注入成功）⇒ **屏幕当时已解锁**。副产物：`hotkey` 模式 app 日志里的 `hotkey_to_panel_ms` = 78 / 109 / 79 ms，是**真实键盘链路**下 app 自测的「热键 → 面板可见」耗时，全部 ≤200 ms ⇒ 此前「真实端到端热键口径未验证」这一未闭合项，用长稳跑顺带闭合（口径：app 收到 WM_HOTKEY 到面板可见；不含物理键盘到系统热键分发那一段）。
+
+### 14. 解锁态真实键盘复测 + 阴影路径二分（本棒新增，12-08 10:30–11:00）
+
+#### 14.1 解锁态探针（F19，真实键盘注入）：A 棒「三项全绿」需按新口径重估
+
+报告：`reports\m5\resource-probe-20261208-105109.txt`；投递方式 = **SendInput 真实键盘注入**（端到端，含「键盘事件 → 系统热键分发」段）。
+
+| 判据 | 本次实测 | 限值 | 判定 | 01:12 那次（回退投递口径） |
+|---|---|---|---|---|
+| tray idle working set max（90 s 空闲，5000 条，面板未创建） | 14.30 MB | ≤20 MB | PASS | 15.14 MB PASS |
+| hotkey-to-panel（app 日志口径） | **687 ms** | ≤200 ms | **FAIL** | 94 ms PASS（投递=PostMessage(WM_HOTKEY) 回退） |
+| panel peak working set | **62.89 MB**（峰值时私有提交 35.58 MB） | ≤50 MB | **FAIL** | 27.94 MB PASS（峰值时私有提交 8.33 MB） |
+| search filter response | 32 ms | ≤50 ms | PASS | 16 ms PASS |
+| search text reaches app | 0（末位查询命中 0） | =0 | PASS | PASS |
+| portable exe size | 0.8 MB | ≤10 MB | PASS | PASS |
+| zero third-party runtime | 0 | 0 | PASS | PASS |
+| 负控 NEG hotkey / NEG search | 均判红 | 必须判红 | PASS | PASS |
+
+⇒ **A 棒的三项全绿只在「回退投递口径」下成立**；真实键盘链路下热键与面板峰值两项 FAIL。两处差异的定位线索：
+
+1. **热键 687 ms**：面板**已存在**时 app 自测 78 / 109 / 79 ms（§13.3，长稳三组二分）；面板**懒创建**时 734 ms（§14.4）与 687 ms（本次）⇒ 差值来自「首次创建 + 5000 行列表构建」，不是热键分发本身。「首次创建」是否计入 ≤200 ms 闸门 = **口径待裁决**。
+2. **面板峰值 62.89 MB**：01:12 那次「全量重建」耗时 0 ms、私有提交峰值 8.33 MB；本次「全量重建」15 ms、私有提交峰值 35.58 MB（**+27 MB**）⇒ 峰值差集中在**搜索后的全量列表重建**，与 A 棒虚拟列表改造同源（§14.6）。
+
+#### 14.2 探针注入链路的三次失败史（工具侧教训）
+
+| 次 | 热键 | 结果 | 根因 |
+|---|---|---|---|
+| 1 | Ctrl+Alt+F10 | 面板未创建 | **组合键被别的程序占用**：app 日志「全局热键未生效（Ctrl+Alt+F10）：该组合键已被其他程序占用」⇒ RegisterHotKey 失败，注入再准也唤不起面板 |
+| 2 | Ctrl+Alt+F17 | 面板未创建（SendInput 返回成功、错误码 0） | 注入被系统接受但 app 未反应（原因未坐实） |
+| 3 | Ctrl+Alt+F19 | **成功**（真实注入，面板已创建） | — |
+
+⇒ **组合键必须先验空闲**：app 日志里没有「全局热键未生效」这一行才算注册成功；探针脚本应把它当**前置条件**，缺它就直接报「组合键被占用，换一个」，而不是等满空闲后报「面板窗口未创建」。
+
+#### 14.3 阴影路径二分：关掉阴影后阶跃**依旧** ⇒ 阴影不是元凶
+
+- 源码加实验开关 `src\app\src\CardShadow.h`（`Shadow::Create()` 开头读 `FLUXPHRASE_NO_SHADOW`，非空即不建三条阴影带）；独立目录构建 `build-perf-noshadow\FluxPhrase.exe`（840192 B，`BUILD_EXIT=0`，单元门禁未跑）。
+- 对照跑（`-PerturbMode hotkey`、预开面板、5000 条、20 s 采样）：基线（阴影开）每轮 **4.281 MB**；本次（阴影关）**+4.633 / +4.152 MB 每轮**（WS 54.16 → 58.79 → 62.94 → …），app 日志热键命中 2 次（93 / 79 ms，真实注入）。
+- ⇒ **阶跃不变 ⇒ `WM_SHOWWINDOW → shadow_.OnShow() → Sync() → Apply()` 一线被排除**。
+
+#### 14.4 面板懒创建路径实测**正常**（此前探针失败 ≠ 应用缺陷）
+
+对照跑（不预开面板，`-PerturbMode hotkey`，Ctrl+Alt+F18）：app 日志 `list_build_ms=0 rows=5000` → `panel_create_ms=219 win_create_ms=109 first_paint_ms=110` → `hotkey_to_panel_ms=734`（首次创建），随后 78 / 125 ms ⇒ **热键 → 面板懒创建可用**。
+
+#### 14.5 采样器：私有提交与 GDI / USER / 句柄计数**恒定** ⇒ 不是常规泄漏
+
+`reports\m5\gdi-usage-samples.csv`（**采样已跑完**：10:51:54–10:59:34，每 20 s 采一次，每实例 24 个样本，共 48 个数据行）：
+
+| 实例 | 工作集 | 私有提交 | GDI 对象 | USER 对象 | 句柄 |
+|---|---|---|---|---|---|
+| noshadow（阴影关） | 82.45 → 111.90 MB（**单边上涨**，最大 111.90） | **35.43 – 35.52 MB（区间 0.09 MB，恒定）** | 147 – 150 | 77 – 84 | **461（恒定）** |
+| lazycreate（懒创建） | 80.00 → 109.54 MB（**单边上涨**，最大 109.54） | **33.86 – 34.00 MB（区间 0.14 MB，恒定）** | 127 – 130 | 76 – 83 | **443（恒定）** |
+
+⇒ 两个实例在 7 分 40 s 内各涨约 **29 MB 工作集**，而私有提交几乎不动（波动 ≤ 0.14 MB）、句柄恒定、GDI/USER 只随窗口数微增。
+⇒ 每轮 +4.2 MB **不是私有堆泄漏、不是 GDI/句柄泄漏**；私有提交恒定而工作集单边上涨 ⇒ 涨的是**共享页**（win32k / 共享映射一侧），下一棒需用更细的分项分解定位。
+
+#### 14.6 A 棒改动定位：唯一相关改动是虚拟列表
+
+`git log -- src/app/src/ManagerWindow.cpp` ⇒ 最新相关提交 **`da43774` "M5 perf baton A: virtualize phrase list (LVS_OWNERDATA)"**（diff 落盘 `reports\m5\a-baton-managerwindow.diff`，228 行）：`ListView_DeleteAllItems/InsertItem` → `ListView_SetItemCountEx` + `LVS_OWNERDATA`，`LVN_GETDISPINFOW` 改为按行号取 `session_->visible()`。旧版长稳（每轮 0.978 MB 后进平台）→ A 版（每轮 +4.2 MB 线性）之间，**与显隐路径相关的唯一改动就是虚拟列表** ⇒ 头号嫌疑。
+
+#### 14.7 运行环境事故与修复
+
+- ack 文件 `E:\Users\Duanyi\.minimax\.minimax\maintenance\.bgtask_ack.json` 此前被写成非本 schema 的形状；已按真实 schema 重建为 `{"acks":{"<session_id>":{"task_ids":[...],"until_ms":...}}}`（`bgtask_guard_hook.py:28-32,153-176` 只读 `acks`）。
+- 外部自动关机链仍在场：用户指定的 12-08 12:48 关机（事件 1074，10:03:08 登记）**仍挂起**（10:54 回读无取消事件）；05:02 那次 flowmind 关机链解释了前两轮长稳为何被杀。
