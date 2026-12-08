@@ -171,6 +171,13 @@ class ManagerWindow {
   HBRUSH bg_brush_ = nullptr;            // #F5F5F7
   HBRUSH search_bg_brush_ = nullptr;     // #E9E9EE
   int dpi_ = 96;
+  // M5：窗口与搜索框 region 最近一次的几何。几何不变就跳过 SetWindowRgn（固定分配就地复用），
+  // -1 = 从未设置过。见 ManagerWindow.cpp RebuildRegion()。
+  int region_w_ = -1;
+  int region_h_ = -1;
+  int region_radius_ = -1;
+  int search_region_w_ = -1;
+  int search_region_h_ = -1;
   fluxshadow::Shadow shadow_;  // M3c Task 4: card drop shadow (layered shadow window)
   bool syncing_tree_ = false;
   // 树当前选中分类的镜像：-1 全部、0 默认、>0 真实分类（命令路由用）。

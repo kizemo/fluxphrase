@@ -386,3 +386,21 @@ CSV 在预热（默认 3 min）结束后才开始落盘，刚启动时文件不�
 - **裁决②（用户 13:08）**：§8「24 h 增长 ≤5 MB」按推荐方案如实记 **FAIL（外推口径）**：+4.2 MB/轮 × 144 轮 ≈ +609 MB（§6.8.2），远超阈值；暂不补跑完整 24 h，**根因修复后再补完整 24 h 复验**。不放宽阈值、不用工作集回收洗绿、不靠调低扰动频率制造平稳。
 - **主线未闭合**：固定分配代码点未坐实。已排除：A 棒虚拟列表、阴影带（§6.10 NO_SHADOW）、定时器、文件映射；私有提交恒定 ⇒ 增长在共享/映射/映像页一侧。第四棒任务书见 `docs/handoff-t32-perf-option1-baton-bc-2026-12-08.md` §19：修区域级探针（VirtualQueryEx + QueryWorkingSetEx）→ 显隐轮次区域 diff 定位 +4.2 MB 区域 → 映射代码点修复 → 阶跃复验 → 完整 24 h。
 - **阴影残留缺陷（待用户真机确认）**：`95a68b8` 去除四个窗口类 `CS_DROPSHADOW` + `CardShadow::Hide()` 后桌面重画；探针 `cfb03d8` / `518972b`。交付 `release\FluxPhrase-shadowfix-2026-12-08.exe`（842752 B，SHA256 `6990F6E33954BD72C955A41143C67F06A047A251BA77EEBFF2708A2FEDF57737`，13:13 盘上回读）。窗口态判据可靠；本机 GDI 抓屏对 DWM 合成阴影失明，像素判据不能证明「残留消失」（交接卡 §18）。
+
+### 6.12 第四棒收口：根因坐实为系统方形阴影面（12-08 14:27）
+
+- **单变量判别实验（同一二进制 A/B）**：`CardShadow.h` 新增 `DropShadowClassStyle()` 读 `FLUXPHRASE_DROPSHADOW`（默认 0 = 只留自绘软阴影），`ManagerWindow.cpp:354` 把 `CS_DROPSHADOW` 变成运行时开关，构建 `build-perf-dsh\FluxPhrase.exe`。两臂各 5000 条 / 50 类、`-Hours 0.05`、采样间隔 5 s、每 0.1 min 一次热键显隐、**各自全新夹具根**、各 29 个稳态样本：
+
+  | 臂 | DROPSHADOW | 夹具根 | 增长 | 峰值 / 谷值 | 最大单步 | 判定 |
+  |---|---|---|---|---|---|---|
+  | A | `1`（加回 `CS_DROPSHADOW`） | `fluxphrase-m5-dsh` | **+74.022 MB** | 208.703 / 63.215 | 33.02 | FAIL |
+  | B | `0`（默认，无 `CS_DROPSHADOW`） | `fluxphrase-m5-dsh0` | **+0.844 MB** | 62.285 / 59.023 | 2.293 | PASS |
+
+  两臂只差窗口类样式这一个变量，增长差约 88 倍；两臂都用全新根，故「夹具首次装载突发」被同时控住，不能解释差异。
+
+- **进程内落点**：A 臂 `[perf] ws` 170 条，复位点**每次都在 `r1_place → r2_showwin`**（即 `PlaceWindowNearAnchor()` → `ShowWindow()`），+4.207~4.215 MB，约 20 次，`priv_kb` 全程 96824 → 96840 KB（仅 +16 KB）。B 臂 181 条，`r2_showwin` 最大值 = `r1_place` 最大值 = 63780 KB，该步零跳变。
+- **根因**：系统给带 `CS_DROPSHADOW` 的窗口类，在每次显示时创建 4.207 MB（0x435000 = 1024×1077×4 B）匿名、name 为空、已提交且标驻留、内容全零（从未写入、按需零填充）的映射块，每轮一个不回收。与旧构建漏出形态（MEM_MAPPED +29.485 MB、4,411,392 B 页对齐无余量、head/mid/tail 全零 distinct=1）逐项吻合。
+- **修复**：不给窗口类挂 `CS_DROPSHADOW`（`95a68b8` 已对 4 个窗口类去除，软阴影改由 `fluxshadow` 自绘 layered DIB 承担）。全仓已无残留：3 个对话框 `wc.style = 0`，ManagerWindow 经 `DropShadowClassStyle()` 默认返回 0；该开关保留为可复现证据句柄，默认行为与 `95a68b8` 一致。该结论同时解释 §6.10 的 `NO_SHADOW` 为何证伪自绘阴影 DIB —— 关自绘阴影但不关系统方形阴影，阶跃照旧。
+- **§19.1 口径复验（`tools\m5-bisect-steps.ps1`，阈值 0.1 MB/cycle）**：`reports\m5\verify-steps-20261208.txt` 三臂全 PASS —— 冷根 500（56 轮，delta 14.082，`mean_all` 0.251，`mean_last3` -0.008，最大单步 6.074，峰值 70.844）；冷根 5000（57 轮，delta 39.004，`mean_all` 0.684，`mean_last3` 0，最大单步 34.891 且是第 3 轮单发，峰值 98.145）；热根 5000（57 轮，delta 1.259，`mean_all` 0.022，`mean_last3` 0，最大单步 2.027，峰值 61.457）。旧 exe 对照 29 轮 +63.104 MB FAIL。判「还在不在每轮涨」看 `mean_last3`=0，判一次性突发看 `max`，两个数必须一起报。
+- **与既有未过关项的关系**：面板峰值 61.457 MB（热）/ 98.145 MB（冷）仍超 §8 ≤50 MB，与旧记录 62.89 MB 同量级 ⇒ 属**既有未过关项**，非本次修复引入。24 h 增长闸门按裁决②原记 FAIL（外推 +609 MB），**根因现已修复，可补跑完整 24 h**。
+- **本棒改动**：`ManagerWindow.cpp`（`WsLogOn`/`LogWs` 插桩、`Show()` 5 采样点 `r0_entry`/`r1_place`/`r2_showwin`/`r3_setfg`/`r4_focus`、`WM_PAINT` 采样、`Layout()` 搜索框 region 幂等）、`ManagerWindow.h`（5 个采样成员，初值 -1）、`CardShadow.h`（`DropShadowClassStyle()` 开关）；工具侧 `tools\m5-region-map.ps1` 重写 v3（`VirtualQueryEx` + 逐页 `QueryWorkingSetEx` + 模块二分）、`tools\m5-page-fingerprint.ps1` 修 CS0023。

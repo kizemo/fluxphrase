@@ -2,6 +2,7 @@
 #include "ManagerWindow.h"
 
 #include <commctrl.h>
+#include <psapi.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -53,6 +54,41 @@ bool EnvSwitchOff(const wchar_t* name) {
   const DWORD n = GetEnvironmentVariableW(name, buf, 32);
   if (n == 0 || n >= 32) return false;
   return buf[0] == L'0';
+}
+
+// M5 归因探针（仅实验用；FLUXPHRASE_WSLOG 未设时零开销）：
+// 在显隐路径的每个消息边界把工作集/私有提交打进 app 日志，
+// 用来把「每轮 +4.2 MB 固定阶跃」钉到具体某一次调用上，而不是靠推理猜。
+// 走 GetProcAddress 而不是直接调 psapi.h 的宏：本项目 _WIN32_WINNT=0x0600 ⇒
+// PSAPI_VERSION=1 ⇒ 宏会落到 psapi.dll，需要改工程链接项；K32 版本在 kernel32 里可直接取。
+bool WsLogOn() {
+  wchar_t buf[8] = {};
+  return GetEnvironmentVariableW(L"FLUXPHRASE_WSLOG", buf, 8) != 0;
+}
+
+using GetProcessMemoryInfoFn = BOOL(WINAPI*)(HANDLE, PROCESS_MEMORY_COUNTERS*, DWORD);
+
+void LogWs(const wchar_t* tag) {
+  if (!WsLogOn()) return;
+  static GetProcessMemoryInfoFn fn = []() -> GetProcessMemoryInfoFn {
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    if (k32 == nullptr) return nullptr;
+    return reinterpret_cast<GetProcessMemoryInfoFn>(
+        GetProcAddress(k32, "K32GetProcessMemoryInfo"));
+  }();
+  if (fn == nullptr) {
+    LogToApp(logging::Level::kInfo, std::wstring(L"[perf] wslog_unavailable"));
+    return;
+  }
+  PROCESS_MEMORY_COUNTERS_EX pmc{};
+  pmc.cb = sizeof(pmc);
+  if (!fn(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc))) {
+    return;
+  }
+  LogToApp(logging::Level::kInfo,
+           std::wstring(L"[perf] ws ") + tag +
+               L" ws_kb=" + std::to_wstring(pmc.WorkingSetSize / 1024) +
+               L" priv_kb=" + std::to_wstring(pmc.PrivateUsage / 1024));
 }
 
 bool UseVirtualList() {
@@ -276,6 +312,7 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
     // 从宿主点回管理器时前台已是自己，缓存里必须留着上一个外部窗口；
     // IsOwnProcessWindow 会挡掉自己，所以这里照记不误。
     NoteExternalForeground(GetForegroundWindow());
+    LogWs(L"r0_entry");
     // 复用窗口：每次唤起都重新贴到输入宿主的输入框附近。
     // M5 二分开关：FLUXPHRASE_NO_PLACE=1 跳过重贴（SetWindowPos），
     // FLUXPHRASE_NO_FOCUS=1 跳过 SetFocus，用来把「每轮 +4.2 MB」二分到显隐路径的具体环节。
@@ -285,11 +322,15 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
         PlaceWindowNearAnchor(cur.right - cur.left, cur.bottom - cur.top);
       }
     }
+    LogWs(L"r1_place");
     ShowWindow(hwnd_, SW_SHOW);
+    LogWs(L"r2_showwin");
     SetForegroundWindow(hwnd_);
+    LogWs(L"r3_setfg");
     if (!EnvSwitchOff(L"FLUXPHRASE_NO_FOCUS")) {
       FocusList();  // 焦点交给短语列表：↑↓ 选行、Enter 上屏
     }
+    LogWs(L"r4_focus");
     return true;
   }
   if (instance == nullptr) {
@@ -310,7 +351,7 @@ bool ManagerWindow::Show(HINSTANCE instance, std::wstring* error) {
 
   WNDCLASSEXW wc{};
   wc.cbSize = static_cast<UINT>(sizeof(wc));
-  wc.style = CS_HREDRAW | CS_VREDRAW;
+  wc.style = CS_HREDRAW | CS_VREDRAW | DropShadowClassStyle();
   // M5 阴影残留修复：不挂系统方形阴影（CS_DROPSHADOW）。
   // 面板本身已有自绘的分层软阴影（fluxshadow::Shadow，右侧/下侧那两条带），
   // 再叠一层 DWM 方形阴影 = 双重阴影；隐藏面板时 DWM 侧那层容易在屏幕右侧/下部留残影。
@@ -885,6 +926,7 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       HDC dc = BeginPaint(hwnd, &ps);
       PaintChrome(hwnd, dc);
       EndPaint(hwnd, &ps);
+      LogWs(L"paint");
       return 0;
     }
 
@@ -1154,10 +1196,18 @@ void ManagerWindow::Layout() {
   place(status_, layout_.status);
   if (list_ != nullptr) ListView_SetColumnWidth(list_, 0, layout_.list.width());
   // 搜索框圆角 region（MoveWindow 之后设置；region 交窗口所有，勿 DeleteObject）。
-  if (search_ != nullptr) {
-    HRGN rgn = CreateRoundRectRgn(0, 0, layout_.search.width() + 1, layout_.search.height() + 1,
-                                  Scale(8, dpi_) * 2, Scale(8, dpi_) * 2);
-    if (rgn != nullptr) SetWindowRgn(search_, rgn, TRUE);
+  // M5：几何没变就不重设（固定分配就地复用）；FLUXPHRASE_NO_REGION=1 完全不设（对照组）。
+  if (search_ != nullptr && !EnvSwitchOff(L"FLUXPHRASE_NO_REGION")) {
+    const int sw = layout_.search.width();
+    const int sh = layout_.search.height();
+    if (sw != search_region_w_ || sh != search_region_h_) {
+      HRGN rgn = CreateRoundRectRgn(0, 0, sw + 1, sh + 1, Scale(8, dpi_) * 2, Scale(8, dpi_) * 2);
+      if (rgn != nullptr) {
+        SetWindowRgn(search_, rgn, TRUE);
+        search_region_w_ = sw;
+        search_region_h_ = sh;
+      }
+    }
   }
   RebuildRegion();
   InvalidateRect(hwnd_, nullptr, FALSE);
@@ -1165,11 +1215,21 @@ void ManagerWindow::Layout() {
 
 void ManagerWindow::RebuildRegion() {
   if (hwnd_ == nullptr) return;
+  if (EnvSwitchOff(L"FLUXPHRASE_NO_REGION")) return;  // M5 对照开关
   RECT rc{};
   if (!GetClientRect(hwnd_, &rc)) return;
   const int radius = Scale(12, dpi_) * 2;  // CreateRoundRectRgn 用椭圆直径口径
+  // M5 固定分配就地复用：几何没变就不重建。SetWindowRgn 每次换一个新的 region，
+  // 窗口形状变化会让系统重新生成整窗大小的裁剪/合成数据；重复设置没有任何收益。
+  if (rc.right == region_w_ && rc.bottom == region_h_ && radius == region_radius_) return;
   HRGN rgn = CreateRoundRectRgn(0, 0, rc.right + 1, rc.bottom + 1, radius, radius);
-  if (rgn != nullptr) SetWindowRgn(hwnd_, rgn, TRUE);
+  if (rgn != nullptr) {
+    SetWindowRgn(hwnd_, rgn, TRUE);
+    region_w_ = rc.right;
+    region_h_ = rc.bottom;
+    region_radius_ = radius;
+    LogWs(L"region_set");
+  }
 }
 
 void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {

@@ -26,6 +26,15 @@
 //        case WM_DESTROY:    shadow.Destroy();       break;
 
 #include <windows.h>
+#include <stdlib.h>
+
+// M5 第四棒单变量判别开关：FLUXPHRASE_DROPSHADOW=1 时给窗口类加回系统方形阴影
+// （CS_DROPSHADOW），用来验证「面板每轮显隐固定 +4.2 MB」是否来自系统阴影面本身。
+// 默认（未设，或首字符为 '0'）= 只保留 fluxshadow::Shadow 自绘软阴影。
+inline unsigned DropShadowClassStyle() {
+  const wchar_t* v = _wgetenv(L"FLUXPHRASE_DROPSHADOW");
+  return (v != nullptr && v[0] != L'0') ? static_cast<unsigned>(CS_DROPSHADOW) : 0u;
+}
 
 #include <algorithm>
 #include <cmath>
