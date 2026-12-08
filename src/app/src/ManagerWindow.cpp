@@ -43,6 +43,27 @@ void ApplyPerfDelayForNegativeControl() {
   for (DWORD i = 0; i < n && buf[i] >= L'0' && buf[i] <= L'9'; ++i) ms = ms * 10 + (buf[i] - L'0');
   if (ms > 0) Sleep(static_cast<DWORD>(ms));
 }
+
+// M5 性能二分实验开关（仅实验用；默认行为 = A 棒现状，正式发布不设这些变量）：
+//   FLUXPHRASE_LIST_VIRTUAL=0 -> 不加 LVS_OWNERDATA，回到 da43774 之前的逐行 InsertItem 列表
+//   FLUXPHRASE_LIST_GETDISP=0 -> 保留 LVS_OWNERDATA，但不接管 LVN_GETDISPINFOW
+// 用途：把「面板显隐每轮 +4.2 MB 固定阶跃」二分到 A 棒虚拟列表改造内部，还是显隐路径其余环节。
+bool EnvSwitchOff(const wchar_t* name) {
+  wchar_t buf[32] = {};
+  const DWORD n = GetEnvironmentVariableW(name, buf, 32);
+  if (n == 0 || n >= 32) return false;
+  return buf[0] == L'0';
+}
+
+bool UseVirtualList() {
+  static const bool value = !EnvSwitchOff(L"FLUXPHRASE_LIST_VIRTUAL");
+  return value;
+}
+
+bool UseGetDispInfo() {
+  static const bool value = !EnvSwitchOff(L"FLUXPHRASE_LIST_GETDISP");
+  return value;
+}
 // 双击上屏的解耦消息。comctl32 在自己的鼠标帧内派发 NM_DBLCLK；在通知栈上直接切前台
 // 并泵消息，剩余鼠标/重绘消息会被重入派回 ListView（排查期间观测到过 AppCrash）。
 // 双击只投递本消息，等鼠标帧完整退栈后再真正上屏。
@@ -731,7 +752,7 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_NOTIFY: {
       auto* hdr = reinterpret_cast<NMHDR*>(lp);
       if (hdr == nullptr) return 0;
-      if (hdr->hwndFrom == list_ && hdr->code == LVN_GETDISPINFOW) {
+      if (hdr->hwndFrom == list_ && hdr->code == LVN_GETDISPINFOW && UseGetDispInfo()) {
         // M5 第一棒 A：LVS_OWNERDATA 虚拟列表——控件不存文本/lParam，按行号向 session_->visible() 取。
         auto* di = reinterpret_cast<NMLVDISPINFOW*>(lp);
         const int row = di->item.iItem;
@@ -998,11 +1019,16 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
     SendMessageW(tree_, TVM_SETINDENT, 0, static_cast<LPARAM>(Scale(14, dpi_)));
   }
 
-  list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
-                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER |
-                              LVS_OWNERDATA | LVS_OWNERDRAWFIXED | LVS_SHOWSELALWAYS |
-                              LVS_SINGLESEL,
-                          0, 0, 0, 0, hwnd, id(kIdList), inst, nullptr);
+  // M5 二分开关：虚拟列表（LVS_OWNERDATA）可关，回到 da43774 之前的逐行 InsertItem 路径。
+  DWORD list_style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER |
+                     LVS_OWNERDRAWFIXED | LVS_SHOWSELALWAYS | LVS_SINGLESEL;
+  if (UseVirtualList()) list_style |= LVS_OWNERDATA;
+  list_ = CreateWindowExW(0, WC_LISTVIEWW, L"", list_style, 0, 0, 0, 0, hwnd, id(kIdList), inst,
+                          nullptr);
+  // M5 二分实验锚点：把生效的列表模式打进 app 日志，证明开关真的生效（避免"没跑到的绿灯"）。
+  LogToApp(logging::Level::kInfo,
+           Tr(L"[perf] list_mode=") + std::wstring(UseVirtualList() ? L"virtual" : L"legacy") +
+               Tr(L" getdisp=") + std::wstring(UseGetDispInfo() ? L"on" : L"off"));
   if (list_ != nullptr) {
     ListView_SetExtendedListViewStyle(list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     // M3：单列全宽（Layout 时 SetColumnWidth），行内容由 DrawListItem 自绘。
@@ -1412,18 +1438,35 @@ void ManagerWindow::RefreshList() {
   // M5 第一棒 A：虚拟列表只更新行数，不再逐行 InsertItem、不在控件内复制文本。
   const auto& rows = session_->visible();
   const int count = static_cast<int>(rows.size());
-  ListView_SetItemCountEx(list_, count, LVSICF_NOINVALIDATEALL);
+  int filled = count;
+  if (UseVirtualList()) {
+    ListView_SetItemCountEx(list_, count, LVSICF_NOINVALIDATEALL);
+  } else {
+    // M5 二分档位：da43774 之前的非虚拟列表路径（逐行 InsertItem，文本留在控件里）。
+    ListView_DeleteAllItems(list_);
+    filled = 0;
+    for (const phrasecore::Phrase* p : rows) {
+      if (p == nullptr) continue;
+      LVITEMW item{};
+      item.mask = LVIF_TEXT | LVIF_PARAM;
+      item.iItem = filled;
+      item.pszText = const_cast<LPWSTR>(p->content.c_str());
+      item.lParam = static_cast<LPARAM>(p->id);
+      ListView_InsertItem(list_, &item);
+      ++filled;
+    }
+  }
   // 行号全部作废：悬停态一并清零，否则刷新后按钮会落在凑巧同号的行上。
   hover_row_ = -1;
   hover_edit_btn_ = false;
   // 对齐旧 DeleteAllItems 语义：清选中/焦点，回顶。
   ListView_SetItemState(list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
-  if (count > 0) ListView_EnsureVisible(list_, 0, FALSE);
+  if (filled > 0) ListView_EnsureVisible(list_, 0, FALSE);
   SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
   InvalidateRect(list_, nullptr, TRUE);
   LogToApp(logging::Level::kInfo,
            Tr(L"[perf] list_build_ms=") + std::to_wstring(GetTickCount64() - t_build) +
-               Tr(L" rows=") + std::to_wstring(count));
+               Tr(L" rows=") + std::to_wstring(filled));
 }
 
 void ManagerWindow::RefreshStatus() {
