@@ -1,4 +1,4 @@
-; FluxPhrase 1.2.1 installer (NSIS 3 / Unicode).
+; FluxPhrase 1.2.2 installer (NSIS 3 / Unicode).
 ; - Default install dir: D:\Program Files\FluxPhrase when D: is a fixed
 ;   drive, otherwise $PROGRAMFILES64\FluxPhrase (created if missing).
 ; - Program and user data share the same folder: config.yaml / phrases.yaml are
@@ -19,7 +19,7 @@ SetCompressor /SOLID lzma
 !endif
 RequestExecutionLevel admin
 Name "FluxPhrase"
-OutFile "..\release\FluxPhrase-1.2.1-setup.exe"
+OutFile "..\release\FluxPhrase-1.2.2-setup.exe"
 InstallDir "$PROGRAMFILES64\FluxPhrase"
 InstallDirRegKey HKLM "Software\FluxPhrase" "InstallDir"
 
@@ -38,13 +38,13 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-BrandingText "FluxPhrase 1.2.1"
+BrandingText "FluxPhrase 1.2.2"
 ShowInstDetails show
 
-VIProductVersion "1.2.1.0"
+VIProductVersion "1.2.2.0"
 VIAddVersionKey "ProductName" "FluxPhrase"
-VIAddVersionKey "ProductVersion" "1.2.1"
-VIAddVersionKey "FileVersion" "1.2.1"
+VIAddVersionKey "ProductVersion" "1.2.2"
+VIAddVersionKey "FileVersion" "1.2.2"
 VIAddVersionKey "FileDescription" "FluxPhrase Setup"
 VIAddVersionKey "CompanyName" "FluxPhrase"
 VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 FluxPhrase"
@@ -89,7 +89,7 @@ Section "FluxPhrase" SecMain
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKLM "Software\FluxPhrase" "InstallDir" "$INSTDIR"
-  WriteRegStr HKLM "Software\FluxPhrase" "Version" "1.2.1"
+  WriteRegStr HKLM "Software\FluxPhrase" "Version" "1.2.2"
 
   ; T25: start with Windows by default (per-user HKCU Run, no admin needed at
   ; logon). The app re-syncs this value from config.yaml on every launch.
@@ -98,7 +98,7 @@ Section "FluxPhrase" SecMain
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
               "DisplayName" "FluxPhrase"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
-              "DisplayVersion" "1.2.1"
+              "DisplayVersion" "1.2.2"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
               "Publisher" "FluxPhrase"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FluxPhrase" \
