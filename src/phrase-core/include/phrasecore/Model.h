@@ -48,6 +48,9 @@ struct Library {
   // parent_id 决定，0 分别表示默认分类 / 顶级）。校验失败不修改任何字段。
   bool ReorderPhrases(int64_t category_id,
                       const std::vector<int64_t>& ordered_ids);
+  // 全库短语平铺重排（「全部短语」视图）：ordered_ids 必须是全部短语的一个排列，
+  // 按序赋 sort = 1..N，与分类归属无关。校验失败不修改任何字段。
+  bool ReorderAllPhrases(const std::vector<int64_t>& ordered_ids);
   bool ReorderCategories(int64_t parent_id,
                          const std::vector<int64_t>& ordered_ids);
 };

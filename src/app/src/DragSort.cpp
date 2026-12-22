@@ -164,30 +164,47 @@ int ResolveListInsertIndex(const ListHitProbe& probe, long cursor_y, int total) 
 }
 
 ListDropTarget ResolveListDropTarget(const ListHitProbe& probe, int64_t hit_id, long cursor_y,
-                                     const std::vector<int64_t>& scope, bool single_category_view,
-                                     const ListDropTarget& previous) {
+                                     const std::vector<int64_t>& scope,
+                                     const std::vector<int>& bucket_rows) {
   const int total = static_cast<int>(scope.size());
-  if (probe.hit_index >= 0) {
-    // 命中行必须落进 scope 桶：IndexOfId 同时完成了「同分类过滤」与「行下标 → scope 下标」，
-    // 混合视图里两者不等，直接拿行下标当插入位会把别的分类算进来。
-    const int scope_index = IndexOfId(scope, hit_id);
-    if (scope_index < 0) return previous;  // 异类行 = 未命中，保持上一有效落点
-    const int insert = RowInsertIndex(scope_index, cursor_y, probe.row_top, probe.row_bottom);
-    if (insert < 0) return ListDropTarget();
+  if (total <= 0 || bucket_rows.size() != static_cast<size_t>(total)) return ListDropTarget();
+
+  // 插入位 insert 对应的插入线：insert 之后还有同桶行就锚在它之上，
+  // 否则（insert == total）锚在最后一个同桶行之下。
+  auto anchor = [&](int insert) {
     ListDropTarget target;
     target.insert_index = insert;
-    target.mark_row = probe.hit_index;
-    target.mark_after = insert > scope_index;  // 中线以下 = 画在该行之下
+    if (insert < total) {
+      target.mark_row = bucket_rows[static_cast<size_t>(insert)];
+      target.mark_after = false;
+    } else {
+      target.mark_row = bucket_rows[static_cast<size_t>(total - 1)];
+      target.mark_after = true;
+    }
     return target;
+  };
+
+  if (probe.hit_index >= 0) {
+    const int scope_index = IndexOfId(scope, hit_id);
+    if (scope_index >= 0) {
+      // 命中同桶行：scope 下标与可见行下标不同源，插入位必须用 scope 下标。
+      const int insert = RowInsertIndex(scope_index, cursor_y, probe.row_top, probe.row_bottom);
+      if (insert < 0) return ListDropTarget();
+      ListDropTarget target;
+      target.insert_index = insert;
+      target.mark_row = probe.hit_index;
+      target.mark_after = insert > scope_index;  // 中线以下 = 画在该行之下
+      return target;
+    }
+    // 命中异类行：异类行不参与本桶次序，按它上方的同桶行数取插入槽；
+    // 上半/下半同槽（跨过半行异类行并未跨过任何同桶行）。
+    int insert = 0;
+    while (insert < total && bucket_rows[static_cast<size_t>(insert)] < probe.hit_index) ++insert;
+    return anchor(insert);
   }
-  if (!single_category_view) return ListDropTarget();
-  const int insert = ClampInsertIndex(probe.inside_bounds, probe.below_last_row, total);
-  if (insert < 0) return ListDropTarget();
-  ListDropTarget target;
-  target.insert_index = insert;
-  target.mark_row = total - 1;  // 吸附到末尾：线画在最后一行之下
-  target.mark_after = true;
-  return target;
+
+  if (!probe.inside_bounds || !probe.below_last_row) return ListDropTarget();
+  return anchor(total);  // 尾部吸附：锚在最后同桶行之下（不是列表最后一行）
 }
 
 void ShowListInsertMark(HWND list, int index, bool after) {

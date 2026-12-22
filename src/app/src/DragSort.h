@@ -122,15 +122,18 @@ struct ListDropTarget {
   bool mark_after = false;
 };
 
-// 单分类视图与混合（全部短语）视图统一的落点仲裁（fixup2 F1）：
-//   命中行属于 scope（同分类）  → 按该行中线比较，插入位用 scope 下标、锚点用该行；
-//   命中行不属于 scope（异类行）→ 视为未命中，沿用 previous 的上一有效落点；
-//   未命中行 + 单分类视图      → 尾部吸附（ClampInsertIndex），锚在最后一行之下；
-//   未命中行 + 混合视图        → 无落点（取消）。
-// 单分类视图里行下标与 scope 下标同源，故行为与 ResolveListInsertIndex 一致。
+// 单分类视图与混合（全部短语）视图统一的落点仲裁（同分类桶内重排）：
+//   scope       = 被拖项所属桶的全量成员，按显示序（桶内下标即 scope 下标）；
+//   bucket_rows = 这些成员当前在列表里自上而下的可见行下标（升序，长度必须等于 scope.size()）。
+//   命中同桶行  → 按该行中线取桶内插入位，线锚在该行；
+//   命中异类行  → 按可见行位置换算：桶内插入位 = 位于该行上方的同桶行数，
+//                 线锚在下一同桶行之上（无下一行则锚在最后同桶行之下）；异类行不再是死区；
+//   未命中行 + 界内 + 最后一行下方 → 尾部吸附：插入位 = total，锚在最后同桶行之下（混合视图同样可用）；
+//   界外 / 表头上方 / 空桶 / bucket_rows 与 scope 长度不一致 → 无落点（取消）。
+// 单分类视图里 bucket_rows == {0..total-1}，行为与 ResolveListInsertIndex 一致。
 ListDropTarget ResolveListDropTarget(const ListHitProbe& probe, int64_t hit_id, long cursor_y,
-                                     const std::vector<int64_t>& scope, bool single_category_view,
-                                     const ListDropTarget& previous);
+                                     const std::vector<int64_t>& scope,
+                                     const std::vector<int>& bucket_rows);
 
 ListHitProbe ProbeListHit(HWND list, POINT pt);
 

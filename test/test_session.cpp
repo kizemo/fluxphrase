@@ -329,6 +329,64 @@ TEST_CASE(session_reorder_phrases_rejected_in_search_state) {
   testutil::RemoveTree(dir);
 }
 
+// 「全部短语」视图整表平铺重排：跨分类的任意排列都合法，写盘后全局顺序一致。
+TEST_CASE(session_reorder_all_phrases_persists_across_categories) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-reorder-all");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  const int64_t cat_b = lib.AddCategory(L"工作", 0).id;
+  const int64_t p1 = lib.AddPhrase(L"你好", cat_a).id;
+  const int64_t p2 = lib.AddPhrase(L"早上好", cat_a).id;
+  const int64_t p3 = lib.AddPhrase(L"周报", cat_b).id;
+  const int64_t p4 = lib.AddPhrase(L"收到", 0).id;
+  fluxmanager::Session s(lib, path);
+  s.SetSelectedCategory(-1);  // 全部短语视图
+
+  // 坏样本：缺成员 / 重复 / 混入陌生 id → 拒绝（不写盘）。
+  CHECK(!s.ReorderAllPhrases((std::vector<int64_t>{p1, p2, p3})));
+  CHECK(!s.ReorderAllPhrases((std::vector<int64_t>{p1, p1, p2, p3})));
+  CHECK(!s.ReorderAllPhrases((std::vector<int64_t>{p1, p2, p3, 99})));
+
+  // 好样本：跨分类整表重排（把 p3 拖到 p1 之前）→ 成功且落盘全局顺序一致。
+  const std::vector<int64_t> next{p3, p1, p2, p4};
+  CHECK(s.ReorderAllPhrases(next));
+  CHECK_EQ(PhraseSort(s.library(), p3), 1);
+  CHECK_EQ(PhraseSort(s.library(), p1), 2);
+  CHECK_EQ(PhraseSort(s.library(), p2), 3);
+  CHECK_EQ(PhraseSort(s.library(), p4), 4);
+  phrasecore::Library loaded;
+  CHECK(phrasecore::LoadLibrary(path, loaded));
+  CHECK_EQ(PhraseSort(loaded, p3), 1);
+  CHECK_EQ(PhraseSort(loaded, p4), 4);
+  // 分类归属不变（重排只动 sort）。
+  CHECK(loaded.FindPhrase(p1)->category_id == cat_a);
+  CHECK(loaded.FindPhrase(p3)->category_id == cat_b);
+  // 可见序（全部视图按全局 (sort, id)）与新顺序一致。
+  CHECK_EQ(s.visible().size(), (size_t)4);
+  CHECK_EQ(s.visible()[0]->id, p3);
+  CHECK_EQ(s.visible()[1]->id, p1);
+  testutil::RemoveTree(dir);
+}
+
+// 与 ReorderPhrases 同构：搜索态守卫前置在 Mutate 之前（合法排列也拒绝，错误串精确匹配）。
+TEST_CASE(session_reorder_all_phrases_rejected_in_search_state) {
+  const std::wstring dir = testutil::MakeTempDir(L"fp-session-reorder-all-search");
+  const std::wstring path = fluxmanager::JoinPath(dir, L"phrases.yaml");
+  phrasecore::Library lib;
+  const int64_t cat_a = lib.AddCategory(L"问候", 0).id;
+  const int64_t p1 = lib.AddPhrase(L"你好", cat_a).id;
+  const int64_t p2 = lib.AddPhrase(L"早上好", cat_a).id;
+  fluxmanager::Session s(lib, path);
+  s.SetSelectedCategory(-1);
+  CHECK(s.ReorderAllPhrases((std::vector<int64_t>{p2, p1})));
+  s.SetSearch(L"早");
+  CHECK(!s.ReorderAllPhrases((std::vector<int64_t>{p1, p2})));
+  CHECK(s.last_error() == L"搜索状态下不能排序");
+  CHECK(PhraseSort(s.library(), p2) < PhraseSort(s.library(), p1));
+  testutil::RemoveTree(dir);
+}
+
 // D-3：ReorderCategories 不加搜索态守卫——分类重排与短语可见性无关。
 TEST_CASE(session_reorder_categories_persists) {
   const std::wstring dir = testutil::MakeTempDir(L"fp-session-reorder-cat");

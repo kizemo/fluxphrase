@@ -1078,6 +1078,8 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
     // Task 19：整行选中（TVS_FULLROWSELECT）让右对齐计数落在强调色底上、不再白字压浅底；
     //          每层缩进收到 14，嵌套分类不右漂。文字左起由 PaintChrome 动态量取后对齐「分类」头。
     SendMessageW(tree_, TVM_SETINDENT, 0, static_cast<LPARAM>(Scale(14, dpi_)));
+    // 分类拖拽插入线用原生 TVM_SETINSERTMARK 绘制，颜色取强调色（默认系统色在浅底上偏淡）。
+    SendMessageW(tree_, TVM_SETINSERTMARKCOLOR, 0, static_cast<LPARAM>(fluxui::kAccent));
   }
 
   // M5 二分开关：虚拟列表（LVS_OWNERDATA）可关，回到 da43774 之前的逐行 InsertItem 路径。
@@ -1312,7 +1314,9 @@ void ManagerWindow::DrawListItem(LPDRAWITEMSTRUCT dis) {
   if (dis->itemID == static_cast<UINT>(-1)) return;
   HDC dc = dis->hDC;
   RECT rc = dis->rcItem;
-  const bool selected = (dis->itemState & ODS_SELECTED) != 0;
+  // 焦点不在列表（如按 ← 把焦点交给分类树）时不画选中底色：
+  // 否则右栏会留着一条「还在选中」的浅蓝条，与左侧焦点位置不一致。
+  const bool selected = (dis->itemState & ODS_SELECTED) != 0 && GetFocus() == list_;
   // 选中行用浅蓝底（kAccentSoft），文字保持主文字色 ⇒ 醒目又不刺眼。
   HBRUSH bg = CreateSolidBrush(selected ? fluxui::kAccentSoft : fluxui::kWindowBg);
   FillRect(dc, &rc, bg);
@@ -2002,14 +2006,27 @@ void ManagerWindow::MoveSelectedPhrase(int delta) {
   const phrasecore::Phrase* phrase = session_->library().FindPhrase(id);
   if (phrase == nullptr) return;
 
-  const std::vector<int64_t> scope = ScopePhraseIds(phrase->category_id);
+  // 「全部短语」视图：scope = 当前可见整张列表（非搜索态即全库），整表平铺重排；
+  // 单分类视图仍按被移动行的分类桶重排（D-4）。
+  const bool all_phrases = !IsSingleCategoryView(current_category_id_);
+  std::vector<int64_t> scope;
+  if (all_phrases) {
+    const auto& rows = session_->visible();
+    scope.reserve(rows.size());
+    for (const phrasecore::Phrase* row : rows)
+      if (row != nullptr) scope.push_back(row->id);
+  } else {
+    scope = ScopePhraseIds(phrase->category_id);
+  }
   const std::vector<int64_t> next = fluxmanager::MoveWithin(scope, id, delta);
   if (next == scope) {
     RefreshStatus();  // 已在边界：顺序未变，不写盘、不改选中（Step3 第 4 条）
     return;
   }
   // 失败（含 D-5 搜索态守卫）只刷状态栏，让 session 的 last_error 可见。
-  if (!session_->ReorderPhrases(phrase->category_id, next)) {
+  const bool ok = all_phrases ? session_->ReorderAllPhrases(next)
+                              : session_->ReorderPhrases(phrase->category_id, next);
+  if (!ok) {
     RefreshStatus();
     return;
   }
@@ -2031,6 +2048,11 @@ LRESULT CALLBACK ManagerWindow::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
   ManagerWindow* self = nullptr;
   if (parent != nullptr) {
     self = reinterpret_cast<ManagerWindow*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
+  }
+  // 选中行底色取决于焦点（DrawListItem 用 GetFocus()==list_ 判定）：焦点进出列表时
+  // 整表重画一次，确保 ←/→ 切焦点后底色立刻跟着变，而不是等下一次偶然重绘。
+  if (self != nullptr && (msg == WM_SETFOCUS || msg == WM_KILLFOCUS)) {
+    InvalidateRect(hwnd, nullptr, FALSE);
   }
   // Task 20：悬停行右侧的「编辑」按钮。列表里没有真实子控件（整行 ownerdraw），
   // 所以悬停跟踪、命中判定、点击路由都在这里：光标落在行上 ⇒ 该行尾部画出按钮；
@@ -2227,6 +2249,7 @@ LRESULT CALLBACK ManagerWindow::ButtonSubclassProc(HWND hwnd, UINT msg, WPARAM w
 
 void ManagerWindow::OnListBeginDrag(int i_item, POINT screen_pt) {
   drag_kind_ = DragKind::kNone;
+  drag_all_phrases_ = false;
   if (session_ == nullptr || list_ == nullptr || hwnd_ == nullptr) return;
   // Step3 第 6 条：搜索态不启动捕获。fixup2 F2：拒绝必须可见，不能静默 return。
   if (IsSearchActive()) {
@@ -2237,9 +2260,9 @@ void ManagerWindow::OnListBeginDrag(int i_item, POINT screen_pt) {
     SetDragHint(DragRejectHint(DragReject::kEmptyList));
     return;
   }
-  // fixup2 F1：「全部短语」视图不再拒绝起拖。语义 = 被拖行**所属分类分桶内**重排：
-  // scope 取该分类的全量有序 id（D-4），落点只在同分类行计算（见 OnDragMouseMove），
-  // 提交走同一条 ReorderPhrases(owner) 路径，与单分类视图完全一致。
+  // 「全部短语」视图（current_category_id_ == -1）：语义 = 整张可见列表平铺重排，
+  // 拖到哪落到哪（跨其它分类行也生效）。scope 取全部可见行 id（非搜索态即全库短语），
+  // 提交走 ReorderAllPhrases；单分类视图仍按被拖行所属分类桶内重排（ReorderPhrases）。
 
   // 坐标只用于插入线几何与兜底命中；被拖行以通知结构的 iItem 为准（D-F1/D-F2）。
   POINT client = screen_pt;
@@ -2268,8 +2291,18 @@ void ManagerWindow::OnListBeginDrag(int i_item, POINT screen_pt) {
   }
 
   drag_item_id_ = id;
-  drag_scope_owner_ = phrase->category_id;  // 一律取行自身的分类，不取 current_category_id_
-  drag_scope_ids_ = ScopePhraseIds(phrase->category_id);
+  drag_all_phrases_ = !IsSingleCategoryView(current_category_id_);
+  if (drag_all_phrases_) {
+    drag_scope_owner_ = 0;  // 整表重排不使用 owner
+    drag_scope_ids_.clear();
+    const auto& rows = session_->visible();
+    drag_scope_ids_.reserve(rows.size());
+    for (const phrasecore::Phrase* row : rows)
+      if (row != nullptr) drag_scope_ids_.push_back(row->id);
+  } else {
+    drag_scope_owner_ = phrase->category_id;  // 单分类视图取行自身的分类
+    drag_scope_ids_ = ScopePhraseIds(phrase->category_id);
+  }
   drag_from_index_ = IndexOfId(drag_scope_ids_, id);
   if (drag_from_index_ < 0) {
     drag_scope_ids_.clear();
@@ -2290,7 +2323,9 @@ void ManagerWindow::OnTreeBeginDrag(NMHDR* hdr) {
   drag_kind_ = DragKind::kNone;
   if (session_ == nullptr || tree_ == nullptr || hwnd_ == nullptr) return;
   auto* tv = reinterpret_cast<NMTREEVIEWW*>(hdr);
-  HTREEITEM item = tv != nullptr ? tv->itemOld.hItem : nullptr;
+  // TVN_BEGINDRAGW 的被拖节点在 itemNew（itemOld 只是拖拽前的旧选中项）：取 itemOld 会
+  // 把拖拽错连到上次选中的节点，选中根节点时则因 id<=0 直接拒绝起拖 —— 分类拖拽失效根因。
+  HTREEITEM item = tv != nullptr ? tv->itemNew.hItem : nullptr;
   if (item == nullptr) item = TreeView_GetSelection(tree_);
   // fixup3 F1（m-1）：通知里没带 hItem、回退也取不到选中项时，同样是「被拒绝的拖拽」，
   // 必须给出可见原因；裸 return 只剩「拖了没反应」。上面的三个 null 守卫是窗口销毁退化态，不算拒绝路径。
@@ -2320,7 +2355,7 @@ void ManagerWindow::OnTreeBeginDrag(NMHDR* hdr) {
     return;
   }
   drag_insert_index_ = drag_from_index_;
-  drag_mark_row_ = -1;  // 树没有插入线 API
+  drag_mark_row_ = -1;  // 树的插入线由 TVM_SETINSERTMARK 管理，复用不了列表行号
   drag_mark_after_ = false;
   drag_inside_ = true;
   drag_same_scope_ = true;
@@ -2339,21 +2374,26 @@ void ManagerWindow::OnDragMouseMove() {
     ScreenToClient(list_, &client);
     const ListHitProbe probe = ProbeListHit(list_, client);
     drag_inside_ = probe.inside_bounds;
-    // 列表拖拽恒在本 scope 桶内裁决（fixup2 F1）：混合视图的行序夹着别的分类，
-    // 异类行按未命中处理，落点与插入线只认同分类行。
+    // 「全部短语」视图 scope 即整张可见列表，bucket_rows = 全部行下标（桶内插入槽 = 平铺位）；
+    // 单分类视图记下本分类成员当前可见行下标（升序），纯函数据此把任意行与列表末尾空白
+    // 换算成桶内插入槽 —— 混合视图里它们不再是死区。
     drag_same_scope_ = true;
+    const auto& rows = session_->visible();
     int64_t hit_id = 0;
-    if (session_ != nullptr && probe.hit_index >= 0) {
-      const auto& rows = session_->visible();
-      if (static_cast<size_t>(probe.hit_index) < rows.size() &&
-          rows[probe.hit_index] != nullptr) {
-        hit_id = rows[probe.hit_index]->id;
+    if (probe.hit_index >= 0 && static_cast<size_t>(probe.hit_index) < rows.size() &&
+        rows[static_cast<size_t>(probe.hit_index)] != nullptr) {
+      hit_id = rows[static_cast<size_t>(probe.hit_index)]->id;
+    }
+    std::vector<int> bucket_rows;
+    bucket_rows.reserve(drag_scope_ids_.size());
+    for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+      const phrasecore::Phrase* row = rows[static_cast<size_t>(i)];
+      if (row != nullptr && IndexOfId(drag_scope_ids_, row->id) >= 0) {
+        bucket_rows.push_back(i);
       }
     }
-    const ListDropTarget previous{drag_insert_index_, drag_mark_row_, drag_mark_after_};
     const ListDropTarget target =
-        ResolveListDropTarget(probe, hit_id, client.y, drag_scope_ids_,
-                              IsSingleCategoryView(current_category_id_), previous);
+        ResolveListDropTarget(probe, hit_id, client.y, drag_scope_ids_, bucket_rows);
     drag_insert_index_ = target.insert_index;
     drag_mark_row_ = target.mark_row;
     drag_mark_after_ = target.mark_after;
@@ -2369,16 +2409,18 @@ void ManagerWindow::OnDragMouseMove() {
   }
 
   // 树：只允许同父级重排（Step3 第 5 条）。命中他父级节点 → 跨 scope 只提示；
-  // 未命中节点或落在界外 → 取消。树没有插入线 API，本棒不画线。
+  // 未命中节点或落在界外 → 取消。插入线走 TreeView 原生 TVM_SETINSERTMARK
+  // （wParam = fAfter：TRUE 画在节点下方），每帧按当前落点更新，取消/结束统一清除。
   POINT client = screen;
   ScreenToClient(tree_, &client);
   RECT bounds{};
   GetClientRect(tree_, &bounds);
   drag_inside_ = PtInRect(&bounds, client) != FALSE;
-  const HTREEITEM target = HitTestTreeItem(tree_, client);
+  const HTREEITEM target = drag_inside_ ? HitTestTreeItem(tree_, client) : nullptr;
   if (target == nullptr) {
     drag_insert_index_ = -1;
     drag_same_scope_ = true;  // 未命中 = 取消语义：不得残留上一帧的跨父级状态（m-3）
+    SendMessageW(tree_, TVM_SETINSERTMARK, FALSE, 0);
     return;
   }
   const int64_t target_id = GetTreeItemId(tree_, target);
@@ -2386,10 +2428,17 @@ void ManagerWindow::OnDragMouseMove() {
   drag_same_scope_ = target_cat != nullptr && target_cat->parent_id == drag_scope_owner_;
   RECT row{};
   if (GetTreeItemRect(tree_, target, &row)) {
-    drag_insert_index_ =
-        RowInsertIndex(IndexOfId(drag_scope_ids_, target_id), client.y, row.top, row.bottom);
+    const int target_index = IndexOfId(drag_scope_ids_, target_id);
+    drag_insert_index_ = RowInsertIndex(target_index, client.y, row.top, row.bottom);
+    if (drag_same_scope_ && drag_insert_index_ >= 0) {
+      const WPARAM after = drag_insert_index_ > target_index ? TRUE : FALSE;
+      SendMessageW(tree_, TVM_SETINSERTMARK, after, reinterpret_cast<LPARAM>(target));
+    } else {
+      SendMessageW(tree_, TVM_SETINSERTMARK, FALSE, 0);
+    }
   } else {
     drag_insert_index_ = -1;
+    SendMessageW(tree_, TVM_SETINSERTMARK, FALSE, 0);
   }
 }
 
@@ -2400,6 +2449,7 @@ void ManagerWindow::OnDragButtonUp() {
   const int from = drag_from_index_;
   const int64_t moved_id = drag_item_id_;
   const int64_t owner = drag_scope_owner_;
+  const bool all_phrases = drag_all_phrases_;
   const DragDecision decision =
       DecideDrag(from, drag_insert_index_, static_cast<int>(scope.size()), drag_inside_,
                  drag_same_scope_);
@@ -2420,8 +2470,11 @@ void ManagerWindow::OnDragButtonUp() {
 
   const std::vector<int64_t> next = ApplyDragOrder(scope, from, decision.insert_index);
   if (next == scope) return;  // 顺序未变：不写盘、不改选中
-  const bool ok = kind == DragKind::kList ? session_->ReorderPhrases(owner, next)
-                                          : session_->ReorderCategories(owner, next);
+  const bool ok =
+      kind == DragKind::kList
+          ? (all_phrases ? session_->ReorderAllPhrases(next)
+                         : session_->ReorderPhrases(owner, next))
+          : session_->ReorderCategories(owner, next);
   if (!ok) {
     RefreshStatus();
     return;
@@ -2437,10 +2490,14 @@ void ManagerWindow::EndDragCapture() {
   if (drag_kind_ == DragKind::kList && drag_mark_shown_ && list_ != nullptr) {
     ShowListInsertMark(list_, -1, false);
   }
+  if (drag_kind_ == DragKind::kTree && tree_ != nullptr) {
+    SendMessageW(tree_, TVM_SETINSERTMARK, FALSE, 0);
+  }
   drag_mark_shown_ = false;
   drag_kind_ = DragKind::kNone;
   drag_scope_ids_.clear();
   drag_item_id_ = 0;
+  drag_all_phrases_ = false;
   drag_scope_owner_ = 0;
   drag_from_index_ = -1;
   drag_insert_index_ = -1;

@@ -121,7 +121,8 @@ class ManagerWindow {
   void FocusList();
 
   // ---- 排序（Task 6）----
-  // 1104 / 1105：scope 一律按「被移动短语自身 category_id 的全量成员」构造（D-4），
+  // 1104 / 1105：单分类视图 scope = 被移动短语自身 category_id 的全量成员（D-4）；
+  // 「全部短语」视图 scope = 当前可见整张列表（即全库短语，搜索态禁止排序），整表平铺重排。
   // 顺序未变（已在边界）则零副作用：不写盘、不改选中。
   void MoveSelectedPhrase(int delta);
   std::vector<int64_t> ScopePhraseIds(int64_t category_id) const;
@@ -200,6 +201,7 @@ class ManagerWindow {
   std::vector<int64_t> drag_scope_ids_;  // 拖拽起始时的 scope 全量顺序
   int64_t drag_item_id_ = 0;             // 被拖动项 id（短语 id 或分类 id）
   int64_t drag_scope_owner_ = 0;         // 列表 = 短语自身分类 id；树 = 父分类 id
+  bool drag_all_phrases_ = false;        // 列表 = 「全部短语」视图：scope 为整表，提交走 ReorderAllPhrases
   int drag_from_index_ = -1;             // 被拖项在 scope 内的下标
   int drag_insert_index_ = -1;           // 落点（「移除前」口径），-1 = 无落点
   // 插入线锚定的可见行：混合视图的行下标与 scope 下标不同源，落点必须换算回行才能画线。

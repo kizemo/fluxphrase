@@ -86,6 +86,33 @@ TEST_CASE(reorder_categories_rewrites_siblings) {
   CHECK(Serialize(t.lib) == before);  // 失败不改库
 }
 
+TEST_CASE(reorder_all_phrases_rewrites_global_order) {
+  auto t = MakeTwoCategories();
+  CHECK(t.lib.ReorderAllPhrases(
+      {t.received_phrase, t.morning_phrase, t.hello_phrase}));
+  CHECK_EQ(SortOfPhrase(t.lib, t.received_phrase), 1);
+  CHECK_EQ(SortOfPhrase(t.lib, t.morning_phrase), 2);
+  CHECK_EQ(SortOfPhrase(t.lib, t.hello_phrase), 3);
+}
+
+TEST_CASE(reorder_all_phrases_rejects_non_permutation) {
+  auto t = MakeTwoCategories();
+  const std::string before = Serialize(t.lib);
+  CHECK(!t.lib.ReorderAllPhrases({t.hello_phrase, t.morning_phrase}));  // 缺失
+  CHECK(!t.lib.ReorderAllPhrases(
+      {t.hello_phrase, t.hello_phrase, t.morning_phrase}));  // 重复
+  CHECK(!t.lib.ReorderAllPhrases(
+      {t.hello_phrase, t.morning_phrase, 99}));  // 越界
+  CHECK(!t.lib.ReorderAllPhrases({}));         // 非空库给空序列
+  CHECK(Serialize(t.lib) == before);           // 失败不改库
+}
+
+TEST_CASE(reorder_all_phrases_empty_library) {
+  phrasecore::Library lib;
+  CHECK(lib.ReorderAllPhrases({}));  // 空库 + 空序列 = 合法 no-op
+  CHECK(!lib.ReorderAllPhrases({1}));
+}
+
 TEST_CASE(reorder_persists_through_save_load) {
   auto t = MakeTwoCategories();
   CHECK(t.lib.ReorderPhrases(t.greet_category,

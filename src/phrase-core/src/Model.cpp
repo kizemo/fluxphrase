@@ -159,6 +159,26 @@ bool Library::ReorderPhrases(int64_t category_id,
   return true;
 }
 
+bool Library::ReorderAllPhrases(const std::vector<int64_t>& ordered_ids) {
+  if (ordered_ids.size() != phrases.size()) return false;
+  for (size_t i = 0; i < ordered_ids.size(); ++i) {
+    bool in_scope = false;
+    for (const auto& p : phrases)
+      if (p.id == ordered_ids[i]) {
+        in_scope = true;
+        break;
+      }
+    if (!in_scope) return false;
+    for (size_t j = 0; j < i; ++j)
+      if (ordered_ids[j] == ordered_ids[i]) return false;  // 重复
+  }
+  for (size_t i = 0; i < ordered_ids.size(); ++i) {
+    Phrase* p = FindPhrase(ordered_ids[i]);
+    p->sort = static_cast<decltype(p->sort)>(i + 1);
+  }
+  return true;
+}
+
 bool Library::ReorderCategories(int64_t parent_id,
                                 const std::vector<int64_t>& ordered_ids) {
   std::vector<int64_t> scope;

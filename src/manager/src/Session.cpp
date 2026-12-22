@@ -83,6 +83,15 @@ bool Session::ReorderPhrases(int64_t category_id, const std::vector<int64_t>& or
   return Mutate([&]() { return library_.ReorderPhrases(category_id, ordered_ids); });
 }
 
+bool Session::ReorderAllPhrases(const std::vector<int64_t>& ordered_ids) {
+  // 与 ReorderPhrases 同构：搜索态守卫前置在 Mutate 之前（D-5）。
+  if (!search_.empty()) {
+    last_error_ = Tr(L"搜索状态下不能排序");
+    return false;
+  }
+  return Mutate([&]() { return library_.ReorderAllPhrases(ordered_ids); });
+}
+
 bool Session::ReorderCategories(int64_t parent_id, const std::vector<int64_t>& ordered_ids) {
   // D-3：分类重排**不加**搜索态守卫。search_ 只影响 visible() 这一短语集合
   // （见 RecomputeVisible），分类树在搜索态下仍是全量结构，重排同级分类的 sort

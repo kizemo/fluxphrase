@@ -33,9 +33,12 @@ class Session {
   // 重排（Task 6）。ordered_ids 必须是 scope 全量成员的显示序排列：
   //   ReorderPhrases   —— scope = category_id 下的**全部**短语（含未选中/被搜索过滤的），
   //                        不是 visible() 的子集（全部短语视图下 visible 跨分类混合）。
+  //   ReorderAllPhrases —— scope = 全库全部短语（「全部短语」视图整表平铺重排），
+  //                        按序赋 sort = 1..N，与分类归属无关。
   //   ReorderCategories —— scope = parent_id 下的全部同级分类。
   // 搜索状态下短语重排被拒绝（见实现内 D-5 注释）；分类重排不受搜索态影响（D-3）。
   bool ReorderPhrases(int64_t category_id, const std::vector<int64_t>& ordered_ids);
+  bool ReorderAllPhrases(const std::vector<int64_t>& ordered_ids);
   bool ReorderCategories(int64_t parent_id, const std::vector<int64_t>& ordered_ids);
 
  private:

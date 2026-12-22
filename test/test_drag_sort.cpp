@@ -174,14 +174,15 @@ TEST_CASE(dragsort_list_drag_anchor_prefers_notify_item_over_hit) {
   CHECK_EQ(ListDragAnchor(0, 3), 0);
 }
 
-// ---- fixup2 F1/F2/F3：混合视图（全部短语）的分桶落点与拒绝反馈 ----
+// ---- 混合视图（全部短语）的分桶落点与拒绝反馈 ----
 
 TEST_CASE(dragsort_drop_target_maps_mixed_row_to_scope_index) {
   using fluxphrase::app::ListDropTarget;
   using fluxphrase::app::ResolveListDropTarget;
-  // 全部短语视图的行序 = [1(甲类), 2(乙类), 3(甲类), 4(甲类)]，
-  // 拖第 0 行的短语 1 ⇒ scope（甲类桶）= {1, 3, 4}，行下标与 scope 下标不再相等。
+  // 全部短语视图的行序 = [1(甲类), 2(乙类), 3(甲类), 4(甲类)]，甲类桶 = {1,3,4}，
+  // 桶成员可见行下标 = {0,2,3}（行下标与 scope 下标不再相等）。
   const Ids scope{1, 3, 4};
+  const std::vector<int> bucket_rows{0, 2, 3};
   ListHitProbe probe;
   probe.hit_index = 2;  // 命中第 3 行 = 短语 3，同桶
   probe.row_top = 40;
@@ -189,12 +190,12 @@ TEST_CASE(dragsort_drop_target_maps_mixed_row_to_scope_index) {
   probe.inside_bounds = true;
 
   // 好样本：命中同桶行的上半 ⇒ 插入位是 scope 下标 1（不是行下标 2），线锚在该可见行之上。
-  const ListDropTarget before = ResolveListDropTarget(probe, 3, 45, scope, false, ListDropTarget{});
+  const ListDropTarget before = ResolveListDropTarget(probe, 3, 45, scope, bucket_rows);
   CHECK_EQ(before.insert_index, 1);
   CHECK_EQ(before.mark_row, 2);
   CHECK(before.mark_after == false);
   // 好样本：同一行下半 ⇒ scope 下标 +1 = 2，线画在该行之下。
-  const ListDropTarget after = ResolveListDropTarget(probe, 3, 58, scope, false, ListDropTarget{});
+  const ListDropTarget after = ResolveListDropTarget(probe, 3, 58, scope, bucket_rows);
   CHECK_EQ(after.insert_index, 2);
   CHECK_EQ(after.mark_row, 2);
   CHECK(after.mark_after == true);
@@ -205,55 +206,81 @@ TEST_CASE(dragsort_drop_target_maps_mixed_row_to_scope_index) {
   first_row.row_top = 0;
   first_row.row_bottom = 20;
   first_row.inside_bounds = true;
-  CHECK_EQ(ResolveListDropTarget(first_row, 1, 10, scope, false, ListDropTarget{}).insert_index, 0);
-  CHECK_EQ(ResolveListDropTarget(first_row, 1, 11, scope, false, ListDropTarget{}).insert_index, 1);
+  CHECK_EQ(ResolveListDropTarget(first_row, 1, 10, scope, bucket_rows).insert_index, 0);
+  CHECK_EQ(ResolveListDropTarget(first_row, 1, 11, scope, bucket_rows).insert_index, 1);
 
-  // 坏样本：命中异桶行（第 1 行是乙类的短语 2）⇒ 按未命中处理，沿用上一有效落点，
-  // 绝不能把行下标 1 当成甲类的插入位（那会让「甲类第 2 位」凭空跑到别的位置上）。
-  const ListDropTarget prev{2, 3, true};
+  // 好样本（修复前是死区）：命中异桶行（第 1 行是乙类的短语 2）仍给出确定性桶内落点 ——
+  // 上方同桶行数 = 1（行 0），插入位 1；线锚在下一同桶行 2 之上，绝不把行下标当插入位。
   ListHitProbe foreign;
   foreign.hit_index = 1;
   foreign.row_top = 20;
   foreign.row_bottom = 40;
   foreign.inside_bounds = true;
-  const ListDropTarget kept = ResolveListDropTarget(foreign, 2, 35, scope, false, prev);
-  CHECK_EQ(kept.insert_index, 2);
-  CHECK_EQ(kept.mark_row, 3);
-  CHECK(kept.mark_after == true);
-  // 坏样本：命中行 id 不在 scope（数据与 scope 脱节）⇒ 同样按未命中处理。
-  CHECK_EQ(ResolveListDropTarget(probe, 0, 45, scope, false, prev).insert_index, 2);
+  const ListDropTarget over_foreign = ResolveListDropTarget(foreign, 2, 35, scope, bucket_rows);
+  CHECK_EQ(over_foreign.insert_index, 1);
+  CHECK_EQ(over_foreign.mark_row, 2);
+  CHECK(over_foreign.mark_after == false);
+  // 异类行上半与下半同槽：异类行不是桶成员，跨过它的半行不改变桶内次序。
+  CHECK_EQ(ResolveListDropTarget(foreign, 2, 21, scope, bucket_rows).insert_index, 1);
+  // 异类行位于最后一个同桶行之下 ⇒ 插入位 = total，线锚在最后同桶行之下。
+  ListHitProbe foreign_tail;
+  foreign_tail.hit_index = 5;
+  foreign_tail.row_top = 200;
+  foreign_tail.row_bottom = 240;
+  foreign_tail.inside_bounds = true;
+  const ListDropTarget tail_over_foreign =
+      ResolveListDropTarget(foreign_tail, 9, 230, scope, bucket_rows);
+  CHECK_EQ(tail_over_foreign.insert_index, 3);
+  CHECK_EQ(tail_over_foreign.mark_row, 3);
+  CHECK(tail_over_foreign.mark_after == true);
+  // 坏样本：命中行 id 不在 scope（数据与 scope 脱节）⇒ 不得按 scope 下标硬解释，
+  // 只能按可见行位置换算（行 2 上方仅 1 个同桶行 ⇒ 插入位 1）。
+  CHECK_EQ(ResolveListDropTarget(probe, 0, 45, scope, bucket_rows).insert_index, 1);
+  // 坏样本：bucket_rows 长度与 scope 不一致 / 为空 ⇒ 无落点，不凭残缺映射造出落点。
+  CHECK_EQ(ResolveListDropTarget(probe, 3, 45, scope, std::vector<int>{0, 2}).insert_index, -1);
+  CHECK_EQ(ResolveListDropTarget(probe, 3, 45, scope, std::vector<int>{}).insert_index, -1);
 }
 
-TEST_CASE(dragsort_drop_target_tail_snap_only_in_single_category_view) {
+TEST_CASE(dragsort_drop_target_tail_snap_anchors_to_bucket_last_row) {
   using fluxphrase::app::ListDropTarget;
   using fluxphrase::app::ResolveListDropTarget;
+  // 单分类视图：桶成员行下标连续 {0,1,2}，行为与既有尾部吸附一致。
   const Ids scope{5, 6, 7};
+  const std::vector<int> sequential{0, 1, 2};
   ListHitProbe gap;
   gap.hit_index = -1;  // 光标落在列表内、最后一行之下的空白
   gap.inside_bounds = true;
   gap.below_last_row = true;
 
-  // 好样本：单分类视图保持既有尾部吸附 —— 落点 total，线画在最后一行（下标 2）之下。
-  const ListDropTarget snapped = ResolveListDropTarget(gap, 0, 500, scope, true, ListDropTarget{});
+  // 好样本：单分类视图尾部吸附 —— 落点 total，线画在最后一行（下标 2）之下。
+  const ListDropTarget snapped = ResolveListDropTarget(gap, 0, 500, scope, sequential);
   CHECK_EQ(snapped.insert_index, 3);
   CHECK_EQ(snapped.mark_row, 2);
   CHECK(snapped.mark_after == true);
-  // 坏样本：混合视图同位置不吸附（末尾那行可能属于别的分类），且必须清空落点而非沿用旧值。
-  const ListDropTarget mixed =
-      ResolveListDropTarget(gap, 0, 500, scope, false, ListDropTarget{2, 1, false});
-  CHECK_EQ(mixed.insert_index, -1);
-  CHECK_EQ(mixed.mark_row, -1);
-  // 坏样本：单分类但界外 ⇒ 无落点（取消语义交给 DecideDrag 的 inside_bounds）。
+  // 好样本（修复前是死区）：混合视图尾部同样吸附到本桶末尾，线锚在最后一个同桶行
+  // （可见行 4）之下，而不是列表最后一行之下。
+  const Ids mixed_scope{10, 11};
+  const ListDropTarget mixed_snap =
+      ResolveListDropTarget(gap, 0, 500, mixed_scope, std::vector<int>{1, 4});
+  CHECK_EQ(mixed_snap.insert_index, 2);
+  CHECK_EQ(mixed_snap.mark_row, 4);
+  CHECK(mixed_snap.mark_after == true);
+  // 坏样本：界外（拖出列表）⇒ 无落点，即便 below_last_row 残留为真也不吸附。
   ListHitProbe outside;
   outside.hit_index = -1;
   outside.inside_bounds = false;
   outside.below_last_row = true;
-  const ListDropTarget dropped =
-      ResolveListDropTarget(outside, 0, 500, scope, true, ListDropTarget{2, 1, false});
+  const ListDropTarget dropped = ResolveListDropTarget(outside, 0, 500, scope, sequential);
   CHECK_EQ(dropped.insert_index, -1);
   CHECK_EQ(dropped.mark_row, -1);
+  // 坏样本：界内但不在最后一行下方（表头上方空白）⇒ 无落点，不得误吸附。
+  ListHitProbe above;
+  above.hit_index = -1;
+  above.inside_bounds = true;
+  above.below_last_row = false;
+  CHECK_EQ(ResolveListDropTarget(above, 0, 2, scope, sequential).insert_index, -1);
   // 坏样本：空 scope ⇒ 吸附不得凭空造出落点。
-  CHECK_EQ(ResolveListDropTarget(gap, 0, 500, Ids{}, true, ListDropTarget{}).insert_index, -1);
+  CHECK_EQ(ResolveListDropTarget(gap, 0, 500, Ids{}, std::vector<int>{}).insert_index, -1);
 }
 
 TEST_CASE(dragsort_single_category_view_flag_only_all_is_mixed) {
