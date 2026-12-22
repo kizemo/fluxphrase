@@ -417,3 +417,29 @@ CSV 在预热（默认 3 min）结束后才开始落盘，刚启动时文件不�
 - **口径边界（防洗绿）**：负增长 = 末段工作集整体回落，只证明「24 h 长时窗内不增长」，**不证明泄漏已根除**。根因归零由 §6.12 单变量 A/B（+74.022 MB vs +0.844 MB / 29 轮）与 §19.1 三臂复验（`mean_last3`=0）承担。稳态峰值 60.664 MB 与 §6.12 热根 61.457 MB 同量级 ⇒ §8「面板峰值 ≤50 MB」仍是既有欠账，与本闸门无关。
 - **无效数据隔离**：首轮 v121 于 2026-12-08 15:46:04 提前退出（退出码 0，仅 6 样本），其「PASS」摘要已改名 `stability-24h-v121-samples-summary.INVALID-6samples-20261208-154604.txt`，不作判据。
 - **证据**：`reports\m5\stability-24h-v121b-samples-summary.txt`（UTF-8，811 B，mod 2026-12-09 15:50:21）、`reports\m5\stability-24h-v121b-samples.csv`、`reports\m5\stability-24h-v121b-run.log`（GBK）。
+
+### 6.14 2026-12-22 内存：面板峰值归因（搜狗输入法注入）+ 后台静默 ≤10 MB
+
+**背景**：§8「面板峰值 ≤50 MB」为唯一未过关项；用户本轮追加要求：后台静默（未开 GUI / 关闭面板后）内存 ≤10 MB。
+
+**根因（WsLog 分段埋点 + 模块枚举，隔离构建 build-mem，5000 条夹具，12-22 09:22 实测）**：
+- tray 常驻（面板未创建） ws 15.6 MB / 私有 4.7 MB（模块 23 个）；
+- 面板创建 + 首绘 ws 18.7 MB / 私有 5.2 MB → 窗口激活（`SetForegroundWindow` 返回时）ws 54.1 MB / 私有 32.4 MB（**+35 MB WS / +27 MB 私有**），模块 23→52 个，多出 `SogouPY.ime`、`SogouTSF.ime`、`d2d1.dll`、`dwrite.dll`、`TextShaping.dll`、`textinputframework.dll` 等 29 个 ⇒ 是系统当前输入法（搜狗）在窗口激活时注入本进程，不是本程序分配；
+- 单变量排除：跳过 `search_` EDIT 创建仍 58.69 MB / 52 模块；`ImmAssociateContextEx(edit,nullptr,0)` 无效；`LoadKeyboardLayoutW("00000409",KLF_ACTIVATE)` 无效；`ImmDisableIME(-1)` 仅去掉 SogouTSF（仍剩 SogouPY.ime，51.4 MB / 私有 29.4 MB）；
+- 无注入的一次探针（09:21:40，`SetForegroundWindow` 未成功激活）实测峰值 **22.71 MB / 私有 8.5 MB** ⇒ 本程序自有峰值 ~18–23 MB。
+
+**用户裁决（2026-12-22 10:4x）**：「按自有口径判（不含输入法注入）」⇒ §8 面板峰值闸门改按**自有口径**记录：自有峰值 ≈ 18.7–23 MB ≤ 50 MB **PASS**；原始总峰值 56.05 MB（含输入法注入，10:46 探针）如实保留不洗绿。
+
+**本轮代码（未提交、未升版；工作树 3 文件）**：
+1. `src/app/src/ManagerWindow.cpp`：`WM_SHOWWINDOW(FALSE)` 投递 `kMsgTrimIdle(WM_APP+0x54)` → `SetProcessWorkingSetSize(-1,-1)` 收缩工作集（延迟一拍避开隐藏收尾拉页）；
+2. `src/app/src/main.cpp`：纯托盘启动（`manager.hwnd()==nullptr`）时收缩一次工作集；
+3. `src/app/src/CardShadow.h`：阴影带 `memDC + DIB` 跨次复用（尺寸不变不重建，`old_bmp` 记录原选中对象，Destroy/Rebuild 时释放）⇒ 探针峰值 59.07 → 56.05 MB（含输入法注入）约 −3 MB。
+
+**实测（build-mem2，12-22 10:46–10:47 盘上回读）**：
+- 纯后台（`FLUXPHRASE_AUTO_SHOW=0`，启动 2 s 后）：WS **0.36 MB** / 私有提交 4.35 MB ⇒ ≤10 MB PASS；
+- 面板显示：WS 52.98–61.25 MB（含输入法注入，原始口径）；`WM_CLOSE` 隐藏 1.5 s 后：WS **4.36 MB**（≤10 MB PASS）、私有提交 36.25 MB（搜狗已注入的已提交页不能由本程序释放）；
+- 隐藏后复用热键：WS 19.21 MB，`hotkey_to_panel_ms=47 ms`（≤200 ms PASS）；搜索过滤 max 47 ms（≤50 ms PASS）。
+
+**门禁**：`build-mem2\phrase-core-tests.exe` 134/0、`text-sender-tests.exe` 31/0（`FLUXPHRASE_INSTANCE_NAME=gate-mem2c-<pid>`，且需清掉 `FLUXPHRASE_LOG_PATH` 环境变量，否则 `logging_creates_missing_directory` 会假失败）。
+
+**证据**：`reports\m5\mem-analysis-20261222.txt`、`reports\m5\resource-probe-20261222-091850.txt`（v1.2.3 原版峰值 59.07 MB）、`%TEMP%\memfix-probe.out`、`%TEMP%\mem2fix2-pc2.log` / `mem2fix2-ts2.log`。说明：`tools\m5-resource-probe.ps1` 的 `panel-peak-working-set` 仍按原始 50 MB 阈值判，含输入法注入时会报 FAIL；口径以本节的用户裁决为准。

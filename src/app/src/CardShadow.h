@@ -238,6 +238,7 @@ class Shadow {
   void Destroy() {
     want_visible_ = false;
     for (int i = 0; i < 3; ++i) {
+      ReleaseStripCache(strips_[i]);
       if (strips_[i].hwnd != nullptr) {
         DestroyWindow(strips_[i].hwnd);
         strips_[i].hwnd = nullptr;
@@ -259,6 +260,13 @@ class Shadow {
     int w = 0;
     int h = 0;
     std::vector<unsigned int> pixels;  // 预乘 ARGB（BGRA 内存序）
+    // M5 内存：DIB / memDC 跨次同步复用（尺寸不变就不重建），避免每次显隐都新分配再释放。
+    HDC mem = nullptr;
+    HBITMAP bmp = nullptr;
+    HGDIOBJ old_bmp = nullptr;
+    void* bits = nullptr;
+    int cached_w = 0;
+    int cached_h = 0;
   };
 
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -339,6 +347,24 @@ class Shadow {
     }
   }
 
+  static void ReleaseStripCache(Strip& strip) {
+    if (strip.mem != nullptr) {
+      if (strip.bmp != nullptr && strip.old_bmp != nullptr) {
+        SelectObject(strip.mem, strip.old_bmp);
+        strip.old_bmp = nullptr;
+      }
+      DeleteDC(strip.mem);
+      strip.mem = nullptr;
+    }
+    if (strip.bmp != nullptr) {
+      DeleteObject(strip.bmp);
+      strip.bmp = nullptr;
+    }
+    strip.bits = nullptr;
+    strip.cached_w = 0;
+    strip.cached_h = 0;
+  }
+
   void BuildStrip(Strip& strip, const RECT& card, int radius, int offset_big, int offset_small,
                   int sigma_big, int r_big, int r_small) {
     // 模糊核要跨过带的边界 ⇒ 先在扩展区上算掩码，模糊后再裁回带内。
@@ -382,39 +408,43 @@ class Shadow {
     }
   }
 
-  void Apply(const Strip& strip, int x, int y) {
+  void Apply(Strip& strip, int x, int y) {
     if (strip.hwnd == nullptr || strip.pixels.empty()) return;
-    BITMAPINFO bi{};
-    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bi.bmiHeader.biWidth = strip.w;
-    bi.bmiHeader.biHeight = -strip.h;  // 自上而下
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
+    // M5 内存：同尺寸复用 memDC + DIB（只重写像素），不再每次新建/销毁。
+    if (strip.mem == nullptr || strip.bmp == nullptr || strip.bits == nullptr ||
+        strip.cached_w != strip.w || strip.cached_h != strip.h) {
+      ReleaseStripCache(strip);
+      HDC screen0 = GetDC(nullptr);
+      if (screen0 == nullptr) return;
+      BITMAPINFO bi{};
+      bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+      bi.bmiHeader.biWidth = strip.w;
+      bi.bmiHeader.biHeight = -strip.h;  // 自上而下
+      bi.bmiHeader.biPlanes = 1;
+      bi.bmiHeader.biBitCount = 32;
+      bi.bmiHeader.biCompression = BI_RGB;
+      strip.mem = CreateCompatibleDC(screen0);
+      if (strip.mem != nullptr) {
+        strip.bmp = CreateDIBSection(strip.mem, &bi, DIB_RGB_COLORS, &strip.bits, nullptr, 0);
+        if (strip.bmp != nullptr) strip.old_bmp = SelectObject(strip.mem, strip.bmp);
+        if (strip.bmp == nullptr || strip.bits == nullptr) ReleaseStripCache(strip);
+      }
+      ReleaseDC(nullptr, screen0);
+      if (strip.mem == nullptr || strip.bmp == nullptr || strip.bits == nullptr) return;
+      strip.cached_w = strip.w;
+      strip.cached_h = strip.h;
+    }
     HDC screen = GetDC(nullptr);
     if (screen == nullptr) return;
-    HDC mem = CreateCompatibleDC(screen);
-    if (mem == nullptr) {
-      ReleaseDC(nullptr, screen);
-      return;
-    }
-    void* bits = nullptr;
-    HBITMAP bmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (bmp != nullptr && bits != nullptr) {
-      std::memcpy(bits, strip.pixels.data(), (size_t)strip.w * strip.h * 4);
-      HGDIOBJ old = SelectObject(mem, bmp);
-      POINT dst{x, y};
-      SIZE size{strip.w, strip.h};
-      POINT src{0, 0};
-      BLENDFUNCTION blend{};
-      blend.BlendOp = AC_SRC_OVER;
-      blend.SourceConstantAlpha = 255;
-      blend.AlphaFormat = AC_SRC_ALPHA;
-      UpdateLayeredWindow(strip.hwnd, screen, &dst, &size, mem, &src, 0, &blend, ULW_ALPHA);
-      SelectObject(mem, old);
-      DeleteObject(bmp);
-    }
-    DeleteDC(mem);
+    std::memcpy(strip.bits, strip.pixels.data(), (size_t)strip.w * strip.h * 4);
+    POINT dst{x, y};
+    SIZE size{strip.w, strip.h};
+    POINT src{0, 0};
+    BLENDFUNCTION blend{};
+    blend.BlendOp = AC_SRC_OVER;
+    blend.SourceConstantAlpha = 255;
+    blend.AlphaFormat = AC_SRC_ALPHA;
+    UpdateLayeredWindow(strip.hwnd, screen, &dst, &size, strip.mem, &src, 0, &blend, ULW_ALPHA);
     ReleaseDC(nullptr, screen);
   }
 

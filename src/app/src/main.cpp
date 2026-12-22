@@ -362,6 +362,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     }
   }
 
+  // M5 后台静默内存（用户 2026-12-22 要求 ≤10 MB）：纯托盘启动（面板未创建）时收缩一次工作集。
+  if (manager.hwnd() == nullptr) {
+    SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+  }
+
   const int rc = host.Run();
   logger.Write(level, Tr(L"FluxPhrase 退出"));
   fluxphrase::app::RestorePendingClipboard();  // 提权窗口手动粘贴暂存的原剪贴板，在此还原

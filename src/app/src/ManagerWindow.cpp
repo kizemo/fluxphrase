@@ -92,6 +92,13 @@ void LogWs(const wchar_t* tag) {
                L" priv_kb=" + std::to_wstring(pmc.PrivateUsage / 1024));
 }
 
+// M5 后台静默内存（用户 2026-12-22 要求 ≤10 MB）：面板隐藏 / 纯托盘启动后主动收缩工作集。
+// 任务管理器「内存」列读的是工作集口径；不收缩时静态模块+堆底约 13.4 MB，且关闭面板后
+// 残留更高、要等系统慢慢回收。仅在「界面不可见」时机调用，不影响可见期峰值口径。
+void TrimWorkingSetToIdle() {
+  SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+}
+
 bool UseVirtualList() {
   static const bool value = !EnvSwitchOff(L"FLUXPHRASE_LIST_VIRTUAL");
   return value;
@@ -105,6 +112,8 @@ bool UseGetDispInfo() {
 // 并泵消息，剩余鼠标/重绘消息会被重入派回 ListView（排查期间观测到过 AppCrash）。
 // 双击只投递本消息，等鼠标帧完整退栈后再真正上屏。
 constexpr UINT kMsgDeliverRow = WM_APP + 1;
+// M5 后台静默内存：隐藏后延迟一拍再做工作集收缩（躲开隐藏收尾里仍会触碰的页）。
+constexpr UINT kMsgTrimIdle = WM_APP + 0x54;
 // _WIN32_WINNT=0x0600 下 commctrl.h 不提供 WM_DPICHANGED 宏（0x02E0），手写常量。
 constexpr UINT kDpiChangedMessage = 0x02E0;
 
@@ -696,6 +705,11 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
 
     case WM_SHOWWINDOW:
       shadow_.OnShow(wp != 0);
+      if (wp == 0) PostMessageW(hwnd, kMsgTrimIdle, 0, 0);  // 隐藏即进入后台静默态：延迟收缩工作集
+      return 0;
+
+    case kMsgTrimIdle:
+      TrimWorkingSetToIdle();
       return 0;
 
     // M3c Task 4：延迟建阴影。首帧不能在 WM_SHOWWINDOW 里同步算（会阻塞 ShowWindow ~100ms，
