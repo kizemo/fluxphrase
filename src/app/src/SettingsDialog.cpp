@@ -1,11 +1,18 @@
 ﻿#include "fluxconfig/I18n.h"
 #include "SettingsDialog.h"
 
+#include <bcrypt.h>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <winhttp.h>
 #include <windowsx.h>
 
 #include <string>
+#include <thread>
+#include <vector>
+
+#pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "bcrypt.lib")
 
 #include "UiTheme.h"
 #include "CardShadow.h"
@@ -24,6 +31,37 @@ constexpr int kIdHotkey = 3103;
 constexpr int kIdDir = 3104;
 constexpr int kIdLanguage = 3105;
 constexpr int kIdAutostart = 3106;
+
+// 关于页手动检查更新（不自动检查）。后台线程只通过 PostMessage 回 UI 线程，
+// 消息号避开 CardShadow(0x53) / ManagerWindow(0x54)。
+constexpr UINT kMsgUpdateCheckDone = WM_APP + 0x70;
+constexpr UINT kMsgUpdateDownloadDone = WM_APP + 0x71;
+constexpr UINT kMsgUpdateProgress = WM_APP + 0x72;
+constexpr wchar_t kUpdateManifestUrl[] = L"https://www.aiec.fun/fluxphrase/version.json";
+
+enum class UpdateStatus {
+  kIdle,
+  kChecking,
+  kUpToDate,
+  kAvailable,
+  kDownloading,
+  kDownloaded,
+  kFailed,
+};
+
+struct UpdateCheckOutcome {
+  bool ok = false;
+  std::wstring version;
+  std::wstring url;
+  std::wstring sha256;
+  std::wstring error;
+};
+
+struct UpdateDownloadOutcome {
+  bool ok = false;
+  std::wstring path;
+  std::wstring error;
+};
 
 struct SettingsDialogState {
   HWND hwnd = nullptr;
@@ -60,6 +98,15 @@ struct SettingsDialogState {
   RECT tab_settings{};  // 页眉标签「设置」命中区
   RECT tab_about{};     // 页眉标签「关于」命中区
   RECT link_rect{};     // 关于页 GitHub 链接命中区
+  RECT update_rect{};   // 关于页「检查更新 / 更新」按钮命中区
+  UpdateStatus update_status = UpdateStatus::kIdle;
+  std::wstring update_version;
+  std::wstring update_url;
+  std::wstring update_sha256;
+  std::wstring update_path;
+  std::wstring update_error;
+  int update_progress = -1;
+  UINT update_gen = 0;  // 每次检查/下载递增，丢弃过期后台线程的回执
   bool done = false;
   int seed_mode_index = 0;
   int seed_level_index = 3;
@@ -104,6 +151,9 @@ void Layout(SettingsDialogState* state) {
   // 关于页 GitHub 链接命中区（逻辑 y164..188，与 PaintCard 对齐）。
   state->link_rect = RECT{pad, Scale(164, state->dpi), width - pad,
                           Scale(188, state->dpi)};
+  // 关于页「检查更新 / 更新」按钮命中区（逻辑 x24..156, y268..300，与 PaintCard 对齐）。
+  state->update_rect = RECT{Scale(24, state->dpi), Scale(268, state->dpi),
+                            Scale(156, state->dpi), Scale(300, state->dpi)};
 
   // 卡片几何（逻辑 px@96dpi，客户 420×504，T25 开机启动行 +40）：页眉 46 /
   // 上屏方式标签 60 组合 78 / 日志级别标签 122 组合 140 / 界面语言标签 184 组合 202 /
@@ -476,6 +526,547 @@ void ApplyFont(SettingsDialogState* state) {
   }
 }
 
+// ---- 手动检查更新：WinHTTP 拉清单 / 下载 / SHA-256 校验 ----
+
+std::wstring Utf8ToWide(const std::string& bytes) {
+  if (bytes.empty()) return L"";
+  const int len = MultiByteToWideChar(CP_UTF8, 0, bytes.data(),
+                                      static_cast<int>(bytes.size()), nullptr, 0);
+  if (len <= 0) return L"";
+  std::wstring out(static_cast<size_t>(len), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()),
+                      &out[0], len);
+  return out;
+}
+
+// 极简 JSON 字符串取值：在 from 之后找 "key" : "value"（支持常见转义），
+// 足够解析 version.json 的 version / sha256 / platforms.*.url。
+bool ExtractJsonString(const std::wstring& text, const wchar_t* key, size_t from,
+                       std::wstring* out, size_t* after = nullptr) {
+  const std::wstring needle = std::wstring(L"\"") + key + L"\"";
+  size_t pos = text.find(needle, from);
+  if (pos == std::wstring::npos) return false;
+  pos += needle.size();
+  const auto skip_ws = [&text, &pos]() {
+    while (pos < text.size() && (text[pos] == L' ' || text[pos] == L'\t' ||
+                                 text[pos] == L'\r' || text[pos] == L'\n')) {
+      ++pos;
+    }
+  };
+  skip_ws();
+  if (pos >= text.size() || text[pos] != L':') return false;
+  ++pos;
+  skip_ws();
+  if (pos >= text.size() || text[pos] != L'"') return false;
+  ++pos;
+  std::wstring value;
+  while (pos < text.size()) {
+    const wchar_t c = text[pos++];
+    if (c == L'\\' && pos < text.size()) {
+      const wchar_t esc = text[pos++];
+      if (esc == L'"' || esc == L'\\' || esc == L'/') {
+        value.push_back(esc);
+      } else if (esc == L'n') {
+        value.push_back(L'\n');
+      } else if (esc == L'r') {
+        value.push_back(L'\r');
+      } else if (esc == L't') {
+        value.push_back(L'\t');
+      } else {
+        value.push_back(L'\\');
+        value.push_back(esc);
+      }
+    } else if (c == L'"') {
+      *out = value;
+      if (after != nullptr) *after = pos;
+      return true;
+    } else {
+      value.push_back(c);
+    }
+  }
+  return false;
+}
+
+// 版本比较：按点分数字段逐段比（1.3.0 > 1.2.4）；缺的段按 0 处理。
+int CompareVersions(const std::wstring& a, const std::wstring& b) {
+  size_t ia = 0;
+  size_t ib = 0;
+  while (ia < a.size() || ib < b.size()) {
+    long va = 0;
+    long vb = 0;
+    while (ia < a.size() && a[ia] >= L'0' && a[ia] <= L'9') {
+      va = va * 10 + (a[ia] - L'0');
+      ++ia;
+    }
+    while (ib < b.size() && b[ib] >= L'0' && b[ib] <= L'9') {
+      vb = vb * 10 + (b[ib] - L'0');
+      ++ib;
+    }
+    if (va != vb) return va < vb ? -1 : 1;
+    while (ia < a.size() && a[ia] != L'.') ++ia;
+    while (ib < b.size() && b[ib] != L'.') ++ib;
+    if (ia < a.size()) ++ia;
+    if (ib < b.size()) ++ib;
+  }
+  return 0;
+}
+
+bool EqualsIgnoreCase(const std::wstring& a, const std::wstring& b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (towlower(a[i]) != towlower(b[i])) return false;
+  }
+  return true;
+}
+
+struct HttpHandlePair {
+  HINTERNET session = nullptr;
+  HINTERNET connect = nullptr;
+  HINTERNET request = nullptr;
+};
+
+void CloseHttp(HttpHandlePair* h) {
+  if (h->request != nullptr) WinHttpCloseHandle(h->request);
+  if (h->connect != nullptr) WinHttpCloseHandle(h->connect);
+  if (h->session != nullptr) WinHttpCloseHandle(h->session);
+  h->request = nullptr;
+  h->connect = nullptr;
+  h->session = nullptr;
+}
+
+// 发起一个 HTTPS/HTTP GET 并等待响应头；失败时 *last_error 写入系统错误码。
+bool OpenHttpGet(const std::wstring& url, HttpHandlePair* h, DWORD* last_error) {
+  h->session = nullptr;
+  h->connect = nullptr;
+  h->request = nullptr;
+  URL_COMPONENTS uc{};
+  uc.dwStructSize = sizeof(uc);
+  wchar_t host[256] = {};
+  wchar_t path[2048] = {};
+  wchar_t extra[1024] = {};
+  uc.lpszHostName = host;
+  uc.dwHostNameLength = ARRAYSIZE(host) - 1;
+  uc.lpszUrlPath = path;
+  uc.dwUrlPathLength = ARRAYSIZE(path) - 1;
+  uc.lpszExtraInfo = extra;
+  uc.dwExtraInfoLength = ARRAYSIZE(extra) - 1;
+  if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) {
+    *last_error = GetLastError();
+    return false;
+  }
+  host[uc.dwHostNameLength] = L'\0';
+  path[uc.dwUrlPathLength] = L'\0';
+  extra[uc.dwExtraInfoLength] = L'\0';
+  const std::wstring target = std::wstring(path) + extra;
+  const std::wstring agent = std::wstring(L"FluxPhrase/") + fluxmanager::kVersion;
+  h->session = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                           WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (h->session == nullptr) {
+    *last_error = GetLastError();
+    return false;
+  }
+  WinHttpSetTimeouts(h->session, 10000, 10000, 15000, 30000);
+  h->connect = WinHttpConnect(h->session, host, uc.nPort, 0);
+  if (h->connect == nullptr) {
+    *last_error = GetLastError();
+    CloseHttp(h);
+    return false;
+  }
+  const DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+  h->request = WinHttpOpenRequest(h->connect, L"GET", target.c_str(), nullptr,
+                                  WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+  if (h->request == nullptr) {
+    *last_error = GetLastError();
+    CloseHttp(h);
+    return false;
+  }
+  if (!WinHttpSendRequest(h->request, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                          WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+      !WinHttpReceiveResponse(h->request, nullptr)) {
+    *last_error = GetLastError();
+    CloseHttp(h);
+    return false;
+  }
+  return true;
+}
+
+bool QueryHttpStatus(HINTERNET request, int* status) {
+  DWORD code = 0;
+  DWORD size = sizeof(code);
+  if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                           WINHTTP_HEADER_NAME_BY_INDEX, &code, &size,
+                           WINHTTP_NO_HEADER_INDEX)) {
+    return false;
+  }
+  *status = static_cast<int>(code);
+  return true;
+}
+
+struct HttpTextResponse {
+  bool ok = false;  // 网络层成功且 HTTP 200
+  int status = 0;
+  DWORD error = 0;
+  std::string body;
+};
+
+HttpTextResponse HttpGetText(const std::wstring& url) {
+  HttpTextResponse res;
+  HttpHandlePair h;
+  if (!OpenHttpGet(url, &h, &res.error)) return res;
+  if (!QueryHttpStatus(h.request, &res.status)) {
+    res.error = GetLastError();
+    CloseHttp(&h);
+    return res;
+  }
+  if (res.status != 200) {
+    CloseHttp(&h);
+    return res;
+  }
+  for (;;) {
+    DWORD avail = 0;
+    if (!WinHttpQueryDataAvailable(h.request, &avail)) {
+      res.error = GetLastError();
+      res.status = 0;
+      break;
+    }
+    if (avail == 0) {
+      res.ok = true;
+      break;
+    }
+    const DWORD want = avail > 65536 ? 65536 : avail;
+    std::string chunk(static_cast<size_t>(want), '\0');
+    DWORD read = 0;
+    if (!WinHttpReadData(h.request, &chunk[0], want, &read)) {
+      res.error = GetLastError();
+      res.status = 0;
+      break;
+    }
+    if (read == 0) {
+      res.ok = true;
+      break;
+    }
+    chunk.resize(read);
+    res.body += chunk;
+    if (res.body.size() > 512 * 1024) {
+      res.error = ERROR_FILE_TOO_LARGE;
+      res.status = 0;
+      break;
+    }
+  }
+  CloseHttp(&h);
+  return res;
+}
+
+// 流式下载到 path，按 Content-Length 通过进度消息回 UI 线程。
+bool DownloadToFile(const std::wstring& url, const std::wstring& path, HWND hwnd, UINT gen,
+                    std::wstring* error) {
+  HttpHandlePair h;
+  DWORD err = 0;
+  if (!OpenHttpGet(url, &h, &err)) {
+    *error = std::wstring(Tr(L"下载更新失败（错误码 ")) + std::to_wstring(err) + Tr(L"）");
+    return false;
+  }
+  int status = 0;
+  if (!QueryHttpStatus(h.request, &status)) {
+    err = GetLastError();
+    CloseHttp(&h);
+    *error = std::wstring(Tr(L"下载更新失败（错误码 ")) + std::to_wstring(err) + Tr(L"）");
+    return false;
+  }
+  if (status != 200) {
+    CloseHttp(&h);
+    *error = std::wstring(Tr(L"更新服务器返回 HTTP ")) + std::to_wstring(status);
+    return false;
+  }
+  DWORD total = 0;
+  DWORD total_size = sizeof(total);
+  WinHttpQueryHeaders(h.request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                      WINHTTP_HEADER_NAME_BY_INDEX, &total, &total_size,
+                      WINHTTP_NO_HEADER_INDEX);
+  HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    err = GetLastError();
+    CloseHttp(&h);
+    *error = std::wstring(Tr(L"无法保存更新文件（错误码 ")) + std::to_wstring(err) + Tr(L"）");
+    return false;
+  }
+  PostMessageW(hwnd, kMsgUpdateProgress, static_cast<WPARAM>(gen), static_cast<LPARAM>(-1));
+  ULONGLONG received = 0;
+  int last_percent = -1;
+  bool ok = true;
+  for (;;) {
+    DWORD avail = 0;
+    if (!WinHttpQueryDataAvailable(h.request, &avail)) {
+      err = GetLastError();
+      ok = false;
+      break;
+    }
+    if (avail == 0) break;
+    const DWORD want = avail > 65536 ? 65536 : avail;
+    std::vector<char> buf(static_cast<size_t>(want));
+    DWORD read = 0;
+    if (!WinHttpReadData(h.request, buf.data(), want, &read)) {
+      err = GetLastError();
+      ok = false;
+      break;
+    }
+    if (read == 0) break;
+    DWORD written = 0;
+    if (!WriteFile(file, buf.data(), read, &written, nullptr) || written != read) {
+      err = GetLastError();
+      if (err == 0) err = ERROR_WRITE_FAULT;
+      ok = false;
+      break;
+    }
+    received += read;
+    if (total > 0) {
+      int percent = static_cast<int>((received * 100) / total);
+      if (percent > 99) percent = 99;
+      if (percent != last_percent) {
+        last_percent = percent;
+        PostMessageW(hwnd, kMsgUpdateProgress, static_cast<WPARAM>(gen),
+                     static_cast<LPARAM>(percent));
+      }
+    }
+  }
+  CloseHandle(file);
+  CloseHttp(&h);
+  if (!ok) {
+    DeleteFileW(path.c_str());
+    *error = std::wstring(Tr(L"下载更新失败（错误码 ")) + std::to_wstring(err) + Tr(L"）");
+    return false;
+  }
+  return true;
+}
+
+// 文件 SHA-256（小写十六进制）。
+bool Sha256FileHex(const std::wstring& path, std::wstring* hex) {
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return false;
+  DWORD obj_len = 0;
+  DWORD hash_len = 0;
+  DWORD cb = 0;
+  std::vector<UCHAR> obj;
+  BCRYPT_HASH_HANDLE hash = nullptr;
+  HANDLE file = INVALID_HANDLE_VALUE;
+  bool ok = false;
+  do {
+    if (BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&obj_len),
+                          sizeof(obj_len), &cb, 0) != 0) {
+      break;
+    }
+    if (BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, reinterpret_cast<PUCHAR>(&hash_len),
+                          sizeof(hash_len), &cb, 0) != 0) {
+      break;
+    }
+    if (obj_len == 0 || hash_len == 0) break;
+    obj.resize(obj_len);
+    if (BCryptCreateHash(alg, &hash, obj.data(), obj_len, nullptr, 0, 0) != 0) break;
+    file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                       FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (file == INVALID_HANDLE_VALUE) break;
+    std::vector<UCHAR> buf(65536);
+    bool read_ok = true;
+    for (;;) {
+      DWORD read = 0;
+      if (!ReadFile(file, buf.data(), static_cast<DWORD>(buf.size()), &read, nullptr)) {
+        if (GetLastError() == ERROR_HANDLE_EOF) break;
+        read_ok = false;
+        break;
+      }
+      if (read == 0) break;
+      if (BCryptHashData(hash, buf.data(), read, 0) != 0) {
+        read_ok = false;
+        break;
+      }
+    }
+    if (!read_ok) break;
+    std::vector<UCHAR> digest(hash_len);
+    if (BCryptFinishHash(hash, digest.data(), hash_len, 0) != 0) break;
+    static const wchar_t kHex[] = L"0123456789abcdef";
+    hex->clear();
+    hex->reserve(static_cast<size_t>(hash_len) * 2);
+    for (UCHAR byte : digest) {
+      hex->push_back(kHex[byte >> 4]);
+      hex->push_back(kHex[byte & 0x0F]);
+    }
+    ok = true;
+  } while (false);
+  if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+  if (hash != nullptr) BCryptDestroyHash(hash);
+  BCryptCloseAlgorithmProvider(alg, 0);
+  return ok;
+}
+
+bool UpdateCanRetryDownload(const SettingsDialogState* state) {
+  return !state->update_version.empty() && !state->update_url.empty() &&
+         !state->update_sha256.empty();
+}
+
+const wchar_t* UpdateButtonLabel(const SettingsDialogState* state) {
+  switch (state->update_status) {
+    case UpdateStatus::kAvailable:
+    case UpdateStatus::kDownloading:
+    case UpdateStatus::kDownloaded:
+      return Tr(L"更新");
+    case UpdateStatus::kFailed:
+      return UpdateCanRetryDownload(state) ? Tr(L"重试") : Tr(L"检查更新");
+    default:
+      return Tr(L"检查更新");
+  }
+}
+
+bool UpdateButtonEnabled(const SettingsDialogState* state) {
+  return state->update_status != UpdateStatus::kChecking &&
+         state->update_status != UpdateStatus::kDownloading &&
+         state->update_status != UpdateStatus::kDownloaded;
+}
+
+std::wstring UpdateStatusText(const SettingsDialogState* state) {
+  switch (state->update_status) {
+    case UpdateStatus::kIdle:
+      return L"";
+    case UpdateStatus::kChecking:
+      return Tr(L"正在检查更新…");
+    case UpdateStatus::kUpToDate:
+      return std::wstring(Tr(L"已是最新版本")) + L" (v" + fluxmanager::kVersion + L")";
+    case UpdateStatus::kAvailable:
+      return std::wstring(Tr(L"发现新版本")) + L" v" + state->update_version;
+    case UpdateStatus::kDownloading: {
+      std::wstring text = Tr(L"正在下载更新…");
+      if (state->update_progress >= 0) {
+        text += L" " + std::to_wstring(state->update_progress) + L"%";
+      }
+      return text;
+    }
+    case UpdateStatus::kDownloaded:
+      return Tr(L"下载完成，正在启动安装程序…");
+    case UpdateStatus::kFailed:
+      return std::wstring(Tr(L"更新失败：")) + state->update_error;
+  }
+  return L"";
+}
+
+void DrawUpdateButton(SettingsDialogState* state, HDC dc) {
+  RECT rc = state->update_rect;
+  const int radius = Scale(8, state->dpi);
+  const bool enabled = UpdateButtonEnabled(state);
+  if (enabled) {
+    fluxui::FillRoundRect(dc, rc, radius, fluxui::kAccent);
+  } else {
+    fluxui::DrawSelectFrame(dc, rc, radius, fluxui::kSelection, fluxui::kCancelBorder);
+  }
+  HGDIOBJ old_font = SelectObject(dc, state->button_font);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, enabled ? RGB(255, 255, 255) : fluxui::kTextSecondary);
+  DrawTextW(dc, UpdateButtonLabel(state), -1, &rc,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  SelectObject(dc, old_font);
+}
+
+// 发起后台检查更新（只手动触发，不自动检查）。
+void StartUpdateCheck(SettingsDialogState* state) {
+  if (state->hwnd == nullptr) return;
+  if (!UpdateButtonEnabled(state)) return;
+  state->update_status = UpdateStatus::kChecking;
+  state->update_error.clear();
+  state->update_progress = -1;
+  ++state->update_gen;
+  if (state->update_gen == 0) state->update_gen = 1;
+  const UINT gen = state->update_gen;
+  const HWND hwnd = state->hwnd;
+  InvalidateRect(hwnd, nullptr, TRUE);
+  std::thread([hwnd, gen]() {
+    auto* out = new UpdateCheckOutcome();
+    const std::wstring url = std::wstring(kUpdateManifestUrl) + L"?ts=" +
+                             std::to_wstring(GetTickCount64());
+    const HttpTextResponse res = HttpGetText(url);
+    if (!res.ok) {
+      if (res.status != 0) {
+        out->error = std::wstring(Tr(L"更新服务器返回 HTTP ")) + std::to_wstring(res.status);
+      } else {
+        out->error = std::wstring(Tr(L"无法连接更新服务器（错误码 ")) +
+                     std::to_wstring(res.error) + Tr(L"）");
+      }
+    } else {
+      const std::wstring text = Utf8ToWide(res.body);
+      std::wstring version;
+      std::wstring sha;
+      std::wstring dl_url;
+      const size_t platforms = text.find(L"\"platforms\"");
+      const bool parsed = ExtractJsonString(text, L"version", 0, &version) &&
+                          ExtractJsonString(text, L"sha256", 0, &sha) &&
+                          platforms != std::wstring::npos &&
+                          ExtractJsonString(text, L"url", platforms, &dl_url);
+      if (!version.empty() && (version[0] == L'v' || version[0] == L'V')) version.erase(0, 1);
+      if (!parsed || version.empty() || sha.empty() || dl_url.empty()) {
+        out->error = Tr(L"更新清单解析失败");
+      } else {
+        out->ok = true;
+        out->version = version;
+        out->url = dl_url;
+        out->sha256 = sha;
+      }
+    }
+    if (!PostMessageW(hwnd, kMsgUpdateCheckDone, static_cast<WPARAM>(gen),
+                      reinterpret_cast<LPARAM>(out))) {
+      delete out;
+    }
+  }).detach();
+}
+
+// 发起后台下载 + SHA-256 校验；成功回执由 UI 线程启动安装程序。
+void StartUpdateDownload(SettingsDialogState* state) {
+  if (state->hwnd == nullptr || !UpdateCanRetryDownload(state)) return;
+  if (state->update_status == UpdateStatus::kDownloading ||
+      state->update_status == UpdateStatus::kDownloaded) {
+    return;
+  }
+  wchar_t temp[MAX_PATH] = {};
+  if (GetTempPathW(MAX_PATH, temp) == 0) {
+    state->update_status = UpdateStatus::kFailed;
+    state->update_error = std::wstring(Tr(L"无法保存更新文件（错误码 ")) +
+                          std::to_wstring(GetLastError()) + Tr(L"）");
+    InvalidateRect(state->hwnd, nullptr, TRUE);
+    return;
+  }
+  const std::wstring dir = std::wstring(temp) + L"FluxPhrase-update";
+  CreateDirectoryW(dir.c_str(), nullptr);
+  const std::wstring path =
+      dir + L"\\FluxPhrase-" + state->update_version + L"-setup.exe";
+  state->update_status = UpdateStatus::kDownloading;
+  state->update_error.clear();
+  state->update_progress = -1;
+  ++state->update_gen;
+  if (state->update_gen == 0) state->update_gen = 1;
+  const UINT gen = state->update_gen;
+  const HWND hwnd = state->hwnd;
+  const std::wstring url = state->update_url;
+  const std::wstring expected = state->update_sha256;
+  InvalidateRect(hwnd, nullptr, TRUE);
+  std::thread([hwnd, gen, url, path, expected]() {
+    auto* out = new UpdateDownloadOutcome();
+    out->path = path;
+    std::wstring err;
+    if (!DownloadToFile(url, path, hwnd, gen, &err)) {
+      out->error = err;
+    } else {
+      std::wstring digest;
+      if (!Sha256FileHex(path, &digest) || !EqualsIgnoreCase(digest, expected)) {
+        DeleteFileW(path.c_str());
+        out->error = Tr(L"更新文件校验失败（SHA-256 不匹配）");
+      } else {
+        out->ok = true;
+      }
+    }
+    if (!PostMessageW(hwnd, kMsgUpdateDownloadDone, static_cast<WPARAM>(gen),
+                      reinterpret_cast<LPARAM>(out))) {
+      delete out;
+    }
+  }).detach();
+}
+
 // 父窗绘白底＋页眉标签条（设置｜关于）；关于页全自绘；设置页标签/脚线为子控件。
 void PaintCard(SettingsDialogState* state, HWND hwnd) {
   PAINTSTRUCT ps{};
@@ -528,6 +1119,16 @@ void PaintCard(SettingsDialogState* state, HWND hwnd) {
     RECT copy_rc{pad, Scale(202, state->dpi), client.right - pad, Scale(222, state->dpi)};
     DrawTextW(dc, L"MIT License · © 2026 Kizemo", -1, &copy_rc,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    // 手动检查更新：状态文字 +「检查更新 / 更新」按钮（不自动检查）。
+    SetTextColor(dc, state->update_status == UpdateStatus::kFailed ? fluxui::kError
+                                                                  : fluxui::kTextSecondary);
+    const std::wstring status_text = UpdateStatusText(state);
+    if (!status_text.empty()) {
+      RECT status_rc{pad, Scale(236, state->dpi), client.right - pad, Scale(258, state->dpi)};
+      DrawTextW(dc, status_text.c_str(), -1, &status_rc,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    }
+    DrawUpdateButton(state, dc);
     SelectObject(dc, old_body);
   }
   EndPaint(hwnd, &ps);
@@ -673,7 +1274,86 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
                       nullptr, SW_SHOWNORMAL);
         return 0;
       }
+      if (state->page == 1 && PtInRect(&state->update_rect, pt)) {
+        if (UpdateButtonEnabled(state)) {
+          if (state->update_status == UpdateStatus::kAvailable ||
+              (state->update_status == UpdateStatus::kFailed &&
+               UpdateCanRetryDownload(state))) {
+            StartUpdateDownload(state);
+          } else {
+            StartUpdateCheck(state);
+          }
+        }
+        return 0;
+      }
       break;
+    }
+
+    case kMsgUpdateCheckDone: {
+      auto* out = reinterpret_cast<UpdateCheckOutcome*>(lp);
+      if (out != nullptr) {
+        if (wp == state->update_gen && state->update_status == UpdateStatus::kChecking) {
+          if (!out->ok) {
+            state->update_status = UpdateStatus::kFailed;
+            state->update_error = out->error;
+          } else if (CompareVersions(out->version, fluxmanager::kVersion) > 0) {
+            state->update_status = UpdateStatus::kAvailable;
+            state->update_version = out->version;
+            state->update_url = out->url;
+            state->update_sha256 = out->sha256;
+            state->update_error.clear();
+          } else {
+            state->update_status = UpdateStatus::kUpToDate;
+            state->update_version.clear();
+            state->update_url.clear();
+            state->update_sha256.clear();
+            state->update_error.clear();
+          }
+        }
+        delete out;
+      }
+      if (state->page == 1) InvalidateRect(hwnd, nullptr, TRUE);
+      return 0;
+    }
+
+    case kMsgUpdateDownloadDone: {
+      auto* out = reinterpret_cast<UpdateDownloadOutcome*>(lp);
+      if (out != nullptr) {
+        if (wp == state->update_gen && state->update_status == UpdateStatus::kDownloading) {
+          if (!out->ok) {
+            state->update_status = UpdateStatus::kFailed;
+            state->update_error = out->error;
+          } else {
+            state->update_status = UpdateStatus::kDownloaded;
+            state->update_path = out->path;
+            state->update_error.clear();
+            InvalidateRect(hwnd, nullptr, TRUE);
+            UpdateWindow(hwnd);
+            // 静默启动已有 NSIS 安装程序（任务结束会 taskkill 旧进程并覆盖文件）。
+            const HINSTANCE launched = ShellExecuteW(hwnd, L"runas",
+                                                    state->update_path.c_str(), L"/S",
+                                                    nullptr, SW_SHOWNORMAL);
+            if (reinterpret_cast<INT_PTR>(launched) <= 32) {
+              state->update_status = UpdateStatus::kFailed;
+              state->update_error = Tr(L"无法启动安装程序（可能已取消管理员授权）");
+            } else {
+              state->result.exit_for_update = true;
+              state->done = true;
+            }
+          }
+        }
+        delete out;
+      }
+      if (state->page == 1) InvalidateRect(hwnd, nullptr, TRUE);
+      return 0;
+    }
+
+    case kMsgUpdateProgress: {
+      if (wp == state->update_gen && state->update_status == UpdateStatus::kDownloading) {
+        state->update_progress = static_cast<int>(lp);
+        InvalidateRect(hwnd, nullptr, TRUE);
+      }
+      return 0;
     }
 
     case WM_KEYDOWN:
@@ -791,6 +1471,7 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
     out->hotkey = cfg.hotkey;
     out->language = cfg.language;
     out->autostart = cfg.autostart;
+    out->exit_for_update = false;
   }
   if (owner == nullptr || !IsWindow(owner)) return false;
   if (dpi <= 0) dpi = 96;
@@ -801,6 +1482,7 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
 
   SettingsDialogState state;
   state.dpi = dpi;
+  state.update_gen = static_cast<UINT>(GetTickCount());
   state.seed_mode_index = (cfg.inject_mode == L"sendinput") ? 1 : 0;
   state.seed_level_index = static_cast<int>(cfg.log_level);
   if (state.seed_level_index < 0 || state.seed_level_index > 3) state.seed_level_index = 3;

@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-read-d0d7de?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E5%BD%93%E5%89%8D-2f6feb?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.3-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -57,7 +57,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
   <img src="docs/screenshots/zh-settings.png" width="380" alt="FluxPhrase 设置卡：上屏方式、日志级别、快捷键、数据目录、语言、开机启动开关">
 </p>
 
-设置卡分「设置」「关于」两个标签页。**设置**页含**上屏方式**（剪贴板粘贴 / 逐字输入）、**日志级别**、**快捷键**、**数据目录**、**语言**（跟随系统 / 简体中文 / English），以及**开机启动**开关——默认开启，写入当前用户的启动项（`HKCU\...\Run`），无需管理员权限。**关于**页显示版本号与 [GitHub 仓库](https://github.com/kizemo/fluxphrase)链接。
+设置卡分「设置」「关于」两个标签页。**设置**页含**上屏方式**（剪贴板粘贴 / 逐字输入）、**日志级别**、**快捷键**、**数据目录**、**语言**（跟随系统 / 简体中文 / English），以及**开机启动**开关——默认开启，写入当前用户的启动项（`HKCU\...\Run`），无需管理员权限。**关于**页显示版本号、[GitHub 仓库](https://github.com/kizemo/fluxphrase)链接和**检查更新**按钮。更新只在你手动点击时检查：按钮会向 [aiec.fun](https://www.aiec.fun/fluxphrase/) 读取最新版本，若有新版本则变为**更新**——点击后自动下载安装包、校验 SHA-256 并启动静默安装（Windows 会弹出管理员确认）。后台不会自动检查更新。
 
 <p align="center">
   <img src="docs/screenshots/zh-edit.png" width="360" alt="FluxPhrase 编辑短语卡：标题、内容与所属分类">
@@ -69,7 +69,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 ### 直接下载安装包
 
-到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.2.3-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
+到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.3.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
 
 ### 从源码构建
 
@@ -131,6 +131,8 @@ FluxPhrase.exe [--data-dir <目录>] [--import <文件>] [--export <文件>] [--
 
 - **仅 Windows，x64 构建。** 界面是手绘 Win32，没有跨平台计划。
 - **不需要账号，不走云端，不带遥测端点。** 短语就是本地一个 YAML 文件；想在多台机器间同步，用你已有的网盘或 Git 同步它即可。
+- **1.3.0** 在「关于」页加入手动**检查更新**按钮：读取 aiec.fun 的 `version.json`，有新版本时按钮变为**更新**，点击后下载安装包、按清单中的 SHA-256 校验并启动静默安装。不会自动检查更新。
+- **1.2.4** 降低空闲内存：关闭面板后收缩工作集，纯托盘启动时收缩一次，面板阴影缓冲区复用内存 DC 与 DIB。
 - **1.2.3** 改善排序与焦点反馈：焦点移到分类树时选中行不再保留底色，全部短语视图拖拽按落点跨分类平铺重排，分类拖拽显示插入横线。
 - **1.2.2** 修好托盘右键菜单不再弹出的问题；去掉系统方形阴影（它会在面板右侧和下部留下残影，且每次显示都新分配 4.2 MB 不回收）；应用图标换成项目 logo。24 小时常驻工作集增长实测为 −12.494 MB。
 - **1.1.0** 加固文本上屏：更安全的剪贴板还原、Unicode SendInput、提权与远程会话处理、双语设置，以及可复跑的资源/稳定性测量工具。

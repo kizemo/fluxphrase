@@ -24,6 +24,9 @@ struct SettingsDialogResult {
   // 界面语言："auto"（跟随系统）/ "zh-CN" / "en-US"。
   std::wstring language;
   bool autostart = true;           // 开机启动开关（默认开启）
+  // 关于页手动检查更新：下载校验通过并已启动安装程序 ⇒ 调用方应退出主进程，
+  // 让安装程序覆盖程序文件。
+  bool exit_for_update = false;
 };
 
 // hotkey_active：打开设置卡时，当前全局热键是否真的注册成功。

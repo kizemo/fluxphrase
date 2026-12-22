@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-reading-2f6feb?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="Simplified Chinese" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E9%98%85%E8%AF%BB-d0d7de?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.3-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -57,13 +57,13 @@ Either way, your clipboard comes back the way you left it.
   <img src="docs/screenshots/en-settings.png" width="380" alt="FluxPhrase settings card: injection mode, log level, hotkey, data directory, language, start-with-Windows toggle">
 </p>
 
-Everything lives in one small card with two tabs. **Settings** holds **Injection mode** (clipboard paste or type characters), **Log level**, **Hotkey**, **Data directory**, **Language** (*Follow system* / *Chinese (Simplified)* / *English*), and a **Start with Windows** toggle — on by default, it writes a per-user startup entry under `HKCU\...\Run`, so no admin rights are needed. The **About** tab shows the version and a link to the [GitHub repository](https://github.com/kizemo/fluxphrase).
+Everything lives in one small card with two tabs. **Settings** holds **Injection mode** (clipboard paste or type characters), **Log level**, **Hotkey**, **Data directory**, **Language** (*Follow system* / *Chinese (Simplified)* / *English*), and a **Start with Windows** toggle — on by default, it writes a per-user startup entry under `HKCU\...\Run`, so no admin rights are needed. The **About** tab shows the version, a link to the [GitHub repository](https://github.com/kizemo/fluxphrase), and a **Check for updates** button. Update checks are manual only: clicking it asks [aiec.fun](https://www.aiec.fun/fluxphrase/) for the latest version, and if a newer release exists the button turns into **Update** — clicking it downloads the installer, verifies its SHA-256, and launches the silent installer (Windows shows an administrator confirmation with new steps). Nothing is checked automatically in the background.
 
 ## Install
 
 ### Download the installer
 
-Get `FluxPhrase-1.2.3-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
+Get `FluxPhrase-1.3.0-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
 
 ### Build from source
 
@@ -125,6 +125,8 @@ FluxPhrase.exe [--data-dir <dir>] [--import <file>] [--export <file>] [--help]
 
 - **Windows only, x64 build.** The UI is hand-drawn Win32, so there is no cross-platform story here.
 - **No account, no cloud, no telemetry endpoints.** Phrases are a local YAML file. If you want them on several machines, sync the file with whatever you already use.
+- **Version 1.3.0** adds a manual **Check for updates** button to the About tab: it reads `version.json` from aiec.fun, shows when a newer release is available, and its **Update** button downloads the installer, checks it against the manifest's SHA-256, and starts the silent installer. Updates are never checked automatically.
+- **Version 1.2.4** lowers idle memory: closing the panel trims the working set, tray-only startup trims once, and the panel shadow buffer reuses its memory DC and DIB across frames.
 - **Version 1.2.3** improves sorting and focus feedback: the selected row loses its highlight when focus moves to the category tree, drag sorting in the All phrases view now follows the drop position across categories, and category drags show an insert line.
 - **Version 1.2.2** fixes the tray right-click menu, drops the system drop shadow that left a shadow band and allocated 4.2 MB on every panel show, and switches the app icon to the project logo. Its 24-hour working-set growth run came in at -12.494 MB.
 - **Version 1.1.0** hardens text delivery with safer clipboard restoration, Unicode SendInput, elevation and remote-session handling, bilingual settings, and repeatable resource/stability measurement tools.

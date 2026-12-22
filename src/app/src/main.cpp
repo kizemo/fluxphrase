@@ -271,6 +271,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     };
     if (!app::ShowSettingsDialog(manager.hwnd(), manager.dpi(), cfg, dir, test_hotkey,
                                  host.hotkey_active(), &res)) {
+      // 关于页触发了更新：安装程序已启动，退出主进程让出程序文件。
+      if (res.exit_for_update) PostQuitMessage(0);
       return;
     }
     cfg.inject_mode = res.inject_mode;
