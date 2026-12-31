@@ -1,4 +1,4 @@
-// FluxPhrase resource script (1.6.1): application icon + VS_VERSION_INFO.
+// FluxPhrase resource script (1.6.2): application icon + VS_VERSION_INFO.
 // The icon is generated from the project logo by tools/make-app-ico.py;
 // its resource ID must match fluxphrase::tray::kAppIconResourceId
 // (src/tray/include/fluxtray/Tray.h), which is where every caller reads it.
@@ -24,11 +24,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "FluxPhrase"
             VALUE "FileDescription",  "FluxPhrase"
-            VALUE "FileVersion",      "1.6.1"
+            VALUE "FileVersion",      "1.6.2"
             VALUE "InternalName",     "FluxPhrase"
             VALUE "OriginalFilename", "FluxPhrase.exe"
             VALUE "ProductName",      "FluxPhrase"
-            VALUE "ProductVersion",   "1.6.1"
+            VALUE "ProductVersion",   "1.6.2"
             VALUE "LegalCopyright",   "Copyright (C) 2026 FluxPhrase"
         END
     END

@@ -7,7 +7,7 @@
 
 namespace fluxmanager {
 
-inline constexpr wchar_t kVersion[] = L"1.6.1";
+inline constexpr wchar_t kVersion[] = L"1.6.2";
 
 // 展示串：L"FluxPhrase " + kVersion。
 std::wstring FormatVersion();

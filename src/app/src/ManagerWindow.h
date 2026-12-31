@@ -89,6 +89,7 @@ class ManagerWindow {
 
   void CreateChildren(HWND hwnd);
   void ApplyFont();
+  void ApplyTreeTextPad();
   // 搜索框：多行 EDIT 的排版矩形（EM_SETRECT）⇒ 文字垂直居中 + 左侧文字边距。
   void UpdateSearchTextMetrics();
   void Layout();
@@ -187,6 +188,10 @@ class ManagerWindow {
   HWND hwnd_ = nullptr;
   HWND search_ = nullptr;
   HWND tree_ = nullptr;
+  // 1.6.2：树项文字左侧内距的透明占位图列表（ApplyTreeTextPad 维护）。
+  HIMAGELIST tree_pad_images_ = nullptr;
+  int tree_pad_w_ = 0;
+  int tree_pad_h_ = 0;
   HWND list_ = nullptr;
   HWND empty_ = nullptr;
   HWND status_ = nullptr;

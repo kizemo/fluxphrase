@@ -173,7 +173,8 @@ void AddCategories(HWND tree, HTREEITEM parent, const phrasecore::Library& lib, 
     TVINSERTSTRUCTW ins{};
     ins.hParent = parent;
     ins.hInsertAfter = TVI_LAST;
-    ins.item.mask = TVIF_TEXT | TVIF_PARAM;
+    ins.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE;
+    ins.item.iImage = 0;
     ins.item.pszText = const_cast<LPWSTR>(c->name.c_str());
     ins.item.lParam = static_cast<LPARAM>(c->id);
     const HTREEITEM node = TreeView_InsertItem(tree, &ins);
@@ -311,6 +312,10 @@ ManagerWindow::~ManagerWindow() {
   if (hwnd_ != nullptr) {
     DestroyWindow(hwnd_);
     hwnd_ = nullptr;
+  }
+  if (tree_pad_images_ != nullptr) {
+    ImageList_Destroy(tree_pad_images_);
+    tree_pad_images_ = nullptr;
   }
 }
 
@@ -1164,6 +1169,39 @@ void ManagerWindow::CreateChildren(HWND hwnd) {
                             nullptr);
 }
 
+// 1.6.2：树项文字左侧内距。用户反复反馈「文本与蓝色胶囊左缘过近」——根因是 1.5.0 起
+// 每轮只改 Layout.cpp 的 inset_l（挪动整棵 SysTreeView32），而文字和选中胶囊都在树控件
+// 客户区内、随控件一起右移，二者之间的内距始终是原生控件的固定值（168dpi 实测约 7px）。
+// 这里给树挂一张全透明占位图列表：原生控件为带图项预留「图宽 + 间距」，文字随之右移；
+// 全行选中胶囊仍从控件左缘起画 ⇒ 胶囊左缘到文字的间距真正加大。
+void ManagerWindow::ApplyTreeTextPad() {
+  if (tree_ == nullptr) return;
+  const int want_w = Scale(10, dpi_);
+  const int want_h = Scale(16, dpi_);
+  if (tree_pad_images_ != nullptr && tree_pad_w_ == want_w && tree_pad_h_ == want_h) return;
+  HIMAGELIST fresh = ImageList_Create(want_w, want_h, ILC_COLOR24 | ILC_MASK, 1, 0);
+  if (fresh == nullptr) return;
+  // 颜色位图（内容随意）+ 全白单色掩码（掩码位 1 = 透明）⇒ 占位图完全透明。
+  HBITMAP color = CreateBitmap(want_w, want_h, 1, 24, nullptr);
+  std::vector<BYTE> mask_bits(static_cast<size_t>((want_w + 15) / 16) * 2 * want_h, 0xFF);
+  HBITMAP mask = CreateBitmap(want_w, want_h, 1, 1, mask_bits.data());
+  if (color == nullptr || mask == nullptr) {
+    if (color != nullptr) DeleteObject(color);
+    if (mask != nullptr) DeleteObject(mask);
+    ImageList_Destroy(fresh);
+    return;
+  }
+  ImageList_Add(fresh, color, mask);
+  DeleteObject(color);
+  DeleteObject(mask);
+  HIMAGELIST old = tree_pad_images_;
+  TreeView_SetImageList(tree_, fresh, TVSIL_NORMAL);  // 先换新列表，再销毁旧的
+  tree_pad_images_ = fresh;
+  tree_pad_w_ = want_w;
+  tree_pad_h_ = want_h;
+  if (old != nullptr) ImageList_Destroy(old);
+}
+
 void ManagerWindow::ApplyFont() {
   // 先建新再删旧，避免控件短暂持有悬空字体。
   HFONT fresh = CreateUiFont(dpi_);
@@ -1192,6 +1230,7 @@ void ManagerWindow::ApplyFont() {
     if (kid != nullptr) SendMessageW(kid, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
   }
   UpdateSearchTextMetrics();
+  ApplyTreeTextPad();
 }
 
 // 搜索框是多行 EDIT：排版矩形（formatting rectangle）决定文字绘制区域，
@@ -1641,7 +1680,8 @@ void ManagerWindow::RefreshTree() {
   TVINSERTSTRUCTW root{};
   root.hParent = TVI_ROOT;
   root.hInsertAfter = TVI_LAST;
-  root.item.mask = TVIF_TEXT | TVIF_PARAM;
+  root.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE;
+  root.item.iImage = 0;
   root.item.pszText = const_cast<LPWSTR>(Tr(L"全部短语"));
   root.item.lParam = static_cast<LPARAM>(-1);
   const HTREEITEM root_item = TreeView_InsertItem(tree_, &root);
@@ -1650,7 +1690,8 @@ void ManagerWindow::RefreshTree() {
     TVINSERTSTRUCTW def{};
     def.hParent = root_item;
     def.hInsertAfter = TVI_LAST;
-    def.item.mask = TVIF_TEXT | TVIF_PARAM;
+    def.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE;
+    def.item.iImage = 0;
     def.item.pszText = const_cast<LPWSTR>(Tr(L"默认分类"));
     def.item.lParam = 0;
     TreeView_InsertItem(tree_, &def);

@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-read-d0d7de?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E5%BD%93%E5%89%8D-2f6feb?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.6.1-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.6.2-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -77,7 +77,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 ### 直接下载安装包
 
-到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.6.1-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
+到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.6.2-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
 
 ### 从源码构建
 
@@ -139,6 +139,7 @@ FluxPhrase.exe [--data-dir <目录>] [--import <文件>] [--export <文件>] [--
 
 - **仅 Windows，x64 构建。** 界面是手绘 Win32，没有跨平台计划。
 - **不需要账号，不走云端，不带遥测端点。** 短语就是本地一个 YAML 文件；想在多台机器间同步，用你已有的网盘或 Git 同步它即可。
+- **1.6.2** 修掉「全部短语」文字与蓝色选中胶囊左缘过近的问题：给树项文字加了 10px 左内距（175% 缩放下实测由 7px 增至 27px），选中胶囊仍从控件左缘起画；侧栏留白与滑动指示胶囊位置不变。数据格式不变。
 - **1.6.1** 修掉你反馈的两个问题：分类右侧的短语数量在新增短语、调整分类后**立刻刷新**，不再停在旧数字上；分类侧栏左侧留白从 20px 放宽到 32px，第一行文字和蓝色指示胶囊不再贴着窗口边缘。数据格式不变。
 - **1.6.0** 设置卡新增「数据」页签，导入导出入口集中在这里；新增一键整机迁移：短语库与应用设置打包成一个 `.fluxpkg` 文件，换机导入即可全部还原；分类侧栏左侧留白从 10px 放宽到 20px。数据格式不变。
 - **1.5.0** 打磨分类侧栏：分类树左侧留白从 2px 放宽到 10px，第一行不再贴着窗口边缘；切换分类时，侧栏留白槽里的强调色胶囊会滑向新选中项所在行。数据格式不变。
