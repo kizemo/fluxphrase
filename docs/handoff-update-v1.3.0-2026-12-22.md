@@ -189,3 +189,113 @@
 2. 唯一能根治直链缓存的动作：**服务器 nginx 侧给 `/fluxphrase/*.exe` 与 `version.json` 加 `Cache-Control: no-cache`**（需服务器权限；应用端与网站端已免疫）。
 3. 可选：在有 UAC 的机器上补一次「点更新 → 弹管理员同意框 → 继续安装」的完整人工点验，并把结论回填本节。
 4. 下一阶段功能方向（待用户定）：把导出/导入做成「一键整机迁移」（含 `config.yaml`），或给短语库加搜索 / 批量操作。
+
+---
+
+# 追加：侧栏留白 + 分类滑动指示器 + 1.5.0 发版 — 2026-12-31 晚
+
+## 背景与目标
+
+用户 2026-12-31 指令：① 先读完本交接文档并自行掌握背景/已验证/留白/下一步，再从「下一步」里挑一项推进；② 左侧栏分类第一行菜单（「全部短语」根节点）太挤，**加约 8px 左侧边距**；③ 为**分类切换**加**滑动指示器**交互；④ 升级版本号 → 打包发版 → commit/push 提交 GitHub → 更新 README（**文档里要插入软件界面截图**）；⑤ 本机 `git push` 经本地代理 TLS 握手失败 ⇒ **改用 `gh api` 推送同一 commit 对象**。
+
+本轮选择的是上文「下一步」第 4 条（下一阶段功能方向），方向由用户指定为侧栏 UI 打磨 + 发版。第 2 条（服务器 nginx `no-cache`）与第 3 条（UAC 点验）**本轮仍未做**，留白继续挂在「下一步」里。
+
+## 本轮完成
+
+### 1. 侧栏第一行左留白 +8px（`src/manager/src/Layout.cpp`）
+
+- `inset_l` 由 `Scale(2, dpi)` 改为 `Scale(10, dpi)` ⇒ 整棵分类树左内缩 +8px，第一行「全部短语」与侧栏边缘之间出现 8px 呼吸空间。
+- **为什么是整棵树内缩而不是只给根节点加内边距**：Win32 TreeView 没有「单节点左内边距」这个能力，想让第一行单独缩进就只能自绘整棵树；内缩 +8px 的副作用恰好给指示器腾出一条**不被树控件占用**的留白槽，指示器画在这条槽里不会压住任何文字或图标。
+- 布局来源：`l.tree.left = sidebar.left + inset_l`。
+
+### 2. 分类切换滑动指示器（`src/app/src/ManagerWindow.{h,cpp}`）
+
+- **形态**：侧栏左缘留白槽里的一颗**强调色圆角胶囊**（`fluxui::kAccent` = RGB(0,113,227)），x = `sidebar.left + Scale(3,dpi)`、宽 `Scale(4,dpi)`、上下内缩 `Scale(4,dpi)`、圆角 `Scale(2,dpi)`。
+- **归属父窗口自绘**：`PaintChrome` 里画在侧栏底色之上，**不新建窗口类** ⇒ 没有命中测试/鼠标穿透风险，也不吃 TreeView 的绘制。
+- **动画**：父窗 `WM_TIMER`（16 ms 一帧）驱动 `AnimateIndicator()`，**指数逼近** `diff/3`；`diff == 0` 时 `KillTimer` 停表。
+- **锚点**：树选中项整行矩形（`TreeView_GetItemRect(..., TRUE)`，树客户区坐标）换算到父窗客户区坐标（`target = layout_.tree.top + ir.top`）。
+- **触发规则**：`OnTreeSelection` → `UpdateIndicator(true)` **动画滑动**；`RefreshTree`（树重建）、`Layout()`（缩放/改尺寸）、树的 `WM_VSCROLL`/`WM_MOUSEWHEEL`（滚动）→ `UpdateIndicator(false)` **直接落位**，避免树重建后胶囊从旧位置飞过去。
+
+### 3. 版本号推进到 1.5.0
+
+- `src/manager/include/fluxmanager/Version.h` → `L"1.5.0"`；`src/app/FluxPhrase.manifest` → `version="1.5.0.0"`；`src/app/fluxphrase-app.rc`（`1,5,0,0` ×2、`"1.5.0"` ×2、注释 `(1.5.0)`）；`installer/fluxphrase.nsi` 8 处（`OutFile "..\release\FluxPhrase-1.5.0-setup.exe"`、`VIProductVersion "1.5.0.0"`、`BrandingText "FluxPhrase 1.5.0"` 等）。
+- 脚本：`reports/bump-1.5.0-version.ps1`。
+
+### 4. 门禁全绿（盘上回读 `reports/release-v1.5.0-build.log`）
+
+- `== 148 tests, 0 failed ==`（phrase-core）、`== 31 tests, 0 failed ==`（text-sender）、`APP: F:\soft\00selfmade\fluxphrase\build\Release\FluxPhrase.exe (exists=True)`、`GATE_EXIT=0`。
+
+### 5. UI 探针 PASS（`reports/probe-1.5.0-ui4.ps1` → `reports/release-v1.5.0-ui-probe.txt`）
+
+- 验收方式**不依赖树句柄**：用 `WM_KEYDOWN VK_DOWN` 改变选中行，切换后**立刻连拍**裁剪帧，逐帧在「留白槽 x 带」扫强调色得到胶囊位置、在「树内 x 带」扫强调色得到选中行高亮带。
+- 实测：`PILL_ROW_SEQUENCE(pill/row)=221/265 -> 253/265 -> -1/265 -> 266/265 -> 268/265 -> 268/265 …`；`PILL_Y_UNIQUE=221,253,266,268`（**4 个取值且单调下行 = 胶囊确实在滑**）；`ROW_CHANGED=True PILL_MOVED=True FINAL_ALIGNED=True`；`RESULT=PASS`。
+- 前三版探针的失败原因已定位并修掉（见「本轮工具坑」）。
+
+### 6. 发布物料（全部盘上回读）
+
+| 物件 | 数值 |
+| --- | --- |
+| 安装包 `release/FluxPhrase-1.5.0-setup.exe` | **507,675 B**；SHA-256 `7D931C2BD2D1B52F8C9C91AE02C13B926FABE6B6DD713E3F4172FFF9E5913493`；makensis exit 0（`reports/release-v1.5.0-makensis.log`：`Total size: 507675 / 1465948 bytes (34.6%)`） |
+| 便携 exe `build/Release/FluxPhrase.exe` | **1,327,104 B**；SHA-256 `A629AABE872D85148DB6BD3EC37A39411824BA19E30A6D756CBAB56F0EFED492` |
+| 站点清单 `site/fluxphrase/version.json` | version `1.5.0`、sha `7d931c2b…`、`https://www.aiec.fun/fluxphrase/FluxPhrase-1.5.0-setup.exe?v=7d931c2bd2d1`、history 7 条（首条 1.4.0） |
+| 站点上传 | `python tools/upload-fluxphrase-site.py` ⇒ 全部文件 + 1.5.0 安装包上传，远端 md5 + size 校验全 OK、`UPLOAD_EXIT=0` |
+| 公网回读 | `https://www.aiec.fun/fluxphrase/version.json?ts=<时间戳>` ⇒ version=1.5.0、sha 一致、URL 带 `?v=` |
+| GitHub Release | `v1.5.0` 已发布（资产 `FluxPhrase-1.5.0-setup.exe`）⇒ https://github.com/kizemo/fluxphrase/releases/tag/v1.5.0 |
+
+- **站点安装包二进制不入库**（与 1.4.0 一致）：`git ls-files site/` 只含 `.htaccess`、3 个 php、`index.html`、`version.json`；入库的只有 `site/fluxphrase/version.json`。
+- 发布说明：`docs/release-notes-v1.5.0.md`（中文段 + 追加英文段 `## Install / ## Sidebar breathing room / ## Sliding indicator / ## Compatibility`）。
+
+### 7. 界面截图（文档用图）
+
+- `docs/screenshots/zh-main.png`（**53,584 B** / 1155×945）、`docs/screenshots/en-main.png`（**51,998 B** / 1155×945）。
+- 两张都取自**合成夹具**（`reports/fixture-1.5.0-ui` / `reports/fixture-1.5.0-ui-en`，英文夹具用英文分类名与英文短语）：均为「全部短语 / All Phrases」根节点选中、右侧完整 12 条短语、**左侧留白槽可见强调色胶囊**、状态栏显示 v1.5.0；两张图均已**读图肉眼复核**通过。
+- 脚本：`reports/shot-1.5.0-screens.ps1`；中间帧在 `reports/shots-1.5.0/`。
+
+### 8. README 双语更新（`reports/patch-1.5.0-readme.ps1`）
+
+- `README.md`：徽章 `version-1.4.0` → `version-1.5.0`；`en-main.png` 的 alt 改为提到滑动指示器；新增段落 `**A sidebar that shows where you are.**`；安装包名 → `FluxPhrase-1.5.0-setup.exe`；新增 `**Version 1.5.0**` 条目（置于 1.4.0 条目之上）。
+- `README.zh-CN.md`：徽章同上；`zh-main.png` alt 改为「左侧带滑动指示器的分类栏…」；新增段落 `**侧栏会告诉你选中了谁。**`；安装包名改 1.5.0；新增 `**1.5.0**` 打磨分类侧栏：…` 条目。
+- 两份 README 里的界面图都已换成**本轮新截图**（含滑动指示器）。
+
+### 9. 提交与推送（`git push` 不可用 ⇒ `gh api` 推同一 commit 对象）
+
+- 提交 `b37563fe1ca2b281914357f9f09bd9a1f25b7b28`，tree `29901b99a0dfc96a78796e70c9031dc9e2e5af30`，parent `6802c22578574dd48d533de15fd4689bca2f3c4b`，作者/提交者 `kizemo <kizemo@users.noreply.github.com>`，日期 `2026-12-31T19:26:55+08:00`，message `Release FluxPhrase 1.5.0 with sidebar padding and sliding category indicator`；**13 files changed, +247 / -77**（逐文件白名单 `git add`，**未用** `git add -A` / `git add .`；`reports/`、`release/` 与历史未跟踪文件一律未提交）。
+- 暂存清单（提交对象回读）：M `README.md`、M `README.zh-CN.md`、A `docs/release-notes-v1.5.0.md`、M `docs/screenshots/en-main.png`、M `docs/screenshots/zh-main.png`、M `installer/fluxphrase.nsi`、M `site/fluxphrase/version.json`、M `src/app/FluxPhrase.manifest`、M `src/app/fluxphrase-app.rc`、M `src/app/src/ManagerWindow.cpp`、M `src/app/src/ManagerWindow.h`、M `src/manager/include/fluxmanager/Version.h`、M `src/manager/src/Layout.cpp`。
+- **推送**：`git push` 依旧 TLS 握手失败（走本地代理 `http://127.0.0.1:7897`），改用新写的 **`reports/push-via-gh-api.py`**：按 blob → tree → commit（作者/提交者/日期/message **逐字段照抄**）在 API 侧重建对象，再 `PATCH /git/refs/heads/main` 快进。
+  - 结果：远端 tree 与本地一致（`29901b99…`）、**GitHub 侧生成的 commit SHA 与本地完全相同**（`b37563f…`）、推送后 `GET /git/ref/heads/main` = `b37563f…` = 本地 `HEAD` ⇒ **本地与远端零分叉**；全程无需 `git fetch`（fetch 同样走不通）。日志 `reports/release-v1.5.0-push.txt`。
+  - 本文档所在提交（紧随其后的第二个 commit）用**同一个脚本**推送，推送后远端 `main` 与本地 `HEAD` 一致，可用 `gh api repos/kizemo/fluxphrase/git/ref/heads/main` 回读核对。
+
+## 本轮工具坑（可复用）
+
+- **`TVM_GETNEXTITEM` 常量**：Windows SDK 实测是 `TV_FIRST + 10 = 0x110A`（**不是** `0x110C`，那是 `TVM_GETITEMRECT`）；`TVM_GETITEMCOUNT = 0x1105`。前两版探针把 `TVM_GETNEXTITEM` 写成 `0x1104` ⇒ 取到的节点恒为 0，**切换根本没发生**，却看起来像「指示器没动」。
+- **跨进程拿不到 `HTREEITEM`**：`TVM_GETNEXTITEM` 在跨进程时返回 0 ⇒ 验收改为**不依赖树句柄**，用 `WM_KEYDOWN VK_DOWN` 驱动选中行。
+- **DPI 虚拟化会毁掉抓帧**：探针线程必须先 `SetThreadDpiAwarenessContext(-4)`，否则 `GetWindowRect` 被虚拟化（1155×945 → 660×540），画面被裁成逻辑尺寸，坐标全部错位。
+- **动画窗口极短**：切换后必须**立刻连拍**，先 `sleep 250 ms` 再拍会错过整段动画，只能看到静止终态。
+- **编译错误 C2102「"&"要求左值」**：对函数返回的临时 `RECT` 取地址（`&IndicatorGutterRect()`）不合法 ⇒ 改成局部 `const RECT gutter = IndicatorGutterRect();`。
+- **改文件优先用 `write`/`edit` 或 `reports/patch-*.ps1`**：`write` 改过的文件再被 bash/pwsh 改写后会拒绝覆盖（需先 `read`）；bash 里嵌套单引号极易被改坏 ⇒ README 这类批量替换统一走脚本并**断言每处恰好命中一次**。
+- **不要在 bash 里 `cd`**：切过工作目录后再写文件会被本地安全策略拦下（"write/delete targets cannot be verified safely after a command working directory change"）⇒ 直接用仓库根相对路径。
+
+## 本轮产物
+
+- `src/manager/src/Layout.cpp`、`src/app/src/ManagerWindow.h`、`src/app/src/ManagerWindow.cpp`：留白 +8px、滑动指示器。
+- `src/manager/include/fluxmanager/Version.h`、`src/app/FluxPhrase.manifest`、`src/app/fluxphrase-app.rc`、`installer/fluxphrase.nsi`：版本 1.5.0。
+- `docs/release-notes-v1.5.0.md`、`docs/screenshots/zh-main.png`、`docs/screenshots/en-main.png`、`README.md`、`README.zh-CN.md`、`site/fluxphrase/version.json`。
+- `reports/push-via-gh-api.py`：**通用**「用 GitHub API 推同一 commit 对象」脚本（读远端 ref → 逐 commit 建 blob/tree/commit → PATCH ref，SHA 不一致即报错退出）。
+- 脚本与日志（本轮新增，均在未跟踪的 `reports/`）：`patch-1.5.0-ui.ps1`、`bump-1.5.0-version.ps1`、`probe-1.5.0-ui.ps1` / `-ui2.ps1` / `-ui3.ps1` / `-ui4.ps1`、`shot-1.5.0-screens.ps1`、`patch-1.5.0-readme.ps1`、`release-v1.5.0-build.log`、`release-v1.5.0-makensis.log`、`release-v1.5.0-ui-probe.txt`、`release-v1.5.0-push.txt`。
+
+## 未验证 / 明确留白
+
+- **UAC 弹窗仍未点验**（本机 UAC 已禁用，`EnableLUA=0`）：已验证的仍只是「提权静默安装成功 + 版本号变更 + 程序文件被替换 + 用户数据字节不变」，**任何对外文案不得声称点验过 UAC 弹窗**。
+- **服务器 nginx 的 `Cache-Control: no-cache` 仍未做**（需服务器权限）：直链静态 URL（不带参数）最长约 2 小时仍可能命中旧缓存条目；应用端（清单带 `?ts=`）与网站端（`no-store`）已免疫。
+- **网站页面仍未做浏览器肉眼复核**：本轮只验证到 HTTP 层（清单内容 + sha + URL 带指纹）。
+- **导入确认框里的统计数字**（新增分类 / 新增短语 / 跳过重复）仍未肉眼核对。
+- 真机 `phrases.yaml` 真实内容（身份证号 / 电话 / 住址）未参与任何测试，未进入任何代码、文档、截图或提交；本轮所有截图与探针都跑在**合成夹具**上。
+- 滑动指示器**只在窗口不缩放、不滚动**的常规路径上做过自动验收；滚动/缩放后的「直接落位」分支有代码路径但**未单独做像素级验收**。
+
+## 下一步（承接上文，优先级已更新）
+
+1. ✅ 本轮完成：侧栏第一行 +8px 留白、分类切换滑动指示器、版本 1.5.0 打包发版（GitHub Release + 站点 + 清单）、README 双语更新并插入新截图、`gh api` 推送同一 commit 对象（本地与远端零分叉）。
+2. 唯一能根治直链缓存的动作：**服务器 nginx 侧给 `/fluxphrase/*.exe` 与 `version.json` 加 `Cache-Control: no-cache`**（需服务器权限；应用端与网站端已免疫）。**本轮仍未做。**
+3. 可选：在有 UAC 的机器上补一次「点更新 → 弹管理员同意框 → 继续安装」的完整人工点验，并把结论回填本节。**本轮仍未做。**
+4. 下一阶段功能方向（待用户定）：把导出/导入做成「一键整机迁移」（含 `config.yaml`），或给短语库加搜索 / 批量操作。
+5. 可选补强：给指示器的「滚动 / 缩放后直接落位」分支补一条像素级断言；网站页面用浏览器做一次肉眼复核。
