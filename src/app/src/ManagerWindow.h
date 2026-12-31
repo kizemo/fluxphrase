@@ -94,6 +94,8 @@ class ManagerWindow {
   void Layout();
   void RebuildRegion();  // 圆角 region（WM_SIZE / DPI 变化后重建）
   void RefreshTree();
+  void ComputeTreeCounts();   // 1.6.1：重算各分类短语计数（根 -1=总数、0=默认直属、各分类=直属）
+  void RefreshTreeCounts();  // 1.6.1：只重算计数并重绘树，不重建树项（选中与滚动位置不动）
   void RefreshList();
   void RefreshStatus();
   void RefreshEmptyState();

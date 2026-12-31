@@ -103,7 +103,10 @@ ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   //           放出的 8px 正好当分类切换滑动指示器的槽（见 ManagerWindow::UpdateIndicator）。
   // 2026-12-31（1.6.0）：用户反馈仍嫌挤 ⇒ 左缘再放 10（10 → 20）。指示器胶囊改为紧贴
   //           tree.left（不再是窗口最左缘），否则宽出的留白会把滑块孤立在边上。
-  const int inset_l = Scale(20, m.dpi);
+  // 2026-12-31（1.6.1）：用户重装 1.6.0 后仍反馈「没有变化、仍然紧贴」⇒ 左缘再放 12（20 → 32）。
+  //           1.6.0 实测（168dpi）：胶囊左缘 21px、树文字左缘 ≈40px，相对窗口左缘确实偏小，
+  //           10 → 20 的幅度不足以形成「呼吸感」。现在文字左缘 ≈60px、胶囊左缘 ≈42px。
+  const int inset_l = Scale(32, m.dpi);
   const int inset_r = Scale(8, m.dpi);
   l.tree.left = std::min(l.sidebar.right, l.sidebar.left + inset_l);
   l.tree.right = std::max(l.tree.left, l.sidebar.right - inset_r);

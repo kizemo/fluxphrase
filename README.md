@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-reading-2f6feb?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="Simplified Chinese" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E9%98%85%E8%AF%BB-d0d7de?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.6.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.6.1-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -71,7 +71,7 @@ Everything lives in one small card with three tabs. **Settings** holds **Injecti
 
 ### Download the installer
 
-Get `FluxPhrase-1.6.0-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
+Get `FluxPhrase-1.6.1-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
 
 ### Build from source
 
@@ -133,6 +133,7 @@ FluxPhrase.exe [--data-dir <dir>] [--import <file>] [--export <file>] [--help]
 
 - **Windows only, x64 build.** The UI is hand-drawn Win32, so there is no cross-platform story here.
 - **No account, no cloud, no telemetry endpoints.** Phrases are a local YAML file. If you want them on several machines, sync the file with whatever you already use.
+- **Version 1.6.1** fixes the two issues you reported: the count next to each category now refreshes the instant you add a phrase or move one to another category, and the category sidebar's left gutter grows again, from 20 px to 32 px, so the first row and its accent indicator no longer hug the window edge. No data format changes.
 - **Version 1.6.0** adds a **Data** tab to the settings card with the import and export buttons, plus a one-click whole-machine migration package: your phrase library and your application settings are bundled into a single `.fluxpkg` file that restores on the new machine in one step. The category sidebar's left gutter is widened again, from 10 px to 20 px. No data format changes.
 - **Version 1.5.0** polishes the category sidebar: the tree starts 8 px further from the left edge so the first row no longer sticks to the window border, and switching categories slides a slim accent-coloured indicator along the sidebar gutter into the row of the newly selected category. No data format changes.
 - **Version 1.4.0** adds phrase library export and import: the right-click menu of the phrase list and the category tree can export the whole library to one file with every phrase's text, code, category, hierarchy, sort order and timestamps intact, and import a library back with a preview of what will be added or skipped — the merge never deletes existing data.

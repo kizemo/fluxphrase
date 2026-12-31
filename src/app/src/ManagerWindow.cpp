@@ -1597,9 +1597,8 @@ void ManagerWindow::AnimateIndicator() {
   InvalidateRect(hwnd_, &gutter, FALSE);
 }
 
-void ManagerWindow::RefreshTree() {
-  if (tree_ == nullptr || session_ == nullptr) return;
-
+void ManagerWindow::ComputeTreeCounts() {
+  if (session_ == nullptr) return;
   // M3：分类计数（根 -1=总数、0=默认直属、各分类=直属），TreeCustomDraw 右对齐绘制。
   tree_counts_.clear();
   int total = 0;
@@ -1608,6 +1607,23 @@ void ManagerWindow::RefreshTree() {
     ++tree_counts_[p.category_id];
   }
   tree_counts_[-1] = total;
+}
+
+void ManagerWindow::RefreshTreeCounts() {
+  // 1.6.1：新增 / 编辑 / 删除短语后，分类右侧的计数必须立刻变。
+  // 旧实现只有 RefreshTree()（重建整棵树）才重算计数，而 AddPhrase / UpdatePhrase /
+  // MovePhrase / DeletePhrase 这几条路径只刷列表 ⇒ 计数一直停在旧值，要等到某次意外
+  // 触发 RefreshTree 才纠正（用户报的就是这个）。
+  // 这里只重算计数并让树重绘：不重建树项 ⇒ 选中项、展开状态、滚动位置都不动。
+  if (tree_ == nullptr || session_ == nullptr) return;
+  ComputeTreeCounts();
+  RedrawWindow(tree_, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+}
+
+void ManagerWindow::RefreshTree() {
+  if (tree_ == nullptr || session_ == nullptr) return;
+
+  ComputeTreeCounts();
 
   // 记住当前选中项的分类 id，重填后还原（找不到则回到根）。
   int64_t want = -1;
@@ -2176,6 +2192,7 @@ void ManagerWindow::NewPhrase() {
     return;
   }
 
+  RefreshTreeCounts();  // 1.6.1：新增后分类右侧的计数立刻更新
   RefreshList();
   RefreshEmptyState();
   RefreshStatus();
@@ -2212,6 +2229,7 @@ void ManagerWindow::EditPhrase() {
   if (ok && result.category_id != old_category_id) {
     ok = session_->MovePhrase(id, result.category_id);
   }
+  RefreshTreeCounts();  // 1.6.1：改分类后两侧分类的计数立刻更新
   RefreshList();
   RefreshEmptyState();
   RefreshStatus();
@@ -2235,6 +2253,7 @@ void ManagerWindow::DeletePhrase() {
     RefreshStatus();
     return;
   }
+  RefreshTreeCounts();  // 1.6.1：删除后分类右侧的计数立刻更新
   RefreshList();
   RefreshEmptyState();
   RefreshStatus();
