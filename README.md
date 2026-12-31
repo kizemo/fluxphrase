@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-reading-2f6feb?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="Simplified Chinese" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E9%98%85%E8%AF%BB-d0d7de?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.5.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.6.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -45,9 +45,11 @@ Either way, your clipboard comes back the way you left it.
 
 **A long list that stays short.** Group phrases into categories, create / rename / delete them, and reorder entries with *Move Up* / *Move Down* so the ones you use most sit at the top. Editing a phrase is one double-click away.
 
-**A sidebar that shows where you are.** The category column now has breathing room on its left edge, and a slim accent-coloured pill slides along that gutter whenever you switch categories, so the active category is obvious at a glance.
+**A sidebar that shows where you are.** The category column now starts 20 px from the left edge — real breathing room for the first row — and a slim accent-coloured pill slides along that gutter into the row of the newly selected category, so the active category is obvious at a glance.
 
 **Your phrases are just a file.** Everything lives in a plain, readable YAML file: back it up, edit it in any editor, keep it in Git or Dropbox, or hand it to a teammate. `--export` and `--import` make moving a phrase library between machines a one-liner.
+
+**Move machines in one click.** The settings card has a **Data** tab with the import and export entry points. *Export migration package* bundles your phrase library **and** your application settings into a single `.fluxpkg` file; on the new machine, *Import migration package* puts everything back — hotkey, delivery mode, log level, language, start-with-Windows and the rest. *Export library* / *Import library* move the phrases alone and leave every setting untouched.
 
 **Bilingual out of the box.** The interface ships in English and Simplified Chinese. It follows your Windows display language by default and can be pinned to either one in Settings.
 
@@ -59,13 +61,17 @@ Either way, your clipboard comes back the way you left it.
   <img src="docs/screenshots/en-settings.png" width="380" alt="FluxPhrase settings card: injection mode, log level, hotkey, data directory, language, start-with-Windows toggle">
 </p>
 
-Everything lives in one small card with two tabs. **Settings** holds **Injection mode** (clipboard paste or type characters), **Log level**, **Hotkey**, **Data directory**, **Language** (*Follow system* / *Chinese (Simplified)* / *English*), and a **Start with Windows** toggle — on by default, it writes a per-user startup entry under `HKCU\...\Run`, so no admin rights are needed. The **About** tab shows the version, a link to the [GitHub repository](https://github.com/kizemo/fluxphrase), and a **Check for updates** button. Update checks are manual only: clicking it asks [aiec.fun](https://www.aiec.fun/fluxphrase/) for the latest version, and if a newer release exists the button turns into **Update** — clicking it downloads the installer, verifies its SHA-256, and launches the silent installer (Windows shows an administrator confirmation with new steps). Nothing is checked automatically in the background.
+<p align="center">
+  <img src="docs/screenshots/en-data.png" width="380" alt="FluxPhrase Data tab: export library, import library, export migration package, import migration package">
+</p>
+
+Everything lives in one small card with three tabs. **Settings** holds **Injection mode** (clipboard paste or type characters), **Log level**, **Hotkey**, **Data directory**, **Language** (*Follow system* / *Chinese (Simplified)* / *English*), and a **Start with Windows** toggle — on by default, it writes a per-user startup entry under `HKCU\...\Run`, so no admin rights are needed. The **Data** tab holds the import and export buttons. The **About** tab shows the version, a link to the [GitHub repository](https://github.com/kizemo/fluxphrase), and a **Check for updates** button. Update checks are manual only: clicking it asks [aiec.fun](https://www.aiec.fun/fluxphrase/) for the latest version, and if a newer release exists the button turns into **Update** — clicking it downloads the installer, verifies its SHA-256, and launches the silent installer (Windows shows an administrator confirmation with new steps). Nothing is checked automatically in the background.
 
 ## Install
 
 ### Download the installer
 
-Get `FluxPhrase-1.5.0-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
+Get `FluxPhrase-1.6.0-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
 
 ### Build from source
 
@@ -127,6 +133,7 @@ FluxPhrase.exe [--data-dir <dir>] [--import <file>] [--export <file>] [--help]
 
 - **Windows only, x64 build.** The UI is hand-drawn Win32, so there is no cross-platform story here.
 - **No account, no cloud, no telemetry endpoints.** Phrases are a local YAML file. If you want them on several machines, sync the file with whatever you already use.
+- **Version 1.6.0** adds a **Data** tab to the settings card with the import and export buttons, plus a one-click whole-machine migration package: your phrase library and your application settings are bundled into a single `.fluxpkg` file that restores on the new machine in one step. The category sidebar's left gutter is widened again, from 10 px to 20 px. No data format changes.
 - **Version 1.5.0** polishes the category sidebar: the tree starts 8 px further from the left edge so the first row no longer sticks to the window border, and switching categories slides a slim accent-coloured indicator along the sidebar gutter into the row of the newly selected category. No data format changes.
 - **Version 1.4.0** adds phrase library export and import: the right-click menu of the phrase list and the category tree can export the whole library to one file with every phrase's text, code, category, hierarchy, sort order and timestamps intact, and import a library back with a preview of what will be added or skipped — the merge never deletes existing data.
 - **Version 1.3.0** adds a manual **Check for updates** button to the About tab: it reads `version.json` from aiec.fun, shows when a newer release is available, and its **Update** button downloads the installer, checks it against the manifest's SHA-256, and starts the silent installer. Updates are never checked automatically.

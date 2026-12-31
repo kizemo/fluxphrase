@@ -58,6 +58,28 @@ class ManagerWindow {
   // 返回 true 表示消息已消费。public 只为让列表子类化过程能回调，不对外提供语义。
   bool OnSortHotkey(int delta);
 
+  // ---- 导入 / 导出（短语库 + 整机迁移包，1.6.0）----
+  // owner：文件对话框 / 确认框的父窗口。右键菜单路径传 hwnd_；
+  //        设置卡「数据」页路径传设置卡句柄（否则文件对话框会开在设置卡后面）。
+  void ExportLibrary(HWND owner);
+  void ImportLibrary(HWND owner);
+
+  // 把迁移包里的短语库字节合并进当前库（语义同「导入短语库」：空库 ⇒ 原样恢复，
+  // 否则合并）。成功 true；失败 false 且 error 写入原因。
+  // summary 非空时写入合并摘要（供调用方合并成一条提示）。
+  // 本函数不弹框：确认框与结果提示由调用方统一做（整机迁移包流程）。
+  bool ImportLibraryFromBytes(const std::string& library_bytes, std::wstring* summary,
+                              std::wstring* error);
+
+  // 短语库变动后刷新树 / 列表 / 空态 / 状态栏。
+  void ReloadLibraryViews();
+
+  // 整机迁移包（短语库 + 应用设置打包成一个文件，换机一键带走）。
+  // 导出：保存对话框 → 打包 → 原子写盘（成功 / 失败提示都在内部弹窗）。
+  void ExportMigrationPackage(HWND owner, const std::string& config_bytes);
+  // 导入：打开对话框 → 返回所选文件路径；用户取消返回 false（不弹窗）。
+  bool ImportMigrationPackage(HWND owner, std::wstring* path);
+
  private:
   // 分类切换滑动指示器的计时器 ID（父窗 WM_TIMER）。
   enum : UINT_PTR { kIndicatorTimerId = 0x1F1501 };
@@ -83,8 +105,6 @@ class ManagerWindow {
   void NewCategory();
   void RenameCategory();
   void DeleteCategory();
-  void ImportLibrary();
-  void ExportLibrary();
   void ShowAbout();
   int64_t SelectedPhraseId() const;
   void SelectPhrase(int64_t id);

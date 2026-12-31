@@ -178,6 +178,27 @@ inline const wchar_t* Tr(const wchar_t* zh) {
       {L"FluxPhrase 短语库 (*.yaml)", L"FluxPhrase library (*.yaml)"},
       {L"所有文件 (*.*)", L"All files (*.*)"},
 
+      // ---- 设置卡「数据」页（导入 / 导出 / 整机迁移，1.6.0）----
+      {L"数据", L"Data"},
+      {L"导入 / 导出", L"Import / Export"},
+      {L"导出整机迁移包", L"Export Full Backup"},
+      {L"导入整机迁移包", L"Import Full Backup"},
+      {L"整机迁移包把短语库和应用设置打包成一个文件，换机后导入即可一键恢复。",
+       L"The full backup bundles your phrase library and settings into one file; import it on "
+       L"the new machine to restore everything."},
+      {L"只导入短语库则只合并短语，不动任何设置。",
+       L"Importing the phrase library only merges phrases and leaves your settings untouched."},
+      {L"导出迁移包失败", L"Full backup export failed"},
+      {L"导入迁移包失败", L"Full backup import failed"},
+      {L"迁移包导出完成", L"Full backup exported"},
+      {L"迁移包导入完成", L"Full backup imported"},
+      {L"已导出整机迁移包到：", L"Full backup exported to: "},
+      {L"短语库与设置已恢复", L"Phrase library and settings restored"},
+      {L"部分设置需重启后生效", L"Some settings take effect after restart"},
+      {L"FluxPhrase 整机迁移包 (*.fluxpkg)", L"FluxPhrase full backup (*.fluxpkg)"},
+      {L"确认导入整机迁移包", L"Import the full backup?"},
+      {L"迁移包将覆盖当前设置", L"The backup will overwrite your current settings"},
+
       // ---- 拖拽排序提示 ----
       {L"搜索结果显示中不能拖拽排序，请先清空搜索框再拖",
        L"Cannot drag-sort while search results are shown. Clear the search box first."},

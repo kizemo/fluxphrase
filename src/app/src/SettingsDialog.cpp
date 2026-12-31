@@ -93,10 +93,16 @@ struct SettingsDialogState {
   int footer_top = 0;
   int dpi = 96;
   fluxshadow::Shadow shadow;  // M3c Task 4: card drop shadow
-  int page = 0;  // 0 = 设置页，1 = 关于页
+  int page = 0;  // 0 = 设置页，1 = 数据页，2 = 关于页
   bool autostart_enabled = true;  // 开关的即时状态（保存时才写回 result）
   RECT tab_settings{};  // 页眉标签「设置」命中区
+  RECT tab_data{};      // 页眉标签「数据」命中区
   RECT tab_about{};     // 页眉标签「关于」命中区
+  // 数据页四个动作按钮的命中区（整页自绘，见 PaintCard）。
+  RECT data_export_library{};
+  RECT data_import_library{};
+  RECT data_export_migration{};
+  RECT data_import_migration{};
   RECT link_rect{};     // 关于页 GitHub 链接命中区
   RECT update_rect{};   // 关于页「检查更新 / 更新」按钮命中区
   UpdateStatus update_status = UpdateStatus::kIdle;
@@ -114,6 +120,7 @@ struct SettingsDialogState {
   std::wstring seed_hotkey;
   std::wstring seed_dir;
   HotkeyTestFn hotkey_test;
+  DataActionFn data_action;  // 「数据」页四个动作的实现（由 main 接线）
   std::wstring hotkey_text;   // 当前（可能被用户改过）热键文本
   bool hotkey_active = true;  // 打开时全局热键是否真的注册成功
   bool hotkey_capturing = false;
@@ -165,11 +172,22 @@ void Layout(SettingsDialogState* state) {
   const int button_gap = Scale(10, state->dpi);
   const int inner_w = width - 2 * pad;
 
-  // 页眉标签条（设置 | 关于）命中区，落在 46px 页眉带内。
+  // 页眉标签条（设置 | 数据 | 关于）命中区，落在 46px 页眉带内。
   state->tab_settings = RECT{Scale(16, state->dpi), 0, Scale(76, state->dpi),
                              Scale(46, state->dpi)};
-  state->tab_about = RECT{Scale(86, state->dpi), 0, Scale(146, state->dpi),
+  state->tab_data = RECT{Scale(86, state->dpi), 0, Scale(146, state->dpi),
+                         Scale(46, state->dpi)};
+  state->tab_about = RECT{Scale(156, state->dpi), 0, Scale(216, state->dpi),
                           Scale(46, state->dpi)};
+  // 数据页四个动作按钮的命中区（逻辑 px@96dpi：两列两行）。
+  state->data_export_library = RECT{Scale(24, state->dpi), Scale(92, state->dpi),
+                                    Scale(200, state->dpi), Scale(128, state->dpi)};
+  state->data_import_library = RECT{Scale(220, state->dpi), Scale(92, state->dpi),
+                                    Scale(396, state->dpi), Scale(128, state->dpi)};
+  state->data_export_migration = RECT{Scale(24, state->dpi), Scale(140, state->dpi),
+                                      Scale(200, state->dpi), Scale(176, state->dpi)};
+  state->data_import_migration = RECT{Scale(220, state->dpi), Scale(140, state->dpi),
+                                      Scale(396, state->dpi), Scale(176, state->dpi)};
   // 关于页 GitHub 链接命中区（逻辑 y164..188，与 PaintCard 对齐）。
   state->link_rect = RECT{pad, Scale(164, state->dpi), width - pad,
                           Scale(188, state->dpi)};
@@ -268,6 +286,7 @@ void AbandonHotkeyEdit(SettingsDialogState* state) {
 // 捕获期间吞掉字符回显；捕获到合法组合后立刻探测冲突并红字提醒。
 LRESULT CALLBACK HotkeySubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id,
                                     DWORD_PTR ref) {
+  (void)id;  // 子类 id 未使用：保留参数只为匹配子类过程签名
   auto* state = reinterpret_cast<SettingsDialogState*>(ref);
   if (state == nullptr) {
     return DefSubclassProc(hwnd, msg, wp, lp);
@@ -1090,6 +1109,61 @@ void StartUpdateDownload(SettingsDialogState* state) {
 }
 
 // 父窗绘白底＋页眉标签条（设置｜关于）；关于页全自绘；设置页标签/脚线为子控件。
+// 数据页的动作按钮：主按钮 = 强调色实心，次按钮 = 白底描边（与卡片「取消」按钮同风格）。
+void DrawDataButton(SettingsDialogState* state, HDC dc, const RECT& rect, const wchar_t* label,
+                    bool primary) {
+  const int radius = Scale(8, state->dpi);
+  if (primary) {
+    fluxui::FillRoundRect(dc, rect, radius, fluxui::kAccent);
+  } else {
+    HPEN pen = CreatePen(PS_SOLID, 1, fluxui::kCancelBorder);
+    HGDIOBJ old_pen = SelectObject(dc, pen);
+    HGDIOBJ old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, radius * 2, radius * 2);
+    SelectObject(dc, old_brush);
+    SelectObject(dc, old_pen);
+    DeleteObject(pen);
+  }
+  HGDIOBJ old_font = SelectObject(dc, state->button_font);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, primary ? RGB(255, 255, 255) : fluxui::kTextPrimary);
+  RECT rc = rect;
+  DrawTextW(dc, label, -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  SelectObject(dc, old_font);
+}
+
+// 整机迁移包导入后把设置卡各控件刷成新值：否则用户随后点「保存」会用旧字段覆盖新设置。
+void ApplyRefreshedConfig(SettingsDialogState* state, const fluxphrase::config::Config& cfg) {
+  if (state == nullptr) return;
+  const int mode_index = (cfg.inject_mode == L"sendinput") ? 1 : 0;
+  if (state->mode != nullptr) SendMessageW(state->mode, CB_SETCURSEL, mode_index, 0);
+  int level_index = static_cast<int>(cfg.log_level);
+  if (level_index < 0) level_index = 0;
+  if (level_index > 3) level_index = 3;
+  if (state->level != nullptr) SendMessageW(state->level, CB_SETCURSEL, level_index, 0);
+  int language_index = 0;
+  if (cfg.language.rfind(L"zh", 0) == 0) {
+    language_index = 1;
+  } else if (cfg.language.rfind(L"en", 0) == 0) {
+    language_index = 2;
+  }
+  if (state->language != nullptr) {
+    SendMessageW(state->language, CB_SETCURSEL, language_index, 0);
+  }
+  // 热键：恢复值即新值；不算「用户改了热键」，否则 Esc 会误判成待放弃的编辑。
+  state->seed_hotkey = cfg.hotkey.empty()
+                           ? std::wstring(fluxphrase::config::DefaultHotkeyText())
+                           : cfg.hotkey;
+  state->hotkey_text = state->seed_hotkey;
+  state->hotkey_capturing = false;
+  state->hotkey_dirty = false;
+  if (state->hotkey != nullptr) {
+    SetWindowTextW(state->hotkey, state->seed_hotkey.c_str());
+  }
+  state->autostart_enabled = cfg.autostart;
+  if (state->autostart != nullptr) InvalidateRect(state->autostart, nullptr, TRUE);
+}
+
 void PaintCard(SettingsDialogState* state, HWND hwnd) {
   PAINTSTRUCT ps{};
   HDC dc = BeginPaint(hwnd, &ps);
@@ -1101,18 +1175,49 @@ void PaintCard(SettingsDialogState* state, HWND hwnd) {
   SetBkMode(dc, TRANSPARENT);
   // 标签条：激活页深色＋强调色下划线，非激活页次级色。
   const bool on_settings = state->page == 0;
+  const bool on_data = state->page == 1;
+  const bool on_about = state->page == 2;
   SetTextColor(dc, on_settings ? fluxui::kTextPrimary : fluxui::kTextSecondary);
   DrawTextW(dc, Tr(L"设置"), -1, &state->tab_settings,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-  SetTextColor(dc, on_settings ? fluxui::kTextSecondary : fluxui::kTextPrimary);
+  SetTextColor(dc, on_data ? fluxui::kTextPrimary : fluxui::kTextSecondary);
+  DrawTextW(dc, Tr(L"数据"), -1, &state->tab_data,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  SetTextColor(dc, on_about ? fluxui::kTextPrimary : fluxui::kTextSecondary);
   DrawTextW(dc, Tr(L"关于"), -1, &state->tab_about,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-  const RECT& active = on_settings ? state->tab_settings : state->tab_about;
+  const RECT& active = on_settings ? state->tab_settings
+                                   : (on_data ? state->tab_data : state->tab_about);
   fluxui::DrawLine(dc, active.left, header.bottom - 2, active.right, header.bottom - 2,
                    fluxui::kAccent);
   SelectObject(dc, old_font);
   fluxui::DrawLine(dc, 0, header.bottom, client.right, header.bottom, fluxui::kSelection);
   if (state->page == 1) {
+    // 数据页：短语库与设置的备份 / 恢复入口（整页自绘）。
+    const int data_pad = Scale(24, state->dpi);
+    HGDIOBJ old_data = SelectObject(dc, state->font);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, fluxui::kTextPrimary);
+    RECT data_title{data_pad, Scale(62, state->dpi), client.right - data_pad,
+                    Scale(82, state->dpi)};
+    DrawTextW(dc, Tr(L"导入 / 导出"), -1, &data_title,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(dc, fluxui::kTextSecondary);
+    RECT data_note1{data_pad, Scale(192, state->dpi), client.right - data_pad,
+                     Scale(228, state->dpi)};
+    DrawTextW(dc, Tr(L"整机迁移包把短语库和应用设置打包成一个文件，换机后导入即可一键恢复。"), -1,
+              &data_note1, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+    RECT data_note2{data_pad, Scale(232, state->dpi), client.right - data_pad,
+                     Scale(268, state->dpi)};
+    DrawTextW(dc, Tr(L"只导入短语库则只合并短语，不动任何设置。"), -1, &data_note2,
+              DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+    DrawDataButton(state, dc, state->data_export_library, Tr(L"导出短语库"), false);
+    DrawDataButton(state, dc, state->data_import_library, Tr(L"导入短语库"), false);
+    DrawDataButton(state, dc, state->data_export_migration, Tr(L"导出整机迁移包"), true);
+    DrawDataButton(state, dc, state->data_import_migration, Tr(L"导入整机迁移包"), true);
+    SelectObject(dc, old_data);
+  }
+  if (state->page == 2) {
     // 关于页：名称、版本、GitHub 链接、版权。
     const int pad = Scale(24, state->dpi);
     HGDIOBJ old_about = SelectObject(dc, state->about_font);
@@ -1287,16 +1392,44 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         SetPage(state, 0);
         return 0;
       }
-      if (PtInRect(&state->tab_about, pt)) {
+      if (PtInRect(&state->tab_data, pt)) {
         SetPage(state, 1);
         return 0;
       }
-      if (state->page == 1 && PtInRect(&state->link_rect, pt)) {
+      if (PtInRect(&state->tab_about, pt)) {
+        SetPage(state, 2);
+        return 0;
+      }
+      if (state->page == 1) {
+        // 数据页：四个动作按钮（整页自绘，命中区在 Layout 里赋值）。
+        DataAction action = DataAction::kNone;
+        if (PtInRect(&state->data_export_library, pt)) {
+          action = DataAction::kExportLibrary;
+        } else if (PtInRect(&state->data_import_library, pt)) {
+          action = DataAction::kImportLibrary;
+        } else if (PtInRect(&state->data_export_migration, pt)) {
+          action = DataAction::kExportMigration;
+        } else if (PtInRect(&state->data_import_migration, pt)) {
+          action = DataAction::kImportMigration;
+        }
+        if (action != DataAction::kNone) {
+          if (state->data_action) {
+            DataActionContext ctx;
+            state->data_action(action, hwnd, &ctx);
+            if (ctx.refreshed_changed) {
+              ApplyRefreshedConfig(state, ctx.refreshed);
+              InvalidateRect(hwnd, nullptr, TRUE);
+            }
+          }
+          return 0;
+        }
+      }
+      if (state->page == 2 && PtInRect(&state->link_rect, pt)) {
         ShellExecuteW(nullptr, L"open", L"https://github.com/kizemo/fluxphrase", nullptr,
                       nullptr, SW_SHOWNORMAL);
         return 0;
       }
-      if (state->page == 1 && PtInRect(&state->update_rect, pt)) {
+      if (state->page == 2 && PtInRect(&state->update_rect, pt)) {
         if (UpdateButtonEnabled(state)) {
           if (state->update_status == UpdateStatus::kAvailable ||
               (state->update_status == UpdateStatus::kFailed &&
@@ -1334,7 +1467,7 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         }
         delete out;
       }
-      if (state->page == 1) InvalidateRect(hwnd, nullptr, TRUE);
+      if (state->page == 2) InvalidateRect(hwnd, nullptr, TRUE);
       return 0;
     }
 
@@ -1366,7 +1499,7 @@ LRESULT HandleMessage(SettingsDialogState* state, HWND hwnd, UINT msg, WPARAM wp
         }
         delete out;
       }
-      if (state->page == 1) InvalidateRect(hwnd, nullptr, TRUE);
+      if (state->page == 2) InvalidateRect(hwnd, nullptr, TRUE);
       return 0;
     }
 
@@ -1485,7 +1618,8 @@ void RegisterDialogClass(HINSTANCE instance) {
 
 bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& cfg,
                         const std::wstring& data_dir, const HotkeyTestFn& hotkey_test,
-                        bool hotkey_active, SettingsDialogResult* out) {
+                        const DataActionFn& data_action, bool hotkey_active,
+                        SettingsDialogResult* out) {
   if (out != nullptr) {
     out->accepted = false;
     out->inject_mode = cfg.inject_mode;
@@ -1528,6 +1662,7 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
                           : cfg.hotkey;
   state.hotkey_text = state.seed_hotkey;
   state.hotkey_test = hotkey_test;
+  state.data_action = data_action;
   state.hotkey_active = hotkey_active;
   state.seed_dir = data_dir;
   // auto ⇒ 0；zh* ⇒ 1；en* ⇒ 2（与 CreateChildren 的 CB_ADDSTRING 顺序一致）。

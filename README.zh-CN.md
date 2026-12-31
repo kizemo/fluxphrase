@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-read-d0d7de?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E5%BD%93%E5%89%8D-2f6feb?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.5.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.6.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -45,9 +45,11 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 **列表再长也不乱。** 用分类把短语分堆，可新建、重命名、删除；条目能上移下移，常用的排在最上面。双开一条即可编辑。
 
-**侧栏会告诉你选中了谁。** 分类列左侧留出了呼吸空间，切换分类时一颗强调色胶囊会沿着留白槽滑到新选中项那一行，当前在哪一类一眼可见。
+**侧栏会告诉你选中了谁。** 分类列左侧留出了 20px 的呼吸空间，第一行不再贴着窗口边缘；切换分类时一颗强调色胶囊会沿着留白槽滑到新选中项那一行，当前在哪一类一眼可见。
 
 **短语就是一个文件。** 全部内容存在一个纯文本 YAML 里：备份、用任意编辑器手改、放进 Git 或网盘、直接发给同事都行。`--export` 和 `--import` 让整个短语库在一台机器上搬进搬出只需一行命令。
+
+**换机一键搬走。** 设置卡新增「数据」页签，导入导出入口都在这里。点「导出整机迁移包」把**短语库 + 应用设置**打包成一个 `.fluxpkg` 文件；换台电脑后点「导入整机迁移包」，热键、上屏方式、日志级别、语言、开机启动全部一键还原。只想搬短语的话，用「导出短语库 / 导入短语库」，设置一个字都不动。
 
 **开箱中英双语。** 界面提供简体中文与英文，默认跟随 Windows 显示语言，也可以在设置里锁定其中一种。
 
@@ -59,7 +61,11 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
   <img src="docs/screenshots/zh-settings.png" width="380" alt="FluxPhrase 设置卡：上屏方式、日志级别、快捷键、数据目录、语言、开机启动开关">
 </p>
 
-设置卡分「设置」「关于」两个标签页。**设置**页含**上屏方式**（剪贴板粘贴 / 逐字输入）、**日志级别**、**快捷键**、**数据目录**、**语言**（跟随系统 / 简体中文 / English），以及**开机启动**开关——默认开启，写入当前用户的启动项（`HKCU\...\Run`），无需管理员权限。**关于**页显示版本号、[GitHub 仓库](https://github.com/kizemo/fluxphrase)链接和**检查更新**按钮。更新只在你手动点击时检查：按钮会向 [aiec.fun](https://www.aiec.fun/fluxphrase/) 读取最新版本，若有新版本则变为**更新**——点击后自动下载安装包、校验 SHA-256 并启动静默安装（Windows 会弹出管理员确认）。后台不会自动检查更新。
+<p align="center">
+  <img src="docs/screenshots/zh-data.png" width="380" alt="FluxPhrase 设置卡「数据」页：导出短语库、导入短语库、导出整机迁移包、导入整机迁移包">
+</p>
+
+设置卡分「设置」「数据」「关于」三个标签页。**设置**页含**上屏方式**（剪贴板粘贴 / 逐字输入）、**日志级别**、**快捷键**、**数据目录**、**语言**（跟随系统 / 简体中文 / English），以及**开机启动**开关——默认开启，写入当前用户的启动项（`HKCU\...\Run`），无需管理员权限。**数据**页是导入 / 导出入口。**关于**页显示版本号、[GitHub 仓库](https://github.com/kizemo/fluxphrase)链接和**检查更新**按钮。更新只在你手动点击时检查：按钮会向 [aiec.fun](https://www.aiec.fun/fluxphrase/) 读取最新版本，若有新版本则变为**更新**——点击后自动下载安装包、校验 SHA-256 并启动静默安装（Windows 会弹出管理员确认）。后台不会自动检查更新。
 
 <p align="center">
   <img src="docs/screenshots/zh-edit.png" width="360" alt="FluxPhrase 编辑短语卡：标题、内容与所属分类">
@@ -71,7 +77,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 ### 直接下载安装包
 
-到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.5.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
+到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.6.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
 
 ### 从源码构建
 
@@ -133,6 +139,7 @@ FluxPhrase.exe [--data-dir <目录>] [--import <文件>] [--export <文件>] [--
 
 - **仅 Windows，x64 构建。** 界面是手绘 Win32，没有跨平台计划。
 - **不需要账号，不走云端，不带遥测端点。** 短语就是本地一个 YAML 文件；想在多台机器间同步，用你已有的网盘或 Git 同步它即可。
+- **1.6.0** 设置卡新增「数据」页签，导入导出入口集中在这里；新增一键整机迁移：短语库与应用设置打包成一个 `.fluxpkg` 文件，换机导入即可全部还原；分类侧栏左侧留白从 10px 放宽到 20px。数据格式不变。
 - **1.5.0** 打磨分类侧栏：分类树左侧留白从 2px 放宽到 10px，第一行不再贴着窗口边缘；切换分类时，侧栏留白槽里的强调色胶囊会滑向新选中项所在行。数据格式不变。
 - **1.4.0** 新增短语库导出与导入：短语列表和分类树的右键菜单都能把整个短语库导出成一个文件（正文、编码、分类归属、分类层级、排序顺序、创建与修改时间全部保留），也能把短语库导回来；导入前先预演一遍，显示新增多少分类、新增多少短语、跳过多少重复，确认后才合并，现有数据不会被删除。
 - **1.3.0** 在「关于」页加入手动**检查更新**按钮：读取 aiec.fun 的 `version.json`，有新版本时按钮变为**更新**，点击后下载安装包、按清单中的 SHA-256 校验并启动静默安装。不会自动检查更新。

@@ -16,6 +16,26 @@ namespace fluxphrase::app {
 // 由 main 接线到 TrayHost::TestHotkey（真注册一次再注销，能识别其它程序占用）。
 using HotkeyTestFn = std::function<bool(const std::wstring&, std::wstring*)>;
 
+// 「数据」页的四个动作。
+enum class DataAction {
+  kNone,
+  kExportLibrary,    // 导出短语库（只含短语）
+  kImportLibrary,    // 导入短语库（只合并短语，不动设置）
+  kExportMigration,  // 导出整机迁移包（短语 + 设置）
+  kImportMigration,  // 导入整机迁移包（短语 + 设置一起恢复）
+};
+
+// 数据页回调的上下文：整机迁移包导入会把旧机器的设置一起恢复，
+// 回调把恢复后的设置写回 *context（refreshed_changed = true）；
+// 设置卡随即把各控件刷成新值 —— 否则用户随后点「保存」会用旧字段覆盖新设置。
+struct DataActionContext {
+  bool refreshed_changed = false;
+  fluxphrase::config::Config refreshed;
+};
+
+// 数据页回调：owner = 发起动作的窗口（文件对话框 / 提示框的父窗口）。
+using DataActionFn = std::function<void(DataAction, HWND owner, DataActionContext*)>;
+
 struct SettingsDialogResult {
   bool accepted = false;
   std::wstring inject_mode;                 // "clipboard" / "sendinput"
@@ -31,9 +51,11 @@ struct SettingsDialogResult {
 
 // hotkey_active：打开设置卡时，当前全局热键是否真的注册成功。
 //  false（被别的程序占用）⇒ 卡内直接红字提醒。
+// data_action：「数据」页四个动作的实现（由 main 接线到真实文件读写）。
 bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& cfg,
                         const std::wstring& data_dir,
                         const HotkeyTestFn& hotkey_test,
+                        const DataActionFn& data_action,
                         bool hotkey_active,
                         SettingsDialogResult* out);
 

@@ -23,6 +23,7 @@
 #include "fluxmanager/DialogLogic.h"
 #include "fluxmanager/ImportExport.h"
 #include "fluxmanager/Layout.h"
+#include "fluxmanager/Migration.h"
 #include "fluxmanager/Paths.h"
 #include "fluxmanager/Version.h"
 #include "fluxtray/Tray.h"
@@ -806,10 +807,10 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
           DeleteCategory();
           return 0;
         case kCmdImport:
-          ImportLibrary();
+          ImportLibrary(hwnd_);
           return 0;
         case kCmdExport:
-          ExportLibrary();
+          ExportLibrary(hwnd_);
           return 0;
         case kCmdAbout:
           ShowAbout();
@@ -1298,7 +1299,12 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
   // 父窗自绘 ⇒ 画在侧栏底色上；树是子窗、只覆盖 tree.left 右侧 ⇒ 这条槽不会被遮住。
   if (indicator_y_ >= 0 && indicator_h_ > 0) {
     const int pill_w = Scale(4, dpi_);
-    const int pill_x = layout_.sidebar.left + Scale(3, dpi_);
+    // 1.6.0：胶囊紧贴树的左缘，不再孤零零贴在窗口最左缘 —— 侧栏左缘留白加宽到
+    // 20px 后，贴在 x=3 的滑块会与文字脱节（滑块标记的是那一行，得贴着那一行）。
+    int pill_x = layout_.tree.left - Scale(8, dpi_);
+    if (pill_x < layout_.sidebar.left + Scale(2, dpi_)) {
+      pill_x = layout_.sidebar.left + Scale(2, dpi_);
+    }
     const int pill_inset = Scale(4, dpi_);
     RECT pill{pill_x, indicator_y_ + pill_inset, pill_x + pill_w,
                indicator_y_ + indicator_h_ - pill_inset};
@@ -1911,8 +1917,11 @@ std::wstring TransferSummaryText(const fluxmanager::LibraryImportPreview& previe
 
 }  // namespace
 
-void ManagerWindow::ExportLibrary() {
+void ManagerWindow::ExportLibrary(HWND owner) {
   if (session_ == nullptr || hwnd_ == nullptr) return;
+  // owner：文件对话框 / 提示框的父窗口。右键菜单路径传 hwnd_；
+  //        设置卡「数据」页传设置卡句柄（否则文件对话框会开在设置卡后面）。
+  const HWND dialog_owner = (owner != nullptr) ? owner : hwnd_;
 
   wchar_t file_name[MAX_PATH] = {};
   const std::wstring def_name = DefaultExportName();
@@ -1922,7 +1931,7 @@ void ManagerWindow::ExportLibrary() {
   const std::wstring filter = LibraryFileFilter();
   OPENFILENAMEW ofn{};
   ofn.lStructSize = sizeof(ofn);
-  ofn.hwndOwner = hwnd_;
+  ofn.hwndOwner = dialog_owner;
   ofn.lpstrFilter = filter.c_str();
   ofn.lpstrFile = file_name;
   ofn.nMaxFile = MAX_PATH;
@@ -1934,7 +1943,7 @@ void ManagerWindow::ExportLibrary() {
 
   // 拒绝把导出副本写回程序自己正在用的库文件：那等于用快照覆盖正在用的数据。
   if (fluxmanager::SameFilePath(target, session_->path())) {
-    MessageBoxW(hwnd_, Tr(L"不能导出到程序自己的短语库文件"), Tr(L"导出短语库失败"),
+    MessageBoxW(dialog_owner, Tr(L"不能导出到程序自己的短语库文件"), Tr(L"导出短语库失败"),
                 MB_OK | MB_ICONERROR);
     return;
   }
@@ -1942,7 +1951,7 @@ void ManagerWindow::ExportLibrary() {
   fluxmanager::LibraryExportSummary sum;
   std::wstring err;
   if (!fluxmanager::ExportLibraryToFile(session_->library(), target, true, &sum, &err)) {
-    MessageBoxW(hwnd_, (std::wstring(Tr(L"导出短语库失败")) + L"\n" + err).c_str(),
+    MessageBoxW(dialog_owner, (std::wstring(Tr(L"导出短语库失败")) + L"\n" + err).c_str(),
                 Tr(L"导出短语库失败"), MB_OK | MB_ICONERROR);
     return;
   }
@@ -1950,17 +1959,18 @@ void ManagerWindow::ExportLibrary() {
   std::wstring note = Tr(L"已导出 ") + std::to_wstring(sum.phrases) + Tr(L" 条短语、") +
                       std::to_wstring(sum.categories) + Tr(L" 个分类到：") + L"\n" + target;
   if (!sum.backup_path.empty()) note += Tr(L"（同名旧文件已备份）");
-  MessageBoxW(hwnd_, note.c_str(), Tr(L"导出完成"), MB_OK | MB_ICONINFORMATION);
+  MessageBoxW(dialog_owner, note.c_str(), Tr(L"导出完成"), MB_OK | MB_ICONINFORMATION);
 }
 
-void ManagerWindow::ImportLibrary() {
+void ManagerWindow::ImportLibrary(HWND owner) {
   if (session_ == nullptr || hwnd_ == nullptr) return;
+  const HWND dialog_owner = (owner != nullptr) ? owner : hwnd_;
 
   wchar_t file_name[MAX_PATH] = {};
   const std::wstring filter = LibraryFileFilter();
   OPENFILENAMEW ofn{};
   ofn.lStructSize = sizeof(ofn);
-  ofn.hwndOwner = hwnd_;
+  ofn.hwndOwner = dialog_owner;
   ofn.lpstrFilter = filter.c_str();
   ofn.lpstrFile = file_name;
   ofn.nMaxFile = MAX_PATH;
@@ -1971,7 +1981,7 @@ void ManagerWindow::ImportLibrary() {
 
   // 导入程序自己正在用的库文件没有意义（合并结果与现状相同），直接拒绝。
   if (fluxmanager::SameFilePath(source, session_->path())) {
-    MessageBoxW(hwnd_, Tr(L"不能导入程序自己的短语库文件"), Tr(L"导入短语库失败"),
+    MessageBoxW(dialog_owner, Tr(L"不能导入程序自己的短语库文件"), Tr(L"导入短语库失败"),
                 MB_OK | MB_ICONERROR);
     return;
   }
@@ -1979,7 +1989,7 @@ void ManagerWindow::ImportLibrary() {
   phrasecore::Library incoming;
   std::wstring parse_err;
   if (!phrasecore::ParseLibraryFile(source, &incoming, &parse_err)) {
-    MessageBoxW(hwnd_, (std::wstring(Tr(L"无法读取所选文件")) + L"\n" + parse_err).c_str(),
+    MessageBoxW(dialog_owner, (std::wstring(Tr(L"无法读取所选文件")) + L"\n" + parse_err).c_str(),
                 Tr(L"导入短语库失败"), MB_OK | MB_ICONERROR);
     return;
   }
@@ -1989,15 +1999,15 @@ void ManagerWindow::ImportLibrary() {
   std::wstring preview_err;
   if (!fluxmanager::PreviewLibraryImport(session_->library(), incoming, &preview,
                                          &preview_err)) {
-    MessageBoxW(hwnd_, (std::wstring(Tr(L"导入短语库失败")) + L"\n" + preview_err).c_str(),
+    MessageBoxW(dialog_owner, (std::wstring(Tr(L"导入短语库失败")) + L"\n" + preview_err).c_str(),
                 Tr(L"导入短语库失败"), MB_OK | MB_ICONERROR);
     return;
   }
-  if (!ConfirmTask(hwnd_, Tr(L"确认导入短语库"), TransferSummaryText(preview))) return;
+  if (!ConfirmTask(dialog_owner, Tr(L"确认导入短语库"), TransferSummaryText(preview))) return;
 
   phrasecore::LibraryMergeStats stats;
   if (!session_->ImportLibrary(incoming, &stats)) {
-    MessageBoxW(hwnd_,
+    MessageBoxW(dialog_owner,
                 (std::wstring(Tr(L"导入短语库失败")) + L"\n" + session_->last_error()).c_str(),
                 Tr(L"导入短语库失败"), MB_OK | MB_ICONERROR);
     return;
@@ -2008,8 +2018,122 @@ void ManagerWindow::ImportLibrary() {
   RefreshEmptyState();
   RefreshStatus();
 
-  MessageBoxW(hwnd_, (std::wstring(Tr(L"导入完成")) + L"\n" + TransferSummaryText(preview)).c_str(),
+  MessageBoxW(dialog_owner, (std::wstring(Tr(L"导入完成")) + L"\n" + TransferSummaryText(preview)).c_str(),
               Tr(L"导入短语库"), MB_OK | MB_ICONINFORMATION);
+}
+
+// 把迁移包里的短语库字节合并进当前库（语义同「导入短语库」：合并，不删现有数据）。
+// 本函数不弹确认框 —— 确认由调用方（整机迁移包流程）统一做一次。
+bool ManagerWindow::ImportLibraryFromBytes(const std::string& library_bytes,
+                                           std::wstring* summary, std::wstring* error) {
+  if (session_ == nullptr || hwnd_ == nullptr) {
+    if (error != nullptr) *error = L"manager window is not ready";
+    return false;
+  }
+
+  phrasecore::Library incoming;
+  std::wstring parse_err;
+  if (!phrasecore::ParseLibraryBytes(library_bytes, &incoming, &parse_err)) {
+    if (error != nullptr) *error = parse_err;
+    return false;
+  }
+  // 先在内存里预演（现有库不动），确认合并结果后再落盘。
+  fluxmanager::LibraryImportPreview preview;
+  std::wstring preview_err;
+  if (!fluxmanager::PreviewLibraryImport(session_->library(), incoming, &preview,
+                                         &preview_err)) {
+    if (error != nullptr) *error = preview_err;
+    return false;
+  }
+  phrasecore::LibraryMergeStats stats;
+  if (!session_->ImportLibrary(incoming, &stats)) {
+    if (error != nullptr) *error = session_->last_error();
+    return false;
+  }
+  ReloadLibraryViews();
+  if (summary != nullptr) *summary = TransferSummaryText(preview);
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+void ManagerWindow::ReloadLibraryViews() {
+  RefreshTree();
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+}
+
+// 整机迁移包导出：保存对话框 → 打包（短语库 + 设置字节）→ 原子写盘。
+void ManagerWindow::ExportMigrationPackage(HWND owner, const std::string& config_bytes) {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+  const HWND dialog_owner = (owner != nullptr) ? owner : hwnd_;
+
+  SYSTEMTIME st{};
+  GetLocalTime(&st);
+  wchar_t def_buf[80] = {};
+  swprintf_s(def_buf, L"FluxPhrase-backup-%04d%02d%02d-%02d%02d%02d.fluxpkg", st.wYear, st.wMonth,
+             st.wDay, st.wHour, st.wMinute, st.wSecond);
+  wchar_t file_name[MAX_PATH] = {};
+  const std::wstring def_name(def_buf);
+  const size_t copy_len = def_name.size() < MAX_PATH - 1 ? def_name.size() : MAX_PATH - 1;
+  for (size_t i = 0; i < copy_len; ++i) file_name[i] = def_name[i];
+
+  std::wstring filter = std::wstring(Tr(L"FluxPhrase 整机迁移包 (*.fluxpkg)"));
+  filter.push_back(L'\0');
+  filter += L"*.fluxpkg";
+  filter.push_back(L'\0');
+  filter.push_back(L'\0');
+
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = dialog_owner;
+  ofn.lpstrFilter = filter.c_str();
+  ofn.lpstrFile = file_name;
+  ofn.nMaxFile = MAX_PATH;
+  ofn.lpstrTitle = Tr(L"导出整机迁移包");
+  ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+  if (!GetSaveFileNameW(&ofn)) return;  // 用户取消
+
+  const std::wstring target(file_name);
+  // 拒绝把迁移包写回程序自己正在用的库文件。
+  if (fluxmanager::SameFilePath(target, session_->path())) {
+    MessageBoxW(dialog_owner, Tr(L"导出迁移包失败"), Tr(L"导出迁移包失败"), MB_OK | MB_ICONERROR);
+    return;
+  }
+  std::wstring err;
+  if (!fluxmanager::ExportMigrationPackage(session_->library(), config_bytes, fluxmanager::kVersion,
+                                           target, true, &err)) {
+    MessageBoxW(dialog_owner, (std::wstring(Tr(L"导出迁移包失败")) + L"\n" + err).c_str(),
+                Tr(L"导出迁移包失败"), MB_OK | MB_ICONERROR);
+    return;
+  }
+  MessageBoxW(dialog_owner, (std::wstring(Tr(L"已导出整机迁移包到：")) + target).c_str(),
+              Tr(L"迁移包导出完成"), MB_OK | MB_ICONINFORMATION);
+}
+
+// 整机迁移包导入（第一步）：打开对话框 → 返回所选文件路径。真正的解析在调用方做。
+bool ManagerWindow::ImportMigrationPackage(HWND owner, std::wstring* path) {
+  if (session_ == nullptr || hwnd_ == nullptr) return false;
+  const HWND dialog_owner = (owner != nullptr) ? owner : hwnd_;
+
+  wchar_t file_name[MAX_PATH] = {};
+  std::wstring filter = std::wstring(Tr(L"FluxPhrase 整机迁移包 (*.fluxpkg)"));
+  filter.push_back(L'\0');
+  filter += L"*.fluxpkg";
+  filter.push_back(L'\0');
+  filter.push_back(L'\0');
+
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = dialog_owner;
+  ofn.lpstrFilter = filter.c_str();
+  ofn.lpstrFile = file_name;
+  ofn.nMaxFile = MAX_PATH;
+  ofn.lpstrTitle = Tr(L"导入整机迁移包");
+  ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+  if (!GetOpenFileNameW(&ofn)) return false;
+  if (path != nullptr) *path = std::wstring(file_name);
+  return true;
 }
 
 int64_t ManagerWindow::SelectedPhraseId() const {

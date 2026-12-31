@@ -7,6 +7,8 @@
 #include <shellapi.h>
 
 #include <cwchar>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -21,6 +23,7 @@
 #include "fluxmanager/AtomicFile.h"
 #include "fluxmanager/Cli.h"
 #include "fluxmanager/ImportExport.h"
+#include "fluxmanager/Migration.h"
 #include "fluxmanager/Paths.h"
 #include "fluxmanager/Session.h"
 #include "fluxtray/Tray.h"
@@ -224,6 +227,14 @@ int RunHeadlessTransfer(const fluxmanager::Options& opts) {
   return 0;
 }
 
+// 读文件原始字节（不存在 / 读失败 ⇒ 空串）。整机迁移包要把 config.yaml 原样打包带走。
+std::string ReadFileBytesOrEmpty(const std::wstring& path) {
+  if (path.empty()) return std::string();
+  std::ifstream f(path, std::ios::binary);
+  if (!f) return std::string();
+  return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
@@ -386,8 +397,103 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
       }
       return true;
     };
+    // 「数据」页四个动作：短语库导入导出（管理器负责文件对话框）+ 整机迁移包（本层负责读写设置）。
+    const app::DataActionFn data_action = [&manager, &session, &cfg, &cfg_path, &host, &logger,
+                                           &hotkey_text](app::DataAction action, HWND owner,
+                                                         app::DataActionContext* ctx) {
+      switch (action) {
+        case app::DataAction::kExportLibrary:
+          manager.ExportLibrary(owner);
+          return;
+        case app::DataAction::kImportLibrary:
+          manager.ImportLibrary(owner);
+          return;
+        case app::DataAction::kExportMigration: {
+          const std::string config_bytes = ReadFileBytesOrEmpty(cfg_path);
+          manager.ExportMigrationPackage(owner, config_bytes);
+          return;
+        }
+        case app::DataAction::kImportMigration: {
+          std::wstring path;
+          if (!manager.ImportMigrationPackage(owner, &path)) return;  // 用户取消
+          fluxmanager::MigrationPackage pkg;
+          std::wstring perr;
+          if (!fluxmanager::ParseMigrationPackageFile(path, &pkg, &perr)) {
+            MessageBoxW(owner, (std::wstring(Tr(L"导入迁移包失败")) + L"\n" + perr).c_str(),
+                        Tr(L"导入迁移包失败"), MB_OK | MB_ICONERROR);
+            return;
+          }
+          const std::wstring confirm = std::wstring(Tr(L"确认导入整机迁移包")) + L"\n" +
+                                       Tr(L"迁移包将覆盖当前设置");
+          if (MessageBoxW(owner, confirm.c_str(), Tr(L"确认导入整机迁移包"),
+                          MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
+            return;
+          }
+          std::wstring summary;
+          std::wstring ierr;
+          if (!manager.ImportLibraryFromBytes(pkg.library_bytes, &summary, &ierr)) {
+            MessageBoxW(owner, (std::wstring(Tr(L"导入迁移包失败")) + L"\n" + ierr).c_str(),
+                        Tr(L"导入迁移包失败"), MB_OK | MB_ICONERROR);
+            return;
+          }
+          if (!pkg.config_bytes.empty() && !cfg_path.empty()) {
+            std::wstring werr;
+            // 覆盖前先备份旧配置：包内配置损坏或写盘失败时，原文件仍可找回。
+            std::wstring berr;
+            const std::wstring config_backup = fluxmanager::BackupFile(cfg_path, &berr);
+            (void)config_backup;
+            if (!fluxmanager::WriteFileAtomic(cfg_path, pkg.config_bytes, &werr)) {
+              MessageBoxW(owner, (std::wstring(Tr(L"导入迁移包失败")) + L"\n" + werr).c_str(),
+                          Tr(L"导入迁移包失败"), MB_OK | MB_ICONERROR);
+              return;
+            }
+            config::Config restored;
+            if (!config::LoadConfig(cfg_path, restored)) restored = cfg;  // 恢复值损坏 ⇒ 保留当前
+            cfg = restored;
+            const std::wstring wanted =
+                cfg.hotkey.empty() ? std::wstring(config::DefaultHotkeyText()) : cfg.hotkey;
+            if (wanted != hotkey_text) {
+              std::wstring hotkey_error;
+              const app::HotkeyStatus st = host.ApplyHotkey(wanted, &hotkey_error);
+              if (st != app::HotkeyStatus::kOk) {
+                cfg.hotkey = hotkey_text;  // 热键被占用 ⇒ 保留旧热键，磁盘配置也改回旧值
+                host.NotifyHotkeyConflict(wanted);
+              } else {
+                hotkey_text = wanted;
+                manager.SetHotkeyText(wanted);
+              }
+            }
+            i18n::Language chosen = i18n::SystemPreferredLanguage();
+            if (!cfg.language.empty() && cfg.language != L"auto") {
+              bool ok = false;
+              const i18n::Language parsed = i18n::ParseLanguageTag(cfg.language, &ok);
+              if (ok) chosen = parsed;
+            }
+            i18n::SetLanguage(chosen);
+            manager.ReloadTexts();
+            ApplyAutostart(cfg.autostart);
+            manager.SetInjectMode(cfg.inject_mode);
+            manager.SetSendInputDelay(cfg.sendinput_delay_ms);
+            logging::Level parsed = logging::Level::kError;
+            if (logging::ParseLevel(config::LogLevelName(cfg.log_level), &parsed)) {
+              logger.SetMinLevel(parsed);
+            }
+            config::SaveConfig(cfg_path, cfg);
+            if (ctx != nullptr) {
+              ctx->refreshed_changed = true;
+              ctx->refreshed = cfg;
+            }
+          }
+          MessageBoxW(owner, (std::wstring(Tr(L"短语库与设置已恢复")) + L"\n" + summary).c_str(),
+                      Tr(L"迁移包导入完成"), MB_OK | MB_ICONINFORMATION);
+          return;
+        }
+        default:
+          return;
+      }
+    };
     if (!app::ShowSettingsDialog(manager.hwnd(), manager.dpi(), cfg, dir, test_hotkey,
-                                 host.hotkey_active(), &res)) {
+                                 data_action, host.hotkey_active(), &res)) {
       // 关于页触发了更新：安装程序已启动，退出主进程让出程序文件。
       if (res.exit_for_update) PostQuitMessage(0);
       return;
