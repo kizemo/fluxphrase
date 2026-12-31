@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-read-d0d7de?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E5%BD%93%E5%89%8D-2f6feb?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.4.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.5.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -19,7 +19,7 @@
 FluxPhrase 是一个常驻 Windows 托盘的小工具，专门管理那些你一天要重复输入几十遍的文字：客服话术、收件地址、签名档、工单模板、代码片段、表情串、那串总也记不住的编号。在任何界面按 `Alt` + `.` 唤出面板，敲几个字母，回车——文字就落回你刚才正在用的那个窗口，不用来回切界面，也不用去剪贴板历史里翻找。
 
 <p align="center">
-  <img src="docs/screenshots/zh-main.png" width="760" alt="FluxPhrase 短语面板：搜索框、分类与短语列表">
+  <img src="docs/screenshots/zh-main.png" width="760" alt="FluxPhrase 短语面板：左侧带滑动指示器的分类栏、搜索框与短语列表">
 </p>
 
 ## 它要解决什么问题
@@ -45,6 +45,8 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 **列表再长也不乱。** 用分类把短语分堆，可新建、重命名、删除；条目能上移下移，常用的排在最上面。双开一条即可编辑。
 
+**侧栏会告诉你选中了谁。** 分类列左侧留出了呼吸空间，切换分类时一颗强调色胶囊会沿着留白槽滑到新选中项那一行，当前在哪一类一眼可见。
+
 **短语就是一个文件。** 全部内容存在一个纯文本 YAML 里：备份、用任意编辑器手改、放进 Git 或网盘、直接发给同事都行。`--export` 和 `--import` 让整个短语库在一台机器上搬进搬出只需一行命令。
 
 **开箱中英双语。** 界面提供简体中文与英文，默认跟随 Windows 显示语言，也可以在设置里锁定其中一种。
@@ -69,7 +71,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 ### 直接下载安装包
 
-到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.4.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
+到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.5.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
 
 ### 从源码构建
 
@@ -131,6 +133,7 @@ FluxPhrase.exe [--data-dir <目录>] [--import <文件>] [--export <文件>] [--
 
 - **仅 Windows，x64 构建。** 界面是手绘 Win32，没有跨平台计划。
 - **不需要账号，不走云端，不带遥测端点。** 短语就是本地一个 YAML 文件；想在多台机器间同步，用你已有的网盘或 Git 同步它即可。
+- **1.5.0** 打磨分类侧栏：分类树左侧留白从 2px 放宽到 10px，第一行不再贴着窗口边缘；切换分类时，侧栏留白槽里的强调色胶囊会滑向新选中项所在行。数据格式不变。
 - **1.4.0** 新增短语库导出与导入：短语列表和分类树的右键菜单都能把整个短语库导出成一个文件（正文、编码、分类归属、分类层级、排序顺序、创建与修改时间全部保留），也能把短语库导回来；导入前先预演一遍，显示新增多少分类、新增多少短语、跳过多少重复，确认后才合并，现有数据不会被删除。
 - **1.3.0** 在「关于」页加入手动**检查更新**按钮：读取 aiec.fun 的 `version.json`，有新版本时按钮变为**更新**，点击后下载安装包、按清单中的 SHA-256 校验并启动静默安装。不会自动检查更新。
 - **1.2.4** 降低空闲内存：关闭面板后收缩工作集，纯托盘启动时收缩一次，面板阴影缓冲区复用内存 DC 与 DIB。

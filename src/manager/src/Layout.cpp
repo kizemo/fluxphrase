@@ -99,7 +99,9 @@ ManagerLayout ComputeLayout(int client_w, int client_h, const UiMetrics& m) {
   // 树：侧栏内缩左 2 / 右 8，顶＝侧栏顶 + 顶部留白（标题已移除，分类直接从侧栏顶开始）。
   // Task 19：左缘由 6 收到 2（原生树文字左起随之落到 ≈18，与 a-cupertino.html 的 .cat 文字左缘一致），
   //           右缘由 6 放到 8，整行选中条不贴侧栏右缘线。
-  const int inset_l = Scale(2, m.dpi);
+  // 2026-12-31（1.5.0）：左缘再放 8（2 → 10）——第一行「全部短语」贴着侧栏左缘显得拥挤；
+  //           放出的 8px 正好当分类切换滑动指示器的槽（见 ManagerWindow::UpdateIndicator）。
+  const int inset_l = Scale(10, m.dpi);
   const int inset_r = Scale(8, m.dpi);
   l.tree.left = std::min(l.sidebar.right, l.sidebar.left + inset_l);
   l.tree.right = std::max(l.tree.left, l.sidebar.right - inset_r);

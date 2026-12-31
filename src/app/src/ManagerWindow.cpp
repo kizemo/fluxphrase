@@ -957,6 +957,14 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     }
 
     // M3：父窗 chrome（背景/侧栏/分隔线/底栏）。
+    case WM_TIMER:
+      // 分类切换滑动指示器的动画帧（16ms 一帧，只重画侧栏左缘那条槽）。
+      if (wp == kIndicatorTimerId) {
+        AnimateIndicator();
+        return 0;
+      }
+      break;
+
     case WM_PAINT: {
       PAINTSTRUCT ps{};
       HDC dc = BeginPaint(hwnd, &ps);
@@ -1248,6 +1256,8 @@ void ManagerWindow::Layout() {
     }
   }
   RebuildRegion();
+  // 窗口尺寸变了：选中行在树里的位置也变了，指示器重新落位。
+  UpdateIndicator(false);
   InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -1284,6 +1294,18 @@ void ManagerWindow::PaintChrome(HWND hwnd, HDC dc) {
   FillRect(dc, &side, sb);
   DeleteObject(sb);
   fluxui::DrawLine(dc, side.right - 1, side.top, side.right - 1, side.bottom, fluxui::kSidebarEdge);
+  // 分类切换滑动指示器：侧栏左缘留白槽（sidebar.left → tree.left）里的一颗强调色胶囊。
+  // 父窗自绘 ⇒ 画在侧栏底色上；树是子窗、只覆盖 tree.left 右侧 ⇒ 这条槽不会被遮住。
+  if (indicator_y_ >= 0 && indicator_h_ > 0) {
+    const int pill_w = Scale(4, dpi_);
+    const int pill_x = layout_.sidebar.left + Scale(3, dpi_);
+    const int pill_inset = Scale(4, dpi_);
+    RECT pill{pill_x, indicator_y_ + pill_inset, pill_x + pill_w,
+               indicator_y_ + indicator_h_ - pill_inset};
+    if (pill.bottom > pill.top) {
+      fluxui::FillRoundRect(dc, pill, Scale(2, dpi_), fluxui::kAccent);
+    }
+  }
   // 侧栏头「分类」标题已按用户要求移除（2026-12-07）：分类树直接从侧栏顶部开始显示，
   // 新建分类的「+」改到侧栏右下角（见 Layout.cpp sidebar_add）。
   // toolbar 下边线。
@@ -1495,6 +1517,80 @@ LRESULT ManagerWindow::TreeCustomDraw(NMTVCUSTOMDRAW* cd) {
   return CDRF_DODEFAULT;
 }
 
+// ---- 分类切换滑动指示器（1.5.0）----
+// 侧栏左缘留白槽里画一颗强调色胶囊：选中分类变化时它滑过去（计时器驱动、指数逼近）。
+// 动画只发生在父窗自绘的留白槽里，树控件不重绘 ⇒ 代价极低。
+RECT ManagerWindow::IndicatorGutterRect() const {
+  RECT r{};
+  if (hwnd_ == nullptr) return r;
+  r.left = layout_.sidebar.left;
+  r.right = std::max(layout_.sidebar.left, layout_.tree.left);
+  r.top = layout_.tree.top;
+  r.bottom = layout_.sidebar.bottom;
+  return r;
+}
+
+void ManagerWindow::UpdateIndicator(bool animate) {
+  if (hwnd_ == nullptr || tree_ == nullptr) return;
+  int target = -1;
+  int height = 0;
+  const HTREEITEM sel = TreeView_GetSelection(tree_);
+  if (sel != nullptr) {
+    RECT ir{};
+    if (TreeView_GetItemRect(tree_, sel, &ir, TRUE)) {
+      target = layout_.tree.top + ir.top;
+      height = ir.bottom - ir.top;
+    }
+  }
+  if (target < 0 || height <= 0) {
+    indicator_y_ = -1;
+    indicator_target_y_ = -1;
+    indicator_h_ = 0;
+    if (indicator_timer_ != 0) {
+      KillTimer(hwnd_, kIndicatorTimerId);
+      indicator_timer_ = 0;
+    }
+    const RECT gutter = IndicatorGutterRect();
+    InvalidateRect(hwnd_, &gutter, FALSE);
+    return;
+  }
+  indicator_target_y_ = target;
+  indicator_h_ = height;
+  if (indicator_y_ < 0) indicator_y_ = target;  // 首次出现：直接落位，不做「从别处滑入」
+  if (!animate) {
+    indicator_y_ = target;
+    if (indicator_timer_ != 0) {
+      KillTimer(hwnd_, kIndicatorTimerId);
+      indicator_timer_ = 0;
+    }
+    const RECT gutter = IndicatorGutterRect();
+    InvalidateRect(hwnd_, &gutter, FALSE);
+    return;
+  }
+  if (indicator_timer_ == 0) {
+    indicator_timer_ = SetTimer(hwnd_, kIndicatorTimerId, 16, nullptr);
+  }
+}
+
+void ManagerWindow::AnimateIndicator() {
+  if (indicator_timer_ == 0) return;
+  if (indicator_target_y_ < 0 || indicator_y_ < 0) {
+    KillTimer(hwnd_, kIndicatorTimerId);
+    indicator_timer_ = 0;
+    return;
+  }
+  const int diff = indicator_target_y_ - indicator_y_;
+  if (diff == 0) {
+    KillTimer(hwnd_, kIndicatorTimerId);
+    indicator_timer_ = 0;
+  } else {
+    const int step = diff / 3;  // 指数逼近：越近越慢，落位无硬跳变
+    indicator_y_ += (step != 0) ? step : (diff > 0 ? 1 : -1);
+  }
+  const RECT gutter = IndicatorGutterRect();
+  InvalidateRect(hwnd_, &gutter, FALSE);
+}
+
 void ManagerWindow::RefreshTree() {
   if (tree_ == nullptr || session_ == nullptr) return;
 
@@ -1555,6 +1651,8 @@ void ManagerWindow::RefreshTree() {
     }
   }
   syncing_tree_ = false;
+  // 树重建后选中项可能变了：指示器直接落位（不动画，避免刷新时闪一下）。
+  UpdateIndicator(false);
 }
 
 void ManagerWindow::RefreshList() {
@@ -1676,6 +1774,7 @@ void ManagerWindow::OnTreeSelection(NMTREEVIEWW* tv) {
   RefreshList();
   RefreshEmptyState();
   RefreshStatus();
+  UpdateIndicator(true);  // 分类切换：指示器滑向新选中项
 }
 
 namespace {
@@ -2388,6 +2487,14 @@ LRESULT CALLBACK ManagerWindow::TreeSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
       ShowWindow(self->hwnd_, SW_HIDE);
       return 0;
     }
+  }
+  // 树滚动后，选中行在客户区里的位置变了：指示器跟着重新落位（不动画）。
+  if (self != nullptr && (msg == WM_VSCROLL || msg == WM_MOUSEWHEEL)) {
+    WNDPROC orig = self->tree_proc_;
+    LRESULT r = orig != nullptr ? CallWindowProcW(orig, hwnd, msg, wp, lp)
+                                 : DefWindowProcW(hwnd, msg, wp, lp);
+    self->UpdateIndicator(false);
+    return r;
   }
   WNDPROC original = self != nullptr ? self->tree_proc_ : nullptr;
   if (original != nullptr) return CallWindowProcW(original, hwnd, msg, wp, lp);

@@ -59,6 +59,9 @@ class ManagerWindow {
   bool OnSortHotkey(int delta);
 
  private:
+  // 分类切换滑动指示器的计时器 ID（父窗 WM_TIMER）。
+  enum : UINT_PTR { kIndicatorTimerId = 0x1F1501 };
+
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
   LRESULT HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
@@ -100,6 +103,11 @@ class ManagerWindow {
   RECT EditButtonRect(int row) const;
   void SetHoverRow(int row);
   LRESULT TreeCustomDraw(NMTVCUSTOMDRAW* cd);
+  // 分类切换滑动指示器：侧栏左缘留白槽里的一颗强调色胶囊。
+  // animate=true ⇒ 滑向新选中项（计时器驱动）；false ⇒ 直接落位（树重建/缩放/滚动后）。
+  void UpdateIndicator(bool animate);
+  void AnimateIndicator();
+  RECT IndicatorGutterRect() const;
   void ShowListContextMenu(POINT screen_pt);
   void ShowTreeContextMenu(POINT screen_pt);
 
@@ -185,6 +193,11 @@ class ManagerWindow {
   bool syncing_tree_ = false;
   // 树当前选中分类的镜像：-1 全部、0 默认、>0 真实分类（命令路由用）。
   int64_t current_category_id_ = -1;
+  // 滑动指示器状态（父窗自绘，画在侧栏左缘留白槽里；indicator_y_ < 0 = 不显示）。
+  int indicator_y_ = -1;         // 当前纵向位置（父窗客户区坐标）
+  int indicator_target_y_ = -1;  // 目标纵向位置
+  int indicator_h_ = 0;          // 胶囊高度（跟随选中行）
+  UINT_PTR indicator_timer_ = 0; // 动画计时器句柄（0 = 未在跑）
 
   std::function<void()> on_open_settings_;
   fluxmanager::ManagerLayout layout_;   // 缓存供 paint/hittest
