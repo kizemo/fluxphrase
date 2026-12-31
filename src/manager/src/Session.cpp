@@ -21,6 +21,22 @@ const std::vector<const phrasecore::Phrase*>& Session::visible() const { return 
 
 const std::wstring& Session::last_error() const { return last_error_; }
 
+const std::wstring& Session::path() const { return path_; }
+
+bool Session::ImportLibrary(const phrasecore::Library& incoming,
+                             phrasecore::LibraryMergeStats* stats) {
+  phrasecore::LibraryMergeStats local;
+  // Mutate：op 失败或写盘失败都会把 library_ 回滚成快照 ⇒ 现有库不受影响。
+  const bool ok = Mutate([&]() {
+    phrasecore::LibraryMergeStats s;
+    if (!phrasecore::MergeLibrary(&library_, incoming, &s)) return false;
+    local = s;
+    return true;
+  });
+  if (ok && stats != nullptr) *stats = local;
+  return ok;
+}
+
 void Session::SetSaveFn(SaveFn fn) { save_fn_ = std::move(fn); }
 
 void Session::SetSelectedCategory(int64_t category_id) {

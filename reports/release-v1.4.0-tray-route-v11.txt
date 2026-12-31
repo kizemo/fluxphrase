@@ -1,0 +1,31 @@
+2026-12-31 15:40:55 | desktop = Default
+2026-12-31 15:40:57 | starting the installed app (tray only, no manager window)
+2026-12-31 15:41:02 | app pid = 666968 version = 1.4.0
+2026-12-31 15:41:02 | manager window absent (good: the settings card has no owner)
+2026-12-31 15:41:02 | step 1: looking for the FluxPhrase tray icon (the panel may already be open)
+2026-12-31 15:41:02 | target icon: name=n/a class=n/a rect=0,0 1x1
+2026-12-31 15:41:02 | asking the app to show its REAL tray menu (the exact message Explorer sends on a right click: WM_APP+1 with lParam=WM_RBUTTONUP)
+2026-12-31 15:41:13 |   still no menu owned by the app, falling back to any #32768 window
+2026-12-31 15:41:13 | tray menu window = 1706486
+2026-12-31 15:41:13 | tray menu items = 20
+2026-12-31 15:41:13 |   item[0] id=61728 text=还原(&R)
+2026-12-31 15:41:13 |   item[1] id=61456 text=移动(&M)
+2026-12-31 15:41:13 |   item[2] id=61440 text=大小(&S)
+2026-12-31 15:41:13 |   item[3] id=61472 text=最小化(&N)
+2026-12-31 15:41:13 |   item[4] id=61488 text=最大化(&X)
+2026-12-31 15:41:13 |   item[5] id=0 text=
+2026-12-31 15:41:13 |   item[6] id=34014 text=新建标签页(&T)	Ctrl+T
+2026-12-31 15:41:13 |   item[7] id=34028 text=重新打开关闭的标签页(&E)	Ctrl+Shift+T
+2026-12-31 15:41:13 |   item[8] id=35001 text=将打开的页面添加到收藏夹(&D)	Ctrl+Shift+D
+2026-12-31 15:41:13 |   item[9] id=34049 text=命名窗口(&W)…
+2026-12-31 15:41:13 |   item[10] id=0 text=
+2026-12-31 15:41:13 |   item[11] id=40438 text=关闭垂直标签页(&V)	Ctrl+Shift+,
+2026-12-31 15:41:13 |   item[12] id=40453 text=隐藏标题栏(&L)
+2026-12-31 15:41:13 |   item[13] id=40428 text=自定义工具栏(&U)
+2026-12-31 15:41:13 |   item[14] id=0 text=
+2026-12-31 15:41:13 |   item[15] id=53321 text=取消固定标签页搜索
+2026-12-31 15:41:13 |   item[16] id=0 text=
+2026-12-31 15:41:13 |   item[17] id=40287 text=浏览器任务管理器(&B)	Shift+Esc
+2026-12-31 15:41:13 |   item[18] id=0 text=
+2026-12-31 15:41:13 |   item[19] id=61536 text=关闭(&C)	Alt+F4
+2026-12-31 15:41:13 | FATAL: the tray menu has no Settings entry (id 1002)

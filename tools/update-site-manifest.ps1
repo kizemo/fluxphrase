@@ -59,10 +59,16 @@ if ($manifest.version -and $manifest.version -ne $Version) {
 }
 $history = @($history | Select-Object -First 20)
 $hash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+# The CDN caches static files (max-age=7200). The app appends ?ts= to the manifest URL,
+# but it downloads the installer from the URL stored here, so a stale cached installer
+# would fail the SHA-256 check. Bind the URL to the installer content with a short hash
+# tag: the cache key changes whenever the installer changes.
+$cacheTag = $hash.Substring(0, 12)
+$installerUrl = "$siteUrl/${expectedName}?v=$cacheTag"
 $notes = [IO.File]::ReadAllText($notesFullPath).Trim()
 $platforms = [pscustomobject]@{
   'windows-x86_64' = [pscustomobject]@{
-    url = "$siteUrl/$expectedName"
+    url = $installerUrl
     signature = ''
   }
 }
@@ -82,7 +88,7 @@ Copy-Item -LiteralPath $installerPath -Destination $siteInstaller -Force
 $copiedHash = (Get-FileHash -LiteralPath $siteInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($copiedHash -ne $hash) { throw 'Copied installer hash mismatch' }
 $check = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($check.version -ne $Version -or $check.sha256 -ne $hash -or $check.platforms.$platformKey.url -ne "$siteUrl/$expectedName") {
+if ($check.version -ne $Version -or $check.sha256 -ne $hash -or $check.platforms.$platformKey.url -ne $installerUrl) {
   throw 'Manifest readback mismatch'
 }
 "MANIFEST=$manifestPath"

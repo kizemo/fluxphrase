@@ -1,0 +1,25 @@
+# run 2026-12-31 12:04:42
+PID=529324
+MGR=1442550 LIST=1901536
+FOCUS_CLASS=Edit
+A DIALOG title='导出短语库' FG=1116884 DLG=1116884
+A EDIT_CLASS=Edit SAVE_BTN='保存(&S)'
+A EDIT_TEXT_READBACK='F:\soft\00selfmade\fluxphrase\reports\fixture-1.4.0\gui-export-120429.yaml'
+A RESULT_DIALOG title='导出完成'
+A RESULT_DIALOG child class=Button text='确定'
+A RESULT_DIALOG child class=Static text='已导出 5 条短语、3 个分类到：
+F:\soft\00selfmade\fluxphrase\reports\fixture-1.4.0\gui-export-120429.yaml'
+A RESULT_DIALOG_CLICKED=1
+A EXPORT_FILE=F:\soft\00selfmade\fluxphrase\reports\fixture-1.4.0\gui-export-120429.yaml EXISTS=True
+A EXPORT_BYTES=1013
+B DIALOG title='导入短语库'
+B EDIT_CLASS=Edit OPEN_BTN='打开(&O)'
+B EDIT_TEXT_READBACK='F:\soft\00selfmade\fluxphrase\reports\fixture-1.4.0\gui-export-120429.yaml'
+B CONFIRM title='FluxPhrase'
+B CONFIRM child class=Button text='是(&Y)'
+B CONFIRM child class=Button text='否(&N)'
+B CONFIRM_CLICKED=1
+B LIST_ITEM_COUNT=1
+B LIB_BYTES=986
+
+# expectation: export file appears on disk, confirm dialog shows merge stats, list stays complete

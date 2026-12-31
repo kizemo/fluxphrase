@@ -1,0 +1,9 @@
+version: 1
+log_level: error
+hotkey: Alt+.
+inject_mode: clipboard
+sendinput_delay_ms: 3
+language: auto
+autostart: true
+panel_x: -1
+panel_y: -1

@@ -1,0 +1,32 @@
+2026-12-31 16:04:57 | desktop = Default
+2026-12-31 16:04:59 | starting the installed app (tray only, no manager window)
+2026-12-31 16:05:04 | app pid = 297388 version = 1.4.0
+2026-12-31 16:05:04 | manager window absent (good: the settings card will have NO owner)
+2026-12-31 16:05:04 | step 1: activate the notification area and locate the FluxPhrase icon
+2026-12-31 16:05:08 |   round1: SystemTray.NormalButton elements = 7
+2026-12-31 16:05:08 |   chevron name=显示隐藏的图标 rect=3150,2076 56x84 -> clicking 3178,2118
+2026-12-31 16:05:14 |   round1-after: SystemTray.NormalButton elements = 17
+2026-12-31 16:05:14 | target icon: name=FluxPhrase rect=3143,1906 70x70
+2026-12-31 16:05:14 | right clicking the icon at 3178,1941
+2026-12-31 16:05:16 | tray menu window = 4196854
+2026-12-31 16:05:16 | tray menu items = 3
+2026-12-31 16:05:16 |   item[0] id=1001
+2026-12-31 16:05:16 |   item[1] id=1002
+2026-12-31 16:05:16 |   item[2] id=1003
+2026-12-31 16:05:16 |   GetMenuItemRect gave nothing - asking UI Automation for the menu item
+2026-12-31 16:05:16 |   menu UIA elements = 3
+2026-12-31 16:05:16 |     menu element: name=显示界面 rect=3181,1944 220x36
+2026-12-31 16:05:16 |     menu element: name=设置 rect=3181,1980 220x36
+2026-12-31 16:05:16 | clicking the Settings entry at 3291,1998
+2026-12-31 16:05:18 | settings card window = 4262390 visible=True owner=0x0 dpi=168
+2026-12-31 16:05:18 | settings card visible children = 15
+2026-12-31 16:05:18 | PASS: the settings card opened from the tray menu with NO owner window
+2026-12-31 16:05:18 |   screenshot saved: F:\soft\00selfmade\fluxphrase\reports\shots-1.4.0\20-tray-settings-140.png
+2026-12-31 16:05:18 | card client = 735x882 origin = 1552,597
+2026-12-31 16:05:18 | clicking the About tab at 1752,637
+2026-12-31 16:05:20 | visible children after the About tab click = 2
+2026-12-31 16:05:20 |   screenshot saved: F:\soft\00selfmade\fluxphrase\reports\shots-1.4.0\21-about-page-140.png
+2026-12-31 16:05:20 | clicking the update entry at 1709,1094
+2026-12-31 16:05:23 | visible children after the update check = 2
+2026-12-31 16:05:24 |   screenshot saved: F:\soft\00selfmade\fluxphrase\reports\shots-1.4.0\22-uptodate-140.png
+2026-12-31 16:05:24 | DONE

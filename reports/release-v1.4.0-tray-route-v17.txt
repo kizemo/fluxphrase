@@ -1,0 +1,25 @@
+2026-12-31 15:56:25 | desktop = Default
+2026-12-31 15:56:28 | starting the installed app (tray only, no manager window)
+2026-12-31 15:56:33 | app pid = 211264 version = 1.4.0
+2026-12-31 15:56:33 | manager window absent (good: the settings card will have NO owner)
+2026-12-31 15:56:33 | step 1: activate the notification area and locate the FluxPhrase icon
+2026-12-31 15:56:38 |   round1: SystemTray.NormalButton elements = 17
+2026-12-31 15:56:39 |   chevron name=显示隐藏的图标 rect=3150,2076 56x84 -> clicking 3178,2118
+2026-12-31 15:56:47 |   round1-after: SystemTray.NormalButton elements = 7
+2026-12-31 15:56:47 |   the FluxPhrase icon is not visible after the chevron click (round 1)
+2026-12-31 15:56:52 |   round2: SystemTray.NormalButton elements = 7
+2026-12-31 15:56:52 |   chevron name=显示隐藏的图标 rect=3150,2076 56x84 -> clicking 3178,2118
+2026-12-31 15:57:00 |   round2-after: SystemTray.NormalButton elements = 17
+2026-12-31 15:57:00 | target icon: name=FluxPhrase rect=3143,1906 70x70
+2026-12-31 15:57:00 | right clicking the icon at 3178,1941
+2026-12-31 15:57:02 | tray menu window = 2753688
+2026-12-31 15:57:02 | tray menu items = 3
+2026-12-31 15:57:02 |   item[0] id=1001
+2026-12-31 15:57:02 |   item[1] id=1002
+2026-12-31 15:57:02 |   item[2] id=1003
+2026-12-31 15:57:02 |   GetMenuItemRect owner=10487688 failed
+2026-12-31 15:57:02 |   GetMenuItemRect owner=2753688 failed
+2026-12-31 15:57:02 |   GetMenuItemRect owner=284234491 failed
+2026-12-31 15:57:02 |   no item rect - driving the menu with the keyboard (Home, Down, Enter)
+2026-12-31 15:57:02 |   foreground window = 10487688
+2026-12-31 15:57:20 | FATAL: the settings card did not open from the tray menu

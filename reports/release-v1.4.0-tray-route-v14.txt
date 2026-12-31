@@ -1,0 +1,33 @@
+2026-12-31 15:47:18 | desktop = Default
+2026-12-31 15:47:20 | starting the installed app (tray only, no manager window)
+2026-12-31 15:47:25 | app pid = 963528 version = 1.4.0
+2026-12-31 15:47:25 | manager window absent (good: the settings card has no owner)
+2026-12-31 15:47:25 |   dismissing the stale menu window 13632584
+2026-12-31 15:47:26 | step 1: looking for the FluxPhrase tray icon (the hidden-icon panel may already be open)
+2026-12-31 15:47:31 |   pass1: desktop SystemTray.NormalButton elements = 17
+2026-12-31 15:47:31 |     tray button: name= 影刀 V6.4.22 rect=3003,1906 70x70
+2026-12-31 15:47:31 |     tray button: name= FluxLog rect=3073,1906 70x70
+2026-12-31 15:47:31 |     tray button: name=FluxPhrase rect=3143,1906 70x70
+2026-12-31 15:47:31 |     FOUND the FluxPhrase tray icon
+2026-12-31 15:47:31 |     tray button: name= 飞书 rect=3213,1906 70x70
+2026-12-31 15:47:31 |     tray button: name= MiniMax Code rect=3283,1906 70x70
+2026-12-31 15:47:31 |     tray button: name=钉钉 rect=3003,1976 70x70
+2026-12-31 15:47:31 |     tray button: name=ToDesk rect=3073,1976 70x70
+2026-12-31 15:47:31 |     tray button: name=火绒安全软件 | 版本号：6.0.13.5 | 病毒库：2026-12-28 19:27 火绒安全软件 | 版本号：6.0.13.5 | 病毒库：2026-12-30 21:29 rect=3143,1976 70x70
+2026-12-31 15:47:31 |     tray button: name=Windows 安全中心 - 不需要执行操作。 rect=3213,1976 70x70
+2026-12-31 15:47:31 |     tray button: name=安全删除硬件并弹出媒体 rect=3283,1976 70x70
+2026-12-31 15:47:31 |     tray button: name=显示隐藏的图标 rect=3150,2076 56x84
+2026-12-31 15:47:31 |     tray button: name= 微信 rect=3206,2076 56x84
+2026-12-31 15:47:31 |     tray button: name= 绿联云 rect=3262,2076 56x84
+2026-12-31 15:47:31 |     tray button: name= Clash Verge 2.6.0 | 系统代理: off | TUN: off | 订阅: 飞鸟1 rect=3318,2076 56x84
+2026-12-31 15:47:31 |     tray button: name=verysync 微力同步 - v2.33.2 | 🡱 上传:(10B/s) 累计上传:(15.2G) | 🡳 下载:(10B/s) 累计下载:(75.5M) | 需要接收:12个文件 总大小:865.1M rect=3374,2076 56x84
+2026-12-31 15:47:31 |     tray button: name=任务栏输入指示 单击右键查看微信输入法设置 rect=3430,2076 56x84
+2026-12-31 15:47:31 |     tray button: name=任务栏输入指示 简体中文(中国大陆) | 微信输入法 |  | 若要切换输入法，请按 Windows 键 + 空格键。 rect=3486,2076 77x84
+2026-12-31 15:47:31 | target icon: name=FluxPhrase class=SystemTray.NormalButton rect=3143,1906 70x70
+2026-12-31 15:47:31 | right clicking the icon at 3178,1941
+2026-12-31 15:47:31 | tray menu window = 13632584
+2026-12-31 15:47:31 | tray menu items = 3
+2026-12-31 15:47:31 |   item[0] id=50331649 text=显示窗口
+2026-12-31 15:47:31 |   item[1] id=50331650 text=隐藏到托盘
+2026-12-31 15:47:31 |   item[2] id=50331651 text=退出 <== exit
+2026-12-31 15:47:31 | FATAL: the tray menu has no Settings entry (id 1002)

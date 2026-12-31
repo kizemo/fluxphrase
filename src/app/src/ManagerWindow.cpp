@@ -2,6 +2,7 @@
 #include "ManagerWindow.h"
 
 #include <commctrl.h>
+#include <commdlg.h>
 #include <psapi.h>
 #include <windowsx.h>
 
@@ -20,9 +21,13 @@
 #include "UiSupport.h"
 #include "UiTheme.h"
 #include "fluxmanager/DialogLogic.h"
+#include "fluxmanager/ImportExport.h"
 #include "fluxmanager/Layout.h"
+#include "fluxmanager/Paths.h"
 #include "fluxmanager/Version.h"
 #include "fluxtray/Tray.h"
+#include "phrasecore/LibraryFile.h"
+#include "phrasecore/LibraryMerge.h"
 
 namespace fluxphrase::app {
 
@@ -124,6 +129,9 @@ constexpr int kIdList = 2003;
 constexpr int kIdEmpty = 2004;
 constexpr int kIdStatus = 2005;
 
+// Task 7：导入 / 导出短语库（1001 / 1002 是早期规划预留的 ID）。
+constexpr int kCmdImport = 1001;
+constexpr int kCmdExport = 1002;
 constexpr int kCmdExit = 1003;
 constexpr int kCmdPhraseNew = 1101;
 constexpr int kCmdPhraseEdit = 1102;
@@ -797,6 +805,12 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         case kCmdCategoryDelete:
           DeleteCategory();
           return 0;
+        case kCmdImport:
+          ImportLibrary();
+          return 0;
+        case kCmdExport:
+          ExportLibrary();
+          return 0;
         case kCmdAbout:
           ShowAbout();
           return 0;
@@ -806,7 +820,6 @@ LRESULT ManagerWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         default:
           break;
       }
-      // 1001/1002（导入导出）留给 Task 7。
       return 0;
     }
 
@@ -1703,9 +1716,14 @@ void ManagerWindow::ShowListContextMenu(POINT pt) {
     const bool search = GetWindowTextLengthW(search_) > 0;
     AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseUp, Tr(L"上移"));
     AppendMenuW(menu, MF_STRING | (search ? MF_GRAYED : 0), kCmdPhraseDown, Tr(L"下移"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   } else {
     AppendMenuW(menu, MF_STRING, 1101, Tr(L"新建短语"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   }
+  // 导入 / 导出：两个分支都给（空态文案「或用右键菜单导入」要变成真的）。
+  AppendMenuW(menu, MF_STRING, kCmdImport, Tr(L"导入短语库"));
+  AppendMenuW(menu, MF_STRING, kCmdExport, Tr(L"导出短语库"));
   SetForegroundWindow(hwnd_);
   TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, hwnd_, nullptr);
   DestroyMenu(menu);
@@ -1718,9 +1736,181 @@ void ManagerWindow::ShowTreeContextMenu(POINT pt) {
   const bool editable = current_category_id_ > 0;  // 全部/默认分类不可重命名/删除
   AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1202, Tr(L"重命名分类"));
   AppendMenuW(menu, MF_STRING | (editable ? 0 : MF_GRAYED), 1203, Tr(L"删除分类"));
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kCmdImport, Tr(L"导入短语库"));
+  AppendMenuW(menu, MF_STRING, kCmdExport, Tr(L"导出短语库"));
   SetForegroundWindow(hwnd_);
   TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, hwnd_, nullptr);
   DestroyMenu(menu);
+}
+
+namespace {
+
+// 导入确认框：与 ConfirmDestructive 同构（YES/NO，默认「否」）。
+bool ConfirmTask(HWND owner, const wchar_t* instruction, const std::wstring& content) {
+  TASKDIALOGCONFIG cfg{};
+  cfg.cbSize = sizeof(cfg);
+  cfg.hwndParent = owner;
+  cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
+  cfg.dwCommonButtons = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
+  cfg.pszWindowTitle = L"FluxPhrase";
+  cfg.pszMainInstruction = instruction;
+  cfg.pszContent = content.c_str();
+  cfg.nDefaultButton = IDNO;
+  int pressed = IDNO;
+  if (SUCCEEDED(TaskDialogIndirect(&cfg, &pressed, nullptr, nullptr))) {
+    return pressed == IDYES;
+  }
+  return MessageBoxW(owner, content.c_str(), instruction, MB_YESNO | MB_ICONQUESTION) == IDYES;
+}
+
+// 默认导出文件名：fluxphrase-library-yyyyMMdd-HHmmss.yaml
+std::wstring DefaultExportName() {
+  SYSTEMTIME st{};
+  GetLocalTime(&st);
+  auto two = [](int v) { return (v < 10 ? L"0" : L"") + std::to_wstring(v); };
+  return std::wstring(L"fluxphrase-library-") + std::to_wstring(st.wYear) + two(st.wMonth) +
+         two(st.wDay) + L"-" + two(st.wHour) + two(st.wMinute) + two(st.wSecond) + L".yaml";
+}
+
+// 文件对话框过滤器：多字符串以 \0 分隔、末尾双 \0（不能用 += 追加含 \0 的字面量）。
+std::wstring LibraryFileFilter() {
+  std::wstring filter = Tr(L"FluxPhrase 短语库 (*.yaml)");
+  filter.push_back(L'\0');
+  filter += L"*.yaml";
+  filter.push_back(L'\0');
+  filter += Tr(L"所有文件 (*.*)");
+  filter.push_back(L'\0');
+  filter += L"*.*";
+  filter.push_back(L'\0');
+  filter.push_back(L'\0');
+  return filter;
+}
+
+// 导入 / 导出统计文案（key 与源码字面量逐字节一致，中英文各一套句式）。
+std::wstring TransferSummaryText(const fluxmanager::LibraryImportPreview& preview) {
+  const int added_categories =
+      preview.stats.categories_added + preview.stats.categories_restored;
+  const int reused_categories = preview.stats.categories_reused;
+  const int added_phrases = preview.stats.phrases_added + preview.stats.phrases_restored;
+  const int skipped = preview.stats.phrases_skipped_duplicate +
+                      preview.stats.phrases_skipped_no_category;
+  std::wstring text;
+  if (preview.restored) {
+    text += Tr(L"原样恢复（当前短语库为空）");
+    text += L"\n";
+  }
+  text += Tr(L"新增分类 ") + std::to_wstring(added_categories) + Tr(L" 个（复用 ") +
+          std::to_wstring(reused_categories) + Tr(L" 个）");
+  text += L"\n";
+  text += Tr(L"新增短语 ") + std::to_wstring(added_phrases) + Tr(L" 条（跳过重复 ") +
+          std::to_wstring(skipped) + Tr(L" 条）");
+  text += L"\n";
+  text += Tr(L"现有数据不会被删除。");
+  return text;
+}
+
+}  // namespace
+
+void ManagerWindow::ExportLibrary() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+
+  wchar_t file_name[MAX_PATH] = {};
+  const std::wstring def_name = DefaultExportName();
+  const size_t copy_len = def_name.size() < MAX_PATH - 1 ? def_name.size() : MAX_PATH - 1;
+  for (size_t i = 0; i < copy_len; ++i) file_name[i] = def_name[i];
+
+  const std::wstring filter = LibraryFileFilter();
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = hwnd_;
+  ofn.lpstrFilter = filter.c_str();
+  ofn.lpstrFile = file_name;
+  ofn.nMaxFile = MAX_PATH;
+  ofn.lpstrDefExt = L"yaml";
+  ofn.lpstrTitle = Tr(L"导出短语库");
+  ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+  if (!GetSaveFileNameW(&ofn)) return;  // 用户取消
+  const std::wstring target(file_name);
+
+  // 拒绝把导出副本写回程序自己正在用的库文件：那等于用快照覆盖正在用的数据。
+  if (fluxmanager::SameFilePath(target, session_->path())) {
+    MessageBoxW(hwnd_, Tr(L"不能导出到程序自己的短语库文件"), Tr(L"导出短语库失败"),
+                MB_OK | MB_ICONERROR);
+    return;
+  }
+
+  fluxmanager::LibraryExportSummary sum;
+  std::wstring err;
+  if (!fluxmanager::ExportLibraryToFile(session_->library(), target, true, &sum, &err)) {
+    MessageBoxW(hwnd_, (std::wstring(Tr(L"导出短语库失败")) + L"\n" + err).c_str(),
+                Tr(L"导出短语库失败"), MB_OK | MB_ICONERROR);
+    return;
+  }
+
+  std::wstring note = Tr(L"已导出 ") + std::to_wstring(sum.phrases) + Tr(L" 条短语、") +
+                      std::to_wstring(sum.categories) + Tr(L" 个分类到：") + L"\n" + target;
+  if (!sum.backup_path.empty()) note += Tr(L"（同名旧文件已备份）");
+  MessageBoxW(hwnd_, note.c_str(), Tr(L"导出完成"), MB_OK | MB_ICONINFORMATION);
+}
+
+void ManagerWindow::ImportLibrary() {
+  if (session_ == nullptr || hwnd_ == nullptr) return;
+
+  wchar_t file_name[MAX_PATH] = {};
+  const std::wstring filter = LibraryFileFilter();
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = hwnd_;
+  ofn.lpstrFilter = filter.c_str();
+  ofn.lpstrFile = file_name;
+  ofn.nMaxFile = MAX_PATH;
+  ofn.lpstrTitle = Tr(L"导入短语库");
+  ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+  if (!GetOpenFileNameW(&ofn)) return;  // 用户取消
+  const std::wstring source(file_name);
+
+  // 导入程序自己正在用的库文件没有意义（合并结果与现状相同），直接拒绝。
+  if (fluxmanager::SameFilePath(source, session_->path())) {
+    MessageBoxW(hwnd_, Tr(L"不能导入程序自己的短语库文件"), Tr(L"导入短语库失败"),
+                MB_OK | MB_ICONERROR);
+    return;
+  }
+
+  phrasecore::Library incoming;
+  std::wstring parse_err;
+  if (!phrasecore::ParseLibraryFile(source, &incoming, &parse_err)) {
+    MessageBoxW(hwnd_, (std::wstring(Tr(L"无法读取所选文件")) + L"\n" + parse_err).c_str(),
+                Tr(L"导入短语库失败"), MB_OK | MB_ICONERROR);
+    return;
+  }
+
+  // 先在内存里预演（现有库不动），用户确认后再落盘。
+  fluxmanager::LibraryImportPreview preview;
+  std::wstring preview_err;
+  if (!fluxmanager::PreviewLibraryImport(session_->library(), incoming, &preview,
+                                         &preview_err)) {
+    MessageBoxW(hwnd_, (std::wstring(Tr(L"导入短语库失败")) + L"\n" + preview_err).c_str(),
+                Tr(L"导入短语库失败"), MB_OK | MB_ICONERROR);
+    return;
+  }
+  if (!ConfirmTask(hwnd_, Tr(L"确认导入短语库"), TransferSummaryText(preview))) return;
+
+  phrasecore::LibraryMergeStats stats;
+  if (!session_->ImportLibrary(incoming, &stats)) {
+    MessageBoxW(hwnd_,
+                (std::wstring(Tr(L"导入短语库失败")) + L"\n" + session_->last_error()).c_str(),
+                Tr(L"导入短语库失败"), MB_OK | MB_ICONERROR);
+    return;
+  }
+
+  RefreshTree();
+  RefreshList();
+  RefreshEmptyState();
+  RefreshStatus();
+
+  MessageBoxW(hwnd_, (std::wstring(Tr(L"导入完成")) + L"\n" + TransferSummaryText(preview)).c_str(),
+              Tr(L"导入短语库"), MB_OK | MB_ICONINFORMATION);
 }
 
 int64_t ManagerWindow::SelectedPhraseId() const {

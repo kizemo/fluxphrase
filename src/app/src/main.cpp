@@ -18,10 +18,14 @@
 #include "fluxconfig/Config.h"
 #include "fluxconfig/Hotkey.h"
 #include "fluxlogging/Logging.h"
+#include "fluxmanager/AtomicFile.h"
 #include "fluxmanager/Cli.h"
+#include "fluxmanager/ImportExport.h"
 #include "fluxmanager/Paths.h"
 #include "fluxmanager/Session.h"
 #include "fluxtray/Tray.h"
+#include "phrasecore/LibraryFile.h"
+#include "phrasecore/LibraryMerge.h"
 #include "phrasecore/Model.h"
 
 namespace {
@@ -115,6 +119,111 @@ void ApplyAutostart(bool enabled) {
   RegCloseKey(key);
 }
 
+// ---- 无界面转移（--import / --export）支撑 ----
+// 退出码：0 成功；4 短语库缺失或损坏；5 已有实例在跑（导入抢不到互斥体）；
+//         6 来件文件读不了 / 不是本程序格式；7 写盘失败。
+// 输出只打 ASCII：headless 调用方按行解析，中文会因代码页不同而乱码。
+void PrintHeadlessLine(const char* text) {
+  static bool attached = false;
+  if (!attached) attached = AttachConsole(ATTACH_PARENT_PROCESS) != FALSE;
+  if (!attached) return;
+  const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+  if (out == nullptr || out == INVALID_HANDLE_VALUE) return;
+  DWORD written = 0;
+  WriteConsoleA(out, text, static_cast<DWORD>(lstrlenA(text)), &written, nullptr);
+}
+
+// headless 用的配置路径 / 短语库路径（与 GUI 分支同一套推导规则）。
+std::wstring ResolveConfigPath(const fluxmanager::Options& opts) {
+  if (!opts.data_dir.empty()) return fluxmanager::JoinPath(opts.data_dir, L"config.yaml");
+  const std::wstring data_dir = fluxphrase::config::DefaultDataDir();
+  if (!data_dir.empty()) return fluxmanager::JoinPath(data_dir, L"config.yaml");
+  return std::wstring();
+}
+
+std::wstring ResolveLibraryPath(const fluxmanager::Options& opts, const std::wstring& cfg_path) {
+  if (!opts.data_dir.empty()) return fluxmanager::JoinPath(opts.data_dir, L"phrases.yaml");
+  if (!cfg_path.empty()) return fluxmanager::PhrasesPathFor(cfg_path);
+  return L"phrases.yaml";
+}
+
+// 无界面导入 / 导出。导入语义 = 合并（空库时原样恢复），现有数据一律不删。
+int RunHeadlessTransfer(const fluxmanager::Options& opts) {
+  const bool do_import = !opts.import_path.empty();
+  const std::wstring cfg_path = ResolveConfigPath(opts);
+  const std::wstring lib_path = ResolveLibraryPath(opts, cfg_path);
+
+  if (!do_import) {
+    // ---- 导出（只读）----
+    if (GetFileAttributesW(lib_path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+      PrintHeadlessLine("fluxphrase: export failed, library not found\n");
+      return 4;
+    }
+    phrasecore::Library lib;
+    if (!phrasecore::LoadLibrary(lib_path, lib)) {
+      PrintHeadlessLine("fluxphrase: export failed, library is corrupted\n");
+      return 4;
+    }
+    // 拒绝把导出副本写回程序自己正在用的库文件。
+    if (fluxmanager::SameFilePath(opts.export_path, lib_path)) {
+      PrintHeadlessLine("fluxphrase: export failed, target is the live library\n");
+      return 7;
+    }
+    fluxmanager::LibraryExportSummary sum;
+    std::wstring err;
+    if (!fluxmanager::ExportLibraryToFile(lib, opts.export_path, true, &sum, &err)) {
+      PrintHeadlessLine("fluxphrase: export failed, write error\n");
+      return 7;
+    }
+    PrintHeadlessLine("fluxphrase: export ok\n");
+    return 0;
+  }
+
+  // ---- 导入（写库）----
+  // 抢单实例互斥体：已有实例在跑时绝不并发写库。
+  fluxphrase::tray::SingleInstanceGuard guard;
+  std::wstring guard_err;
+  if (!guard.Acquire(&guard_err)) {
+    PrintHeadlessLine("fluxphrase: import failed, another instance is running\n");
+    return 5;
+  }
+  // 库文件缺失 ⇒ 空库（首次导入的正常路径）；损坏 ⇒ 明确失败，绝不覆盖用户数据。
+  phrasecore::Library current;
+  if (GetFileAttributesW(lib_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    if (!phrasecore::LoadLibrary(lib_path, current)) {
+      PrintHeadlessLine("fluxphrase: import failed, library is corrupted\n");
+      return 4;
+    }
+  }
+  phrasecore::Library incoming;
+  std::wstring parse_err;
+  if (!phrasecore::ParseLibraryFile(opts.import_path, &incoming, &parse_err)) {
+    PrintHeadlessLine("fluxphrase: import failed, cannot read the incoming file\n");
+    return 6;
+  }
+  phrasecore::Library merged = current;
+  phrasecore::LibraryMergeStats stats;
+  if (!phrasecore::MergeLibrary(&merged, incoming, &stats)) {
+    PrintHeadlessLine("fluxphrase: import failed, merge error\n");
+    return 7;
+  }
+  // 先备份旧库：写盘失败时旧数据仍在。
+  if (GetFileAttributesW(lib_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    std::wstring berr;
+    if (fluxmanager::BackupFile(lib_path, &berr).empty()) {
+      PrintHeadlessLine("fluxphrase: import failed, backup error\n");
+      return 7;
+    }
+  }
+  std::wstring werr;
+  if (!fluxmanager::SaveLibraryAtomic(lib_path, merged, &werr)) {
+    PrintHeadlessLine("fluxphrase: import failed, write error\n");
+    return 7;
+  }
+  PrintHeadlessLine("fluxphrase: import ok\n");
+  return 0;
+}
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
@@ -129,7 +238,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     return 0;
   }
 
-  // 1) 单实例判断最先：否则第二实例会先建目录/写配置。
+  // 1) 命令行：--data-dir 决定配置/短语库位置；--import/--export 是无界面转移。
+  // 必须排在单实例互斥之前：否则应用已在运行时，headless 分支会先撞上互斥体
+  // 并以退出码 0 静默退出，看起来像「导入成功」其实是啥也没干。
+  fluxmanager::Options opts;
+  {
+    std::wstring cli_error;
+    const fluxmanager::ParseResult parsed =
+        fluxmanager::ParseCommandLine(args, &opts, &cli_error);
+    if (parsed == fluxmanager::ParseResult::Help) {
+      PrintUsage();
+      return 0;
+    }
+    if (parsed == fluxmanager::ParseResult::Error) {
+      MessageBoxW(nullptr, cli_error.c_str(), L"FluxPhrase", MB_OK | MB_ICONERROR);
+      return 2;
+    }
+  }
+
+  // 1b) 无界面分支：--import / --export。
+  // 导入要抢单实例互斥体（避免与在跑实例同时写库），抢不到 ⇒ 明确报错退出码 5。
+  if (!opts.import_path.empty() || !opts.export_path.empty()) {
+    return RunHeadlessTransfer(opts);
+  }
+
+  // 2) 单实例判断：否则第二实例会先建目录/写配置。
   tray::SingleInstanceGuard guard;
   std::wstring err;
   if (!guard.Acquire(&err)) {
@@ -144,22 +277,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR /*cmd_line*/, int) {
     }
     second.Write(logging::Level::kError, msg);
     return 0;
-  }
-
-  // 2) 命令行：--data-dir 决定配置/短语库位置；--import/--export 由 Task 7 接线。
-  fluxmanager::Options opts;
-  {
-    std::wstring cli_error;
-    const fluxmanager::ParseResult parsed =
-        fluxmanager::ParseCommandLine(args, &opts, &cli_error);
-    if (parsed == fluxmanager::ParseResult::Help) {
-      PrintUsage();
-      return 0;
-    }
-    if (parsed == fluxmanager::ParseResult::Error) {
-      MessageBoxW(nullptr, cli_error.c_str(), L"FluxPhrase", MB_OK | MB_ICONERROR);
-      return 2;
-    }
   }
 
   // 3) 配置：缺失 ⇒ SaveConfig 写默认；损坏（文件存在但 Load 失败）⇒ BackupAndWriteDefault。

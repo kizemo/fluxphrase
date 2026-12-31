@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-reading-2f6feb?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="Simplified Chinese" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E9%98%85%E8%AF%BB-d0d7de?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.4.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -63,7 +63,7 @@ Everything lives in one small card with two tabs. **Settings** holds **Injection
 
 ### Download the installer
 
-Get `FluxPhrase-1.3.0-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
+Get `FluxPhrase-1.4.0-setup.exe` from the [download page](https://www.aiec.fun/fluxphrase/) or the [**Releases page**](https://github.com/kizemo/fluxphrase/releases) and run it. The package is built with NSIS and registers an uninstaller in *Apps & features*. By default it installs to `D:\Program Files\FluxPhrase` when a fixed `D:` drive is present, otherwise to `Program Files` on the system drive; you can choose another folder during setup.
 
 ### Build from source
 
@@ -125,6 +125,7 @@ FluxPhrase.exe [--data-dir <dir>] [--import <file>] [--export <file>] [--help]
 
 - **Windows only, x64 build.** The UI is hand-drawn Win32, so there is no cross-platform story here.
 - **No account, no cloud, no telemetry endpoints.** Phrases are a local YAML file. If you want them on several machines, sync the file with whatever you already use.
+- **Version 1.4.0** adds phrase library export and import: the right-click menu of the phrase list and the category tree can export the whole library to one file with every phrase's text, code, category, hierarchy, sort order and timestamps intact, and import a library back with a preview of what will be added or skipped — the merge never deletes existing data.
 - **Version 1.3.0** adds a manual **Check for updates** button to the About tab: it reads `version.json` from aiec.fun, shows when a newer release is available, and its **Update** button downloads the installer, checks it against the manifest's SHA-256, and starts the silent installer. Updates are never checked automatically.
 - **Version 1.2.4** lowers idle memory: closing the panel trims the working set, tray-only startup trims once, and the panel shadow buffer reuses its memory DC and DIB across frames.
 - **Version 1.2.3** improves sorting and focus feedback: the selected row loses its highlight when focus moves to the category tree, drag sorting in the All phrases view now follows the drop position across categories, and category drags show an insert line.

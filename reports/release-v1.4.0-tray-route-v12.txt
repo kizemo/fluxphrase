@@ -1,0 +1,55 @@
+2026-12-31 15:44:10 | desktop = Default
+2026-12-31 15:44:12 | starting the installed app (tray only, no manager window)
+2026-12-31 15:44:17 | app pid = 933340 version = 1.4.0
+2026-12-31 15:44:17 | manager window absent (good: the settings card has no owner)
+2026-12-31 15:44:17 |   dismissing the stale menu window 1706486
+2026-12-31 15:44:18 | step 1: looking for the FluxPhrase tray icon (the hidden-icon panel may already be open)
+2026-12-31 15:44:20 |   the icon is not visible (round 1); toggling the hidden-icon panel
+2026-12-31 15:44:20 |   system-tray element: name=显示隐藏的图标 class=SystemTray.NormalButton rect=3150,2076 56x84
+2026-12-31 15:44:20 |   system-tray element: name= 微信 class=SystemTray.NormalButton rect=3206,2076 56x84
+2026-12-31 15:44:20 |   system-tray element: name= 绿联云 class=SystemTray.NormalButton rect=3262,2076 56x84
+2026-12-31 15:44:20 |   system-tray element: name= Clash Verge 2.6.0
+系统代理: off
+TUN: off
+订阅: 飞鸟1 class=SystemTray.NormalButton rect=3318,2076 56x84
+2026-12-31 15:44:20 |   system-tray element: name=verysync 微力同步 - v2.33.2
+🡱 上传:(13B/s) 累计上传:(15.2G)
+🡳 下载:(10B/s) 累计下载:(75.5M)
+需要接收:12个文件 总大小:865.1M class=SystemTray.NormalButton rect=3374,2076 56x84
+2026-12-31 15:44:20 |   system-tray element: name=任务栏输入指示 单击右键查看微信输入法设置 class=SystemTray.NormalButton rect=3430,2076 56x84
+2026-12-31 15:44:20 |   system-tray element: name=任务栏输入指示 简体中文(中国大陆)
+微信输入法
+
+若要切换输入法，请按 Windows 键 + 空格键。 class=SystemTray.NormalButton rect=3486,2076 77x84
+2026-12-31 15:44:20 |   system-tray element: name=网络 kizemo
+Internet 访问 class=SystemTray.AccentButton rect=3570,2076 42x84
+2026-12-31 15:44:20 |   system-tray element: name=音量 扬声器 (ToDesk Virtual Audio): 100% class=SystemTray.OmniButtonRight rect=3619,2076 42x84
+2026-12-31 15:44:20 |   system-tray element: name=时钟 下午 15:44:20
+‎2026/‎12/‎31 class=SystemTray.OmniButton rect=3675,2076 137x84
+2026-12-31 15:44:20 |   system-tray element: name=显示桌面 class=SystemTray.ShowDesktopButton rect=3819,2076 21x84
+2026-12-31 15:44:20 |   clicking the chevron at 3178,2118
+2026-12-31 15:44:24 |   the icon is not visible (round 2); toggling the hidden-icon panel
+2026-12-31 15:44:24 |   system-tray element: name=显示隐藏的图标 class=SystemTray.NormalButton rect=3150,2076 56x84
+2026-12-31 15:44:24 |   system-tray element: name= 微信 class=SystemTray.NormalButton rect=3206,2076 56x84
+2026-12-31 15:44:24 |   system-tray element: name= 绿联云 class=SystemTray.NormalButton rect=3262,2076 56x84
+2026-12-31 15:44:24 |   system-tray element: name= Clash Verge 2.6.0
+系统代理: off
+TUN: off
+订阅: 飞鸟1 class=SystemTray.NormalButton rect=3318,2076 56x84
+2026-12-31 15:44:24 |   system-tray element: name=verysync 微力同步 - v2.33.2
+🡱 上传:(18B/s) 累计上传:(15.2G)
+🡳 下载:(18B/s) 累计下载:(75.5M)
+需要接收:12个文件 总大小:865.1M class=SystemTray.NormalButton rect=3374,2076 56x84
+2026-12-31 15:44:24 |   system-tray element: name=任务栏输入指示 单击右键查看微信输入法设置 class=SystemTray.NormalButton rect=3430,2076 56x84
+2026-12-31 15:44:24 |   system-tray element: name=任务栏输入指示 简体中文(中国大陆)
+微信输入法
+
+若要切换输入法，请按 Windows 键 + 空格键。 class=SystemTray.NormalButton rect=3486,2076 77x84
+2026-12-31 15:44:24 |   system-tray element: name=网络 kizemo
+Internet 访问 class=SystemTray.AccentButton rect=3570,2076 42x84
+2026-12-31 15:44:24 |   system-tray element: name=音量 扬声器 (ToDesk Virtual Audio): 100% class=SystemTray.OmniButtonRight rect=3619,2076 42x84
+2026-12-31 15:44:24 |   system-tray element: name=时钟 下午 15:44:24
+‎2026/‎12/‎31 class=SystemTray.OmniButton rect=3675,2076 137x84
+2026-12-31 15:44:24 |   system-tray element: name=显示桌面 class=SystemTray.ShowDesktopButton rect=3819,2076 21x84
+2026-12-31 15:44:24 |   clicking the chevron at 3178,2118
+2026-12-31 15:44:29 | FATAL: the FluxPhrase tray icon could not be located

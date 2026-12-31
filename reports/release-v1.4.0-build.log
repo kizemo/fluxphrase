@@ -1,0 +1,378 @@
+
+  tray.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\tray.lib
+  logging.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\logging.lib
+  text-sender.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\text-sender.lib
+  yaml-cpp.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\yaml-cpp.lib
+  phrase-core.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\phrase-core.lib
+  config.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\config.lib
+  text-sender-tests.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\text-sender-tests.exe
+  flux-manager.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\flux-manager.lib
+  phrase-core-tests.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\phrase-core-tests.exe
+  SettingsDialog.cpp
+F:\soft\00selfmade\fluxphrase\src\app\src\SettingsDialog.cpp(269,89): warning C4100: 'id': 未引用的参数 [F:\soft\00selfmade\fluxphrase\src\app\fluxphrase-app.vcxproj]
+  fluxphrase-app.vcxproj -> F:\soft\00selfmade\fluxphrase\build\Release\FluxPhrase.exe
+[RUN ] cli_data_dir_is_parsed
+[ OK ] cli_data_dir_is_parsed
+[RUN ] cli_missing_value_is_error
+[ OK ] cli_missing_value_is_error
+[RUN ] cli_unknown_flag_is_error
+[ OK ] cli_unknown_flag_is_error
+[RUN ] cli_import_and_export_are_exclusive
+[ OK ] cli_import_and_export_are_exclusive
+[RUN ] cli_help_wins_over_other_args
+[ OK ] cli_help_wins_over_other_args
+[RUN ] cli_duplicate_flag_is_error
+[ OK ] cli_duplicate_flag_is_error
+[RUN ] config_defaults_when_file_absent
+[ OK ] config_defaults_when_file_absent
+[RUN ] config_roundtrip_preserves_fields
+[ OK ] config_roundtrip_preserves_fields
+[RUN ] config_autostart_parses_bool_and_falls_back
+[ OK ] config_autostart_parses_bool_and_falls_back
+[RUN ] config_invalid_log_level_falls_back_to_default
+[ OK ] config_invalid_log_level_falls_back_to_default
+[RUN ] config_corrupt_file_returns_false_and_defaults
+[ OK ] config_corrupt_file_returns_false_and_defaults
+[RUN ] config_unknown_keys_are_ignored
+[ OK ] config_unknown_keys_are_ignored
+[RUN ] config_default_paths_use_appdata_fluxphrase_dir
+[ OK ] config_default_paths_use_appdata_fluxphrase_dir
+[RUN ] converter_import_basic_counts
+[ OK ] converter_import_basic_counts
+[RUN ] converter_export_flatten_leaf_name_and_order
+[ OK ] converter_export_flatten_leaf_name_and_order
+[RUN ] converter_orphan_phrase_not_exported
+[ OK ] converter_orphan_phrase_not_exported
+[RUN ] converter_roundtrip_multiset
+[ OK ] converter_roundtrip_multiset
+[RUN ] converter_sample_fixture
+[ OK ] converter_sample_fixture
+[RUN ] converter_real_sample_roundtrip_or_skip
+[SKIP] real-phrases-sample.yaml absent (Task 9 copies it if available)
+[ OK ] converter_real_sample_roundtrip_or_skip
+[RUN ] converter_import_same_text_two_categories
+[ OK ] converter_import_same_text_two_categories
+[RUN ] converter_export_order_discriminating
+[ OK ] converter_export_order_discriminating
+[RUN ] validate_phrase_requires_content
+[ OK ] validate_phrase_requires_content
+[RUN ] validate_code_rejects_newline
+[ OK ] validate_code_rejects_newline
+[RUN ] validate_category_name_rejects_empty_and_duplicate
+[ OK ] validate_category_name_rejects_empty_and_duplicate
+[RUN ] move_within_handles_boundaries
+[ OK ] move_within_handles_boundaries
+[RUN ] dragsort_order_ids_by_display_sorts_by_sort_then_id
+[ OK ] dragsort_order_ids_by_display_sorts_by_sort_then_id
+[RUN ] dragsort_index_of_id_finds_member_and_rejects_foreign
+[ OK ] dragsort_index_of_id_finds_member_and_rejects_foreign
+[RUN ] dragsort_row_insert_index_splits_at_row_midline
+[ OK ] dragsort_row_insert_index_splits_at_row_midline
+[RUN ] dragsort_clamp_insert_index_snaps_to_tail_only_inside_bounds
+[ OK ] dragsort_clamp_insert_index_snaps_to_tail_only_inside_bounds
+[RUN ] dragsort_resolve_list_insert_index_prefers_row_then_tail
+[ OK ] dragsort_resolve_list_insert_index_prefers_row_then_tail
+[RUN ] dragsort_decide_drag_covers_every_branch
+[ OK ] dragsort_decide_drag_covers_every_branch
+[RUN ] dragsort_apply_drag_order_uses_pre_removal_slot
+[ OK ] dragsort_apply_drag_order_uses_pre_removal_slot
+[RUN ] dragsort_list_drag_anchor_prefers_notify_item_over_hit
+[ OK ] dragsort_list_drag_anchor_prefers_notify_item_over_hit
+[RUN ] dragsort_drop_target_maps_mixed_row_to_scope_index
+[ OK ] dragsort_drop_target_maps_mixed_row_to_scope_index
+[RUN ] dragsort_drop_target_tail_snap_anchors_to_bucket_last_row
+[ OK ] dragsort_drop_target_tail_snap_anchors_to_bucket_last_row
+[RUN ] dragsort_single_category_view_flag_only_all_is_mixed
+[ OK ] dragsort_single_category_view_flag_only_all_is_mixed
+[RUN ] dragsort_every_reject_reason_has_visible_hint
+[ OK ] dragsort_every_reject_reason_has_visible_hint
+[RUN ] dragsort_mixed_bucket_order_matches_category_display_order
+[ OK ] dragsort_mixed_bucket_order_matches_category_display_order
+[RUN ] codec_roundtrip_bytes_exact
+[ OK ] codec_roundtrip_bytes_exact
+[RUN ] codec_quirk_unknown_field_overwrites_text
+[ OK ] codec_quirk_unknown_field_overwrites_text
+[RUN ] codec_comment_and_blank_skipped
+[ OK ] codec_comment_and_blank_skipped
+[RUN ] codec_empty_file_returns_true
+[ OK ] codec_empty_file_returns_true
+[RUN ] codec_garbage_without_dash_returns_true_empty
+[ OK ] codec_garbage_without_dash_returns_true_empty
+[RUN ] codec_missing_file_returns_false
+[ OK ] codec_missing_file_returns_false
+[RUN ] codec_save_missing_dir_returns_false
+[ OK ] codec_save_missing_dir_returns_false
+[RUN ] codec_embedded_quotes_roundtrip
+[ OK ] codec_embedded_quotes_roundtrip
+[RUN ] codec_single_quote_form
+[ OK ] codec_single_quote_form
+[RUN ] codec_save_skips_both_empty
+[ OK ] codec_save_skips_both_empty
+[RUN ] codec_quoted_whitespace_preserved
+[ OK ] codec_quoted_whitespace_preserved
+[RUN ] codec_save_category_only_emits_empty_text
+[ OK ] codec_save_category_only_emits_empty_text
+[RUN ] hotkey_default_is_alt_period
+[ OK ] hotkey_default_is_alt_period
+[RUN ] hotkey_parses_modifier_combination
+[ OK ] hotkey_parses_modifier_combination
+[RUN ] hotkey_round_trips_through_format
+[ OK ] hotkey_round_trips_through_format
+[RUN ] hotkey_format_normalizes_modifier_order
+[ OK ] hotkey_format_normalizes_modifier_order
+[RUN ] hotkey_rejects_invalid_text
+[ OK ] hotkey_rejects_invalid_text
+[RUN ] hotkey_key_is_case_insensitive
+[ OK ] hotkey_key_is_case_insensitive
+[RUN ] hotkey_format_rejects_unsupported_key
+[ OK ] hotkey_format_rejects_unsupported_key
+[RUN ] import_preview_counts_without_mutation
+[ OK ] import_preview_counts_without_mutation
+[RUN ] import_preview_reuses_existing_category
+[ OK ] import_preview_reuses_existing_category
+[RUN ] import_preview_empty_category_maps_to_default
+[ OK ] import_preview_empty_category_maps_to_default
+[RUN ] import_preview_candidate_includes_current_library
+[ OK ] import_preview_candidate_includes_current_library
+[RUN ] export_reports_losses_and_roundtrips
+[ OK ] export_reports_losses_and_roundtrips
+[RUN ] export_backup_keeps_original_bytes
+[ OK ] export_backup_keeps_original_bytes
+[RUN ] export_no_backup_when_flag_false
+[ OK ] export_no_backup_when_flag_false
+[RUN ] export_backup_collision_appends_dash_one
+[ OK ] export_backup_collision_appends_dash_one
+[RUN ] export_failure_keeps_old_bytes_and_cleans_temp
+[ OK ] export_failure_keeps_old_bytes_and_cleans_temp
+[RUN ] export_empty_library_writes_valid_empty_yaml
+[ OK ] export_empty_library_writes_valid_empty_yaml
+[RUN ] layout_stays_inside_client
+[ OK ] layout_stays_inside_client
+[RUN ] layout_min_size_keeps_positive_rects
+[ OK ] layout_min_size_keeps_positive_rects
+[RUN ] layout_scales_with_dpi
+[ OK ] layout_scales_with_dpi
+[RUN ] layout_empty_label_centered_in_list
+[ OK ] layout_empty_label_centered_in_list
+[RUN ] layout_default_width_splits_sidebar_and_list
+[ OK ] layout_default_width_splits_sidebar_and_list
+[RUN ] library_file_roundtrip_keeps_every_field
+[ OK ] library_file_roundtrip_keeps_every_field
+[RUN ] library_file_rejects_fluxing_yaml
+[ OK ] library_file_rejects_fluxing_yaml
+[RUN ] library_file_rejects_broken_yaml
+[ OK ] library_file_rejects_broken_yaml
+[RUN ] merge_into_empty_library_restores_ids_verbatim
+[ OK ] merge_into_empty_library_restores_ids_verbatim
+[RUN ] merge_reuses_same_name_category_and_skips_duplicates
+[ OK ] merge_reuses_same_name_category_and_skips_duplicates
+[RUN ] merge_keeps_source_order_and_appends_after_existing
+[ OK ] merge_keeps_source_order_and_appends_after_existing
+[RUN ] merge_creates_child_category_under_reused_parent
+[ OK ] merge_creates_child_category_under_reused_parent
+[RUN ] export_library_to_file_writes_lossless_file_and_backs_up_old_target
+[ OK ] export_library_to_file_writes_lossless_file_and_backs_up_old_target
+[RUN ] export_library_failure_keeps_old_bytes_and_cleans_temp
+[ OK ] export_library_failure_keeps_old_bytes_and_cleans_temp
+[RUN ] session_import_applies_and_persists_to_disk
+[ OK ] session_import_applies_and_persists_to_disk
+[RUN ] session_import_keeps_library_when_save_fails
+[ OK ] session_import_keeps_library_when_save_fails
+[RUN ] preview_library_import_does_not_touch_current_library
+[ OK ] preview_library_import_does_not_touch_current_library
+[RUN ] preview_library_import_into_empty_library_reports_restore
+[ OK ] preview_library_import_into_empty_library_reports_restore
+[RUN ] same_file_path_normalizes_and_ignores_case
+[ OK ] same_file_path_normalizes_and_ignores_case
+[RUN ] logging_filters_below_min_level
+[ OK ] logging_filters_below_min_level
+[RUN ] logging_writes_utf8_chinese
+[ OK ] logging_writes_utf8_chinese
+[RUN ] logging_rotates_when_exceeding_max_bytes
+[ OK ] logging_rotates_when_exceeding_max_bytes
+[RUN ] logging_creates_missing_directory
+[ OK ] logging_creates_missing_directory
+[RUN ] model_phrase_crud
+[ OK ] model_phrase_crud
+[RUN ] model_category_crud_and_delete_fallback
+[ OK ] model_category_crud_and_delete_fallback
+[RUN ] model_library_roundtrip_no_bom
+[ OK ] model_library_roundtrip_no_bom
+[RUN ] model_load_defaults_and_skip_no_content
+[ OK ] model_load_defaults_and_skip_no_content
+[RUN ] model_load_next_id_repair
+[ OK ] model_load_next_id_repair
+[RUN ] model_load_version_mismatch_false
+[ OK ] model_load_version_mismatch_false
+[RUN ] model_load_corrupt_negative_and_backup
+[ OK ] model_load_corrupt_negative_and_backup
+[RUN ] model_load_missing_file_false_no_backup
+[ OK ] model_load_missing_file_false_no_backup
+[RUN ] model_save_flush_failure_detected
+[ OK ] model_save_flush_failure_detected
+[RUN ] model_commit_stream_closes_file_stream
+[ OK ] model_commit_stream_closes_file_stream
+[RUN ] paths_phrases_beside_config
+[ OK ] paths_phrases_beside_config
+[RUN ] atomic_write_replaces_bytes_and_leaves_no_temp
+[ OK ] atomic_write_replaces_bytes_and_leaves_no_temp
+[RUN ] atomic_write_failure_keeps_old_bytes
+[ OK ] atomic_write_failure_keeps_old_bytes
+[RUN ] atomic_write_creates_file_when_target_absent
+[ OK ] atomic_write_creates_file_when_target_absent
+[RUN ] atomic_write_overwrites_longer_existing_content
+[ OK ] atomic_write_overwrites_longer_existing_content
+[RUN ] atomic_write_rejects_empty_path
+[ OK ] atomic_write_rejects_empty_path
+[RUN ] save_library_atomic_roundtrips_through_load
+[ OK ] save_library_atomic_roundtrips_through_load
+[RUN ] save_library_atomic_overwrites_existing_file
+[ OK ] save_library_atomic_overwrites_existing_file
+[RUN ] backup_file_copies_original_bytes
+[ OK ] backup_file_copies_original_bytes
+[RUN ] backup_file_repeat_appends_dash_one
+[ OK ] backup_file_repeat_appends_dash_one
+[RUN ] reorder_phrases_rewrites_one_based_sort
+[ OK ] reorder_phrases_rewrites_one_based_sort
+[RUN ] reorder_phrases_rejects_non_permutation
+[ OK ] reorder_phrases_rejects_non_permutation
+[RUN ] reorder_phrases_empty_scope
+[ OK ] reorder_phrases_empty_scope
+[RUN ] reorder_categories_rewrites_siblings
+[ OK ] reorder_categories_rewrites_siblings
+[RUN ] reorder_all_phrases_rewrites_global_order
+[ OK ] reorder_all_phrases_rewrites_global_order
+[RUN ] reorder_all_phrases_rejects_non_permutation
+[ OK ] reorder_all_phrases_rejects_non_permutation
+[RUN ] reorder_all_phrases_empty_library
+[ OK ] reorder_all_phrases_empty_library
+[RUN ] reorder_persists_through_save_load
+[ OK ] reorder_persists_through_save_load
+[RUN ] search_case_insensitive_substring
+[ OK ] search_case_insensitive_substring
+[RUN ] search_matches_real_category_name
+[ OK ] search_matches_real_category_name
+[RUN ] search_default_category_contributes_no_name
+[ OK ] search_default_category_contributes_no_name
+[RUN ] search_category_filter
+[ OK ] search_category_filter
+[RUN ] search_order_sort_then_id
+[ OK ] search_order_sort_then_id
+[RUN ] search_perf_5000_within_50ms
+  search_all_ms=0.838 hits=5000
+  search_selective_ms=0.677 hits=1
+[ OK ] search_perf_5000_within_50ms
+[RUN ] search_guard_loaded_id0_category_row
+[ OK ] search_guard_loaded_id0_category_row
+[RUN ] session_add_phrase_persists_immediately
+[ OK ] session_add_phrase_persists_immediately
+[RUN ] session_add_phrase_sets_code
+[ OK ] session_add_phrase_sets_code
+[RUN ] session_update_phrase_persists
+[ OK ] session_update_phrase_persists
+[RUN ] session_delete_phrase_persists
+[ OK ] session_delete_phrase_persists
+[RUN ] session_add_and_rename_category_persists
+[ OK ] session_add_and_rename_category_persists
+[RUN ] session_delete_category_persists
+[ OK ] session_delete_category_persists
+[RUN ] session_visible_filters_by_selected_category
+[ OK ] session_visible_filters_by_selected_category
+[RUN ] session_save_failure_rolls_back_memory
+[ OK ] session_save_failure_rolls_back_memory
+[RUN ] session_search_overrides_category_filter
+[ OK ] session_search_overrides_category_filter
+[RUN ] session_view_state_does_not_save
+[ OK ] session_view_state_does_not_save
+[RUN ] session_search_and_category_compose
+[ OK ] session_search_and_category_compose
+[RUN ] session_reorder_phrases_scope_is_full_category_not_visible
+[ OK ] session_reorder_phrases_scope_is_full_category_not_visible
+[RUN ] session_reorder_phrases_rejected_in_search_state
+[ OK ] session_reorder_phrases_rejected_in_search_state
+[RUN ] session_reorder_all_phrases_persists_across_categories
+[ OK ] session_reorder_all_phrases_persists_across_categories
+[RUN ] session_reorder_all_phrases_rejected_in_search_state
+[ OK ] session_reorder_all_phrases_rejected_in_search_state
+[RUN ] session_reorder_categories_persists
+[ OK ] session_reorder_categories_persists
+[RUN ] session_reorder_phrases_save_failure_rolls_back
+[ OK ] session_reorder_phrases_save_failure_rolls_back
+[RUN ] smoke_utf8_roundtrip
+[ OK ] smoke_utf8_roundtrip
+[RUN ] smoke_version_anchor
+[ OK ] smoke_version_anchor
+[RUN ] smoke_fixture_root
+[ OK ] smoke_fixture_root
+[RUN ] tolerance_gate_superset_g1_to_g8
+TOLERANCE_VERDICT: SUPERSET_NOT_TOLERATED
+[ OK ] tolerance_gate_superset_g1_to_g8
+[RUN ] tray_second_acquire_fails_while_first_holds
+[ OK ] tray_second_acquire_fails_while_first_holds
+[RUN ] tray_acquire_succeeds_after_release
+[ OK ] tray_acquire_succeeds_after_release
+== 148 tests, 0 failed ==
+[RUN ] test_utf16_to_codepoints_ascii
+[ OK ] test_utf16_to_codepoints_ascii
+[RUN ] test_utf16_to_codepoints_cjk
+[ OK ] test_utf16_to_codepoints_cjk
+[RUN ] test_utf16_to_codepoints_surrogate_pair
+[ OK ] test_utf16_to_codepoints_surrogate_pair
+[RUN ] test_utf16_to_codepoints_lone_surrogate_invalid
+[ OK ] test_utf16_to_codepoints_lone_surrogate_invalid
+[RUN ] test_group_keeps_surrogate_pair_together
+[ OK ] test_group_keeps_surrogate_pair_together
+[RUN ] test_group_respects_max_units
+[ OK ] test_group_respects_max_units
+[RUN ] test_group_skips_invalid_surrogates
+[ OK ] test_group_skips_invalid_surrogates
+[RUN ] test_plan_clipboard_happy_path
+[ OK ] test_plan_clipboard_happy_path
+[RUN ] test_plan_clipboard_non_text_degrades
+[ OK ] test_plan_clipboard_non_text_degrades
+[RUN ] test_plan_clipboard_non_text_only_degrades
+[ OK ] test_plan_clipboard_non_text_only_degrades
+[RUN ] test_plan_clipboard_busy_degrades
+[ OK ] test_plan_clipboard_busy_degrades
+[RUN ] test_plan_sendinput_mode_ignores_clipboard
+[ OK ] test_plan_sendinput_mode_ignores_clipboard
+[RUN ] test_plan_elevated_target_manual_paste
+[ OK ] test_plan_elevated_target_manual_paste
+[RUN ] test_plan_elevated_non_text_clipboard_rejected
+[ OK ] test_plan_elevated_non_text_clipboard_rejected
+[RUN ] test_plan_elevated_non_text_only_rejected
+[ OK ] test_plan_elevated_non_text_only_rejected
+[RUN ] test_plan_elevated_clipboard_busy_rejected
+[ OK ] test_plan_elevated_clipboard_busy_rejected
+[RUN ] test_plan_elevated_good_vs_bad_clipboard_differ
+[ OK ] test_plan_elevated_good_vs_bad_clipboard_differ
+[RUN ] test_degrade_reason_names
+[ OK ] test_degrade_reason_names
+[RUN ] test_elevated_target_same_level_is_not_elevated
+[ OK ] test_elevated_target_same_level_is_not_elevated
+[RUN ] test_elevated_target_higher_level_is_elevated
+[ OK ] test_elevated_target_higher_level_is_elevated
+[RUN ] test_elevated_target_lower_level_is_not_elevated
+[ OK ] test_elevated_target_lower_level_is_not_elevated
+[RUN ] test_elevated_target_unknown_target_level_is_conservative
+[ OK ] test_elevated_target_unknown_target_level_is_conservative
+[RUN ] test_elevated_target_unknown_own_level_uses_medium_baseline
+[ OK ] test_elevated_target_unknown_own_level_uses_medium_baseline
+[RUN ] test_elevated_target_good_vs_bad_samples_differ
+[ OK ] test_elevated_target_good_vs_bad_samples_differ
+[RUN ] test_plan_secure_desktop_rejected
+[ OK ] test_plan_secure_desktop_rejected
+[RUN ] test_plan_no_target_rejected
+[ OK ] test_plan_no_target_rejected
+[RUN ] test_plan_empty_text_rejected
+[ OK ] test_plan_empty_text_rejected
+[RUN ] test_plan_remote_session_flagged_but_allowed
+[ OK ] test_plan_remote_session_flagged_but_allowed
+[RUN ] test_plan_good_vs_bad_samples_differ
+[ OK ] test_plan_good_vs_bad_samples_differ
+[RUN ] test_delay_clamp
+[ OK ] test_delay_clamp
+[RUN ] test_duration_estimate_counts_code_points
+[ OK ] test_duration_estimate_counts_code_points
+== 31 tests, 0 failed ==
+APP: F:\soft\00selfmade\fluxphrase\build\Release\FluxPhrase.exe (exists=True)

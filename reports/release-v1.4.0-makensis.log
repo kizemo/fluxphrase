@@ -1,0 +1,20 @@
+Processing config: C:\Program Files (x86)\NSIS\nsisconf.nsh
+Processing script file: "fluxphrase.nsi" (ACP)
+
+Processed 1 file, writing output (x86-unicode):
+
+Output: "F:\soft\00selfmade\fluxphrase\release\FluxPhrase-1.4.0-setup.exe"
+Install: 4 pages (256 bytes), 1 section (1 required) (2072 bytes), 448 instructions (12544 bytes), 213 strings (7196 bytes), 1 language table (306 bytes).
+Uninstall: 2 pages (192 bytes), 1 section (2072 bytes), 59 instructions (1652 bytes), 104 strings (2862 bytes), 1 language table (250 bytes).
+Datablock optimizer saved 26498 bytes (~1.7%).
+
+Using lzma (compress whole) compression.
+
+EXE header size:               52224 / 38912 bytes
+Install code:                          (22838 bytes)
+Install data:                          (1381266 bytes)
+Uninstall code+data:                   (21392 bytes)
+Compressed data:              454849 / 1425496 bytes
+CRC (0xC05489CD):                  4 / 4 bytes
+
+Total size:                   507077 / 1464412 bytes (34.6%)

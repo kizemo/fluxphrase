@@ -123,6 +123,28 @@ struct SettingsDialogState {
 
 int Scale(int value, int dpi) { return MulDiv(value, dpi, 96); }
 
+// 显示器有效 DPI。工程 _WIN32_WINNT=0x0600 ⇒ SDK 不声明 shcore 的
+// GetDpiForMonitor（Win8.1+），直接调用编译不过 ⇒ 动态取；取不到退回系统 DPI。
+int MonitorDpi(HMONITOR mon) {
+  if (mon != nullptr) {
+    using GetDpiForMonitorFn = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
+    static GetDpiForMonitorFn fn = []() -> GetDpiForMonitorFn {
+      HMODULE shcore = LoadLibraryW(L"shcore.dll");
+      if (shcore == nullptr) return static_cast<GetDpiForMonitorFn>(nullptr);
+      return reinterpret_cast<GetDpiForMonitorFn>(GetProcAddress(shcore, "GetDpiForMonitor"));
+    }();
+    if (fn != nullptr) {
+      UINT x = 0;
+      UINT y = 0;
+      if (SUCCEEDED(fn(mon, 0, &x, &y)) && x > 0) return static_cast<int>(x);
+    }
+  }
+  HDC dc = GetDC(nullptr);
+  const int dpi = GetDeviceCaps(dc, LOGPIXELSY);
+  ReleaseDC(nullptr, dc);
+  return dpi > 0 ? dpi : 96;
+}
+
 // 红字提醒（空串 ⇒ 隐藏）。
 void ShowHotkeyWarning(SettingsDialogState* state, const std::wstring& text) {
   if (state->hotkey_warn == nullptr) return;
@@ -1473,11 +1495,26 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
     out->autostart = cfg.autostart;
     out->exit_for_update = false;
   }
-  if (owner == nullptr || !IsWindow(owner)) return false;
+  // 2026-12-31 修：owner 允许为空。托盘「设置」在管理器窗口尚未创建时 owner 为空，
+  // 旧写法直接 return false ⇒ 新装用户从托盘点「设置」毫无反应，也到不了「关于」页，
+  // 「检查更新」入口等于不存在。现在改为：无 owner 时以工作区居中、窗口无父窗口。
+  const bool has_owner = owner != nullptr && IsWindow(owner);
   if (dpi <= 0) dpi = 96;
+  // 无 owner（托盘「设置」路径）：调用方传进来的是管理器窗口的 dpi，而管理器窗口
+  // 这时可能压根没创建（dpi_ 仍是 0 ⇒ 上面退回 96），设置卡就会按 96 缩放，在
+  // 168 DPI 的屏幕上只有应有尺寸的 57%（2026-12-31 真机实测 client 420x504）。
+  // 这里改用光标所在显示器的有效 DPI。
+  if (!has_owner) {
+    POINT cur{};
+    GetCursorPos(&cur);
+    const HMONITOR mon = MonitorFromPoint(cur, MONITOR_DEFAULTTONEAREST);
+    const int monitor_dpi = MonitorDpi(mon);
+    if (monitor_dpi > 0) dpi = monitor_dpi;
+  }
 
   const HINSTANCE instance =
-      reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner, GWLP_HINSTANCE));
+      has_owner ? reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner, GWLP_HINSTANCE))
+                : GetModuleHandleW(nullptr);
   RegisterDialogClass(instance);
 
   SettingsDialogState state;
@@ -1511,16 +1548,35 @@ bool ShowSettingsDialog(HWND owner, int dpi, const fluxphrase::config::Config& c
   const DWORD exstyle = 0;
   const int width = Scale(420, dpi);
   const int height = Scale(504, dpi);
-  RECT owner_rect{};
-  if (!GetWindowRect(owner, &owner_rect)) owner_rect = RECT{0, 0, 0, 0};
-  const int x = owner_rect.left + ((owner_rect.right - owner_rect.left) - width) / 2;
-  const int y = owner_rect.top + ((owner_rect.bottom - owner_rect.top) - height) / 2;
+  int x = 0;
+  int y = 0;
+  if (has_owner) {
+    RECT owner_rect{};
+    if (!GetWindowRect(owner, &owner_rect)) owner_rect = RECT{0, 0, 0, 0};
+    x = owner_rect.left + ((owner_rect.right - owner_rect.left) - width) / 2;
+    y = owner_rect.top + ((owner_rect.bottom - owner_rect.top) - height) / 2;
+  } else {
+    // 无 owner（托盘「设置」路径）：落在光标所在显示器的工作区中央。
+    POINT cur{};
+    GetCursorPos(&cur);
+    HMONITOR mon = MonitorFromPoint(cur, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    RECT work{};
+    if (mon != nullptr && GetMonitorInfoW(mon, &mi)) {
+      work = mi.rcWork;
+    } else if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) {
+      work = RECT{0, 0, 1920, 1080};
+    }
+    x = work.left + ((work.right - work.left) - width) / 2;
+    y = work.top + ((work.bottom - work.top) - height) / 2;
+  }
 
-  EnableWindow(owner, FALSE);
+  if (has_owner) EnableWindow(owner, FALSE);
   state.hwnd = CreateWindowExW(exstyle, kSettingsDialogClass, Tr(L"设置"), style, x, y, width, height,
-                               owner, nullptr, instance, &state);
+                               has_owner ? owner : nullptr, nullptr, instance, &state);
   if (state.hwnd == nullptr) {
-    EnableWindow(owner, TRUE);
+    if (has_owner) EnableWindow(owner, TRUE);
     return false;
   }
   state.shadow.Create(state.hwnd, 12);  // M3c Task 4: card drop shadow

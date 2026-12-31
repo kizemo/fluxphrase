@@ -21,3 +21,100 @@
 - 用户原文写 1.0.1，实际线上为 1.2.3，为保持版本递增改为 1.2.4（内存改动）+ 1.3.0（更新功能）。
 - 手动更新检测地址：`https://www.aiec.fun/fluxphrase/version.json`；不自动检查。
 - 更新流程：下载到 `%TEMP%\FluxPhrase-update\FluxPhrase-<ver>-setup.exe`，校验 SHA-256 后 `ShellExecuteW(runas, /S)` 安装，成功后主进程退出。
+
+---
+
+# 追加：FluxPhrase 1.4.0（短语库导出 / 导入）— 2026-12-31
+
+## 已完成
+
+- 需求：为软件增加导出、导入功能，导出内容必须携带常用短语（正文 + 编码 + 分类归属）、短语分类（含层级 parent_id）、排序（sort）的完整信息。
+- 导出格式：新增自有无损格式 `format: fluxphrase-library`（沿用 phrases.yaml 结构 + 格式标记），UTF-8 无 BOM、末尾换行。**不复用**既有 Fluxing YAML 导出路径（那条路径丢 code / sort / 层级 / 时间戳），既有 `ExportToFile` / `PreviewImport` 及其有损断言一律未改动，新能力走独立函数。
+- 新增源文件：
+  - `src/phrase-core/include/phrasecore/LibraryFile.h` + `src/phrase-core/src/LibraryFile.cpp`（序列化 / 解析）
+  - `src/phrase-core/include/phrasecore/LibraryMerge.h` + `src/phrase-core/src/LibraryMerge.cpp`（合并）
+  - `test/test_library_file.cpp`（14 个合成夹具用例）
+- 改造既有文件：`src/manager/include/fluxmanager/ImportExport.h` + `src/manager/src/ImportExport.cpp`（`LibraryExportSummary` / `ExportLibraryToFile` / `LibraryImportPreview` / `PreviewLibraryImport`）、`src/manager/include/fluxmanager/Session.h` + `src/manager/src/Session.cpp`（`path()` / `ImportLibrary()`，沿用 Mutate 快照回滚）、`src/manager/include/fluxmanager/Paths.h` + `src/manager/src/Paths.cpp`（`SameFilePath`）、`src/app/src/ManagerWindow.h` + `src/app/src/ManagerWindow.cpp`（命令 ID 1001 导入 / 1002 导出，列表与树两个右键菜单都加）、`src/config/include/fluxconfig/I18n.h`（25 条中英文案）、`src/app/src/main.cpp`（CLI 分支前移到单实例互斥之前）。
+- 语义决策：
+  - 导入 = 合并，不静默覆盖用户库；界面先纯内存预演并显示统计，用户确认后才应用。
+  - 空库导入走「原样恢复」（含 id），使「导出 → 导入」在空库上逐字等价。
+  - 合并排序规则：目标分类原本为空 ⇒ 沿用源排序号；非空 ⇒ 追加到该分类末尾并保持源相对顺序；既有条目的 id / code / sort 一律不变。
+  - 导出目标与正在使用的库文件相同时直接拒绝（命令行退出码 7，界面报错）。
+- 版本推进到 1.4.0，四处版本源同步：`src/manager/include/fluxmanager/Version.h`、`src/app/FluxPhrase.manifest`、`src/app/fluxphrase-app.rc`、`installer/fluxphrase.nsi`。
+- 发布说明：`docs/release-notes-v1.4.0.md`（面向用户文案：短语库导出与导入、导入前预演合并、不覆盖现有数据）。
+- **发布修复**：1.3.0 存在「托盘 → 设置」在管理器窗口尚未创建时打不开设置卡的缺陷（`ShowSettingsDialog()` 开头 `if (owner == nullptr || !IsWindow(owner)) return false;`，而 `ManagerWindow::hwnd()` 只是 getter、不懒创建 ⇒ 托盘菜单回调传入空 owner ⇒ 卡片直接 return false）。1.4.0 已修：无 owner 时 instance 取 `GetModuleHandleW(nullptr)`、窗口无父窗口、位置落在光标所在显示器工作区中央（`MonitorFromPoint` + `GetMonitorInfoW`，兜底 `SPI_GETWORKAREA`），所有 `EnableWindow(owner, …)` 调用加 `has_owner` 守卫。修复文件：`src/app/src/SettingsDialog.cpp`（修改时间早于 build log 与 setup.exe ⇒ 已包含在已发布的 1.4.0 安装包内）。
+
+## 已验证（数字均为盘上回读）
+
+- 门禁 `tools\build-and-test.ps1`：`== 148 tests, 0 failed ==`（phrase-core = 原 134 + 新增 14）、`== 31 tests, 0 failed ==`（text-sender）、`APP: build\Release\FluxPhrase.exe (exists=True)`；日志 `reports\release-v1.4.0-build.log`。
+  - 注：首轮门禁曾红过 2 项，根因是真机上旧的 1.3.0 实例仍持有单实例互斥体，非代码回归；停掉旧实例后复跑全绿。
+- 安装包（**最终发布件，盘上回读**）：`release\FluxPhrase-1.4.0-setup.exe`，**507,077 B**，SHA-256 `F52C4625BE25C9D659F33E6A1D43A2E8BDA7B4EBC3DAB1F135B2EAB6245A065C`（NSIS_EXIT=0），包内 FileVersion / ProductVersion = 1.4.0；同批 `build\Release\FluxPhrase.exe` = 1,325,568 B，SHA-256 `37F84DEA0BB89F1F174B2CD1FBE412612D66B12F9687DC911413D8B12E354C77`。
+  - 历史值（已作废，仅供追溯）：506,939 B / `90DD7BEE…`（含 owner 修复、**不含** DPI 修复的中间构建）；506,923 B / `69476E9A…`（更早的打包前产物）。
+- 公网发布：`https://www.aiec.fun/fluxphrase/version.json` 回读 = 1.4.0、sha256 = `f52c4625…a065c`（应用端带 `?ts=` 抖动参数请求，永远取到新清单）；安装包已上传站点；GitHub Release v1.4.0 资产已 `--clobber` 覆盖为 507,077 B（`digest: sha256:f52c4625…`）。
+- 真机静默安装：`D:\Program Files\FluxPhrase\FluxPhrase.exe` = 1,325,568 B，SHA-256 `37F84DEA…`（与本次构建逐位一致）；用户数据 `config.yaml` / `phrases.yaml` 保留（升级前后 SHA-256 完全一致，见下方真机升级链路条目）。
+- headless 往返验收 **38 / 38 全通过**（脚本 `reports\acceptance-1.4.0-verify.py`，结果 `reports\release-v1.4.0-acceptance.md`）：导出退出码 0 / 文件生成 / 源库字节不变；无 BOM、末尾换行、format 标记、version；分类与短语逐字段一致；空库导入原样恢复 id+层级+排序+编码+时间戳；导出→导入→再导出逐字段一致（next_id 6=6）；合并（分类复用、新增 2 分类、子分类父级正确、旧条目 id/code/sort 不变、重复跳过、追加条目排在旧条目之后、新建空分类沿用源排序号、编码与时间戳照搬）；导入前自动备份；负向（导出写回活库 → 7、外来 format → 6、损坏文件 → 6、库缺失导出 → 4）。
+- 界面点验（脚本 `reports\probe-1.4.0-menu.ps1` / `reports\probe-1.4.0-gui-flow.ps1`，证据 `reports\release-v1.4.0-menu-probe.txt` / `reports\release-v1.4.0-gui-flow.txt`）：列表右键菜单 8 项、树右键菜单 6 项，均含「导入短语库(1001)」「导出短语库(1002)」；`WM_COMMAND` 1002 → 保存框、1001 → 打开框；导出 → 弹「导出完成」，文案「已导出 5 条短语、3 个分类到：<路径>」，文件落盘 1,013 B（含 format 标记、5 个 code、8 个 sort、3 个 parent_id）；导入 → 确认框（是 / 否，默认否）→ 点「是」→ 夹具库重写后仍 3 分类 / 5 短语 / 5 编码齐全，列表刷新。
+- 验收汇总：`reports\release-v1.4.0-acceptance-summary.md`。
+- **真机升级链路点验（v4 探针，日志 `reports\release-v1.4.0-update-flow-v4.txt`，A4/A5/A6 全 PASS）**：探针确认运行在 Default 桌面、进程已提权（`elevation=ELEVATED`）、公网清单与本地安装包 SHA-256 一致；在 1.3.0 上经「管理器窗口 → WM_COMMAND 1401 → 设置卡」打开关于页成功（client 735×882、dpi=168、可见子控件 15→2）；点「检查更新」后下载 `%TEMP%\FluxPhrase-update\FluxPhrase-1.4.0-setup.exe`，**bytes=506,939、SHA-256 与公网清单逐位一致**；应用退出、安装器接管、程序文件被 1.4.0 替换（真机 `FluxPhrase.exe` SHA-256 = `276223F7214E59FCB1D418C43B4442043EDF16A903F5DE1680B86F1B4FEE24CC`）；升级前后 `config.yaml` / `phrases.yaml` **SHA-256 完全一致**（用户数据零损伤）。
+- **托盘图标 / 菜单排查结论链**（证据 `reports\diag-tray-icon.txt`、`reports\release-v1.4.0-tray-route-v5.txt`、`-v6`、`-v7`、`-v8`）：① FluxPhrase 托盘图标不在可见托盘条，被折叠在 Win11「显示隐藏的图标」溢出面板内（`reports\diag-tray-icon.ps1`）；② v5 在溢出面板中定位到图标（`class=SystemTray.NormalButton`）并**真实右键成功弹出托盘菜单**（窗口类 `#32768`，3 个菜单项，命令 ID 1001/1002/1003 齐全），v5 仅卡在 `GetMenuItemRect`；③ v6 崩在全桌面 UIA `FindAll(Descendants, TrueCondition)`（`E_UNEXPECTED 0x8000FFFF`）；④ v7 因溢出面板**此前已被打开**而再次点击 chevron 把它关掉；⑤ v8 因用类名匹配 `*Overflow*`/`*NotifyIcon*` 永远匹配不到真实类名 → 误判「面板未开」→ 再点 chevron → 图标消失。
+- **v9 的失败根因（探针缺陷，非产品缺陷）**：v9 用「元素名字含 flux」在所有顶层窗口子树里搜托盘图标，结果命中 MiniMax Code 自己窗口里的**对话文本节点**（该节点 name 含 FluxPhrase、class 是 CSS 类名而非 `SystemTray.NormalButton`）→ 对着聊天窗口点了右键 → 托盘菜单自然弹不出来。v10 已把定位条件改为「class 以 `SystemTray` 开头 + 名字含 Flux」，并保留「先找图标、找不到才点 chevron」的 toggle 规避。**教训：UI 自动化找托盘图标必须按类名（`SystemTray*`）限定，不能按名字模糊匹配。**
+
+## 未验证（明确留白，不得当作已完成）
+
+- **管理员授权弹窗（环境限制，无法点验）**：本机 UAC 已禁用（`EnableLUA=0`、`ConsentPromptBehaviorAdmin=5`、`PromptOnSecureDesktop=0`），提权安装不会弹管理员同意框 ⇒ 本轮只验证了「**提权静默安装成功 + 版本号变更 + 程序文件被替换 + 用户数据字节不变**」，**没有点验过 UAC 弹窗本身**；文档、站点说明与对外文案都不得声称点验过管理员授权弹窗。
+- **界面观感**：真实 DPI 下的排版、配色、更新按钮与状态文案未肉眼复核（本轮未抓屏；抓屏须先确认线程在 Default 桌面，勿进影刀虚拟桌面）。
+- 导入确认框里的统计数字（新增分类 / 新增短语 / 跳过重复）未肉眼核对——确认框确实弹出且「是」可点，但 TaskDialog 文本控件未被探针枚举到。
+- 导入完成后的状态栏 / 提示气泡文案未点验。
+- 真机 `phrases.yaml` 真实内容（身份证号 / 电话 / 住址）未参与任何测试，未进入任何代码、文档或提交；所有破坏性验收都在合成夹具目录 `reports\fixture-1.4.0\` 内进行。
+
+## 当前未提交状态（发布前须处理）
+
+- 本轮收口时 `git diff --cached --stat` 盘上回读：**111 个文件、+12,297 / -97 行**，全部经**逐文件白名单** `git add` 暂存；全程未使用 `git add -A` / `git add .`。
+- 已跟踪文件被修改 **21 个**：`README.md`、`README.zh-CN.md`、`docs/handoff-update-v1.3.0-2026-12-22.md`、`docs/release-notes-v1.4.0.md`、`installer/fluxphrase.nsi`、`site/fluxphrase/download.php`、`site/fluxphrase/version.json`、`src/app/FluxPhrase.manifest`、`src/app/fluxphrase-app.rc`、`src/app/src/ManagerWindow.cpp`、`src/app/src/ManagerWindow.h`、`src/app/src/SettingsDialog.cpp`、`src/app/src/main.cpp`、`src/config/include/fluxconfig/I18n.h`、`src/manager/include/fluxmanager/ImportExport.h`、`src/manager/include/fluxmanager/Paths.h`、`src/manager/include/fluxmanager/Session.h`、`src/manager/include/fluxmanager/Version.h`、`src/manager/src/ImportExport.cpp`、`src/manager/src/Paths.cpp`、`src/manager/src/Session.cpp`、`tools/update-site-manifest.ps1`。
+- 新增源码 / 测试 / 文档 6 个：`src/phrase-core/include/phrasecore/LibraryFile.h`、`src/phrase-core/include/phrasecore/LibraryMerge.h`、`src/phrase-core/src/LibraryFile.cpp`、`src/phrase-core/src/LibraryMerge.cpp`、`test/test_library_file.cpp`、`docs/release-notes-v1.4.0.md`。
+- 其余暂存内容为 `reports/` 下的 1.4.0 探针（v5…v19）、日志、合成夹具（`reports/fixture-1.4.0/`）与截图（`reports/shots-1.4.0/`）——**夹具内无任何真实用户数据**（ID 号 / 手机号 / 身份证关键词全量检索 0 命中）。
+- 仓库里大量历史未跟踪文件（`reports/m4`、`reports/m5`、`release/*.exe`、`docs/handoff-t*.md` 等）与本轮无关，**故意不纳入本次提交**。
+
+# 追加：1.4.0 真机复验收口（DPI 修复 + CDN 缓存修正 + 重新发布）— 2026-12-31 晚
+
+## 背景与目标
+
+1.4.0 首版发布后，真机点验暴露**第二个缺陷**：从托盘菜单打开的设置卡在 168 DPI 屏上只有应有尺寸的 57%（实测 client 420×504，应为 735×882），且「关于」页因坐标失配点不中。本轮目标 = 修掉该缺陷 → 重新打包 → 真机复验 → 重新发布（站点 + GitHub Release）→ 回填文档。
+
+## 本轮完成（含根因与做法）
+
+- **缺陷二根因**：托盘路径下 `manager.dpi()` 拿到的是**尚未创建**的管理器窗口的 DPI（`dpi_` 仍为 0）⇒ 退回 96 ⇒ 设置卡按 96 DPI 渲染。
+- **修复**（`src/app/src/SettingsDialog.cpp`）：新增匿名命名空间辅助 `int MonitorDpi(HMONITOR mon)`——动态取 shcore 的 `GetDpiForMonitor`（`_WIN32_WINNT=0x0600` 不声明它，故动态加载），取不到则退回 `GetDeviceCaps(GetDC(nullptr), LOGPIXELSY)`；`ShowSettingsDialog` 在**无 owner**（托盘路径）时用 `MonitorFromPoint(cursor)` 所在显示器的有效 DPI 覆盖 `dpi`，且覆盖发生在 `Scale(420, dpi)` **之前**。
+- **重新打包**：门禁 `tools\build-and-test.ps1` = `== 148 tests, 0 failed ==` + `== 31 tests, 0 failed ==`，`APP: build\Release\FluxPhrase.exe (exists=True)`（日志 `reports\release-v1.4.0-build.log`）；NSIS 打包 `MAKENSIS_EXIT=0`（日志 `reports\release-v1.4.0-makensis.log`）。
+- **真机静默安装**：`INSTALL_EXIT=0`，`D:\Program Files\FluxPhrase\FluxPhrase.exe` = 1,325,568 B、SHA-256 `37F84DEA0BB89F1F174B2CD1FBE412612D66B12F9687DC911413D8B12E354C77`，与本次构建**逐位一致**（证明装的就是新包）。
+- **重新发布**：站点 `version.json` + 安装包已 SFTP 上传（远端 md5 + size 全 OK）；GitHub Release v1.4.0 正文已更新（新增「## 修复」/「## Fixes」两条面向用户的托盘修复说明），资产已 `--clobber` 覆盖为新包（`size 507077`、`digest sha256:f52c4625…`）。
+- **CDN 缓存缺陷的发现与修正（本轮新增，属发布通道缺陷，不是应用缺陷）**：
+  - 现象：上传后公网 `https://www.aiec.fun/fluxphrase/version.json` 仍回读**旧**内容（sha `90dd7bee…`、安装包 506,939 B），而源站已是新包。
+  - 根因：Cloudflare 缓存静态文件 `Cache-Control: max-age=7200`（响应头 `CF-Cache-Status: HIT`）。应用端对**清单**请求带 `?ts=<GetTickCount64>` 抖动参数（永远新鲜），但安装包 URL 来自清单且**无抖动参数** ⇒ 命中 2 小时旧缓存 ⇒ 下载到旧包 ⇒ 与清单里的 SHA-256 不匹配 ⇒ 用户点「更新」会得到「更新文件校验失败（SHA-256 不匹配）」。
+  - 修正一（`tools/update-site-manifest.ps1`）：清单里 `platforms.windows-x86_64.url` 改为 `"$siteUrl/${expectedName}?v=$cacheTag"`，`$cacheTag` 取安装包 SHA-256 前 12 位 ⇒ URL 与文件内容绑定，安装包一换缓存键就换；应用端把该 URL 原样使用、临时文件名仍由版本号派生（`FluxPhrase-<version>-setup.exe`），故不受影响。
+  - 修正二（`site/fluxphrase/download.php`）：302 的 `Location` 追加 `?v=<filemtime>` ⇒ 网站下载按钮也不再命中旧缓存。
+  - **修正三（本轮自踩并已修）**：PowerShell 里 `?` 是合法变量名字符，`"$siteUrl/$expectedName?v=$cacheTag"` 会把 `$expectedName?v` 当成一个未定义变量 ⇒ 生成的 URL 变成 `.../fluxphrase/=f52c4625be25`（404，**该错误版本已在公网存在过数分钟**）。正确写法必须用 `${expectedName}?v=...`（花括号界定变量名）。教训：拼 URL 里的 `?` 一定要写 `${var}?`。
+- **文档**：README 双语、`docs/release-notes-v1.4.0.md`（面向用户文案，含托盘修复说明）、本 handoff 均已更新。
+
+## 已验证（数字均为盘上 / 公网回读）
+
+- **托盘全链真机复验（v19 探针，日志 `reports\release-v1.4.0-tray-route-v19.txt`）**：desktop = Default；app pid 297388、version 1.4.0；**manager window absent**（保证 owner 为空这条前置成立）；点 chevron 两轮打开溢出面板 → 定位到 `name=FluxPhrase`（rect 3143,1906 70×70）→ 真实右键 → 托盘菜单窗口 4196854、3 项、命令 ID **1001/1002/1003** 齐全 → UIA 取「设置」项 rect 3181,1980 220×36 → 点击 → **设置卡窗口 4262390、visible=True、owner=0x0、dpi=168** → **client = 735×882**（修复前 420×504）⇒ **PASS：无 owner 路径打开设置卡 + DPI 正确，两条缺陷同时消失**；再点「关于」页 → 可见子控件 15→2（页面切换判据）→ 点「检查更新」。
+- **读图肉眼复核**（`reports\shots-1.4.0\`）：`20-tray-settings-140.png` = 设置页在 168 DPI 下正常排版（字号、控件宽度、留白均正常）；`21-about-page-140.png` = 关于页显示「FluxPhrase / 版本 1.4.0 / GitHub 仓库链接 / MIT License / 检查更新」；`22-uptodate-140.png` = 点检查更新后显示「**已是最新版本 (v1.4.0)**」；`20-tray-settings-140-96dpi-defect.png` = 修复前 96 DPI 的畸形排版（对照证据）。
+- **公网应用更新通道端到端（模拟应用行为）**：取清单 `version.json?ts=<时间戳>` ⇒ version 1.4.0、sha256 `f52c4625be25c9d659f33e6a1d43a2e8bda7b4ebc3dab1f135b2eab6245a065c`、url `…/FluxPhrase-1.4.0-setup.exe?v=f52c4625be25`；按该 url 下载 ⇒ **507,077 B、SHA-256 `F52C4625BE25C9D659F33E6A1D43A2E8BDA7B4EBC3DAB1F135B2EAB6245A065C`** ⇒ **`UPDATE_FLOW_SHA_MATCH=True`**（SHA 一致，更新不会失败）。
+- **公网网站下载通道端到端**：`download.php?file=FluxPhrase-1.4.0-setup.exe` ⇒ `302` + `Location: ./FluxPhrase-1.4.0-setup.exe?v=1798704546` + `Cache-Control: no-store, must-revalidate, no-cache, max-age=0, private` + `X-Latest-Version: 1.4.0`；跟随重定向下载 ⇒ **507,077 B、SHA-256 `F52C4625…`**（浏览器路径同样拿到新包）。
+- **GitHub Release**：`https://github.com/kizemo/fluxphrase/releases/tag/v1.4.0`，publishedAt 2026-12-31T07:44:33Z，资产 `FluxPhrase-1.4.0-setup.exe` size 507077、digest `sha256:f52c4625…`；正文同时含中文「## 修复」与英文「## Fixes」两段。
+
+## 未验证 / 明确留白
+
+- **管理员授权（UAC）弹窗仍未点验**：本机 UAC 已禁用（`EnableLUA=0`、`ConsentPromptBehaviorAdmin=5`、`PromptOnSecureDesktop=0`），提权安装不弹同意框。已验证的只是「提权静默安装成功 + 版本号变更 + 程序文件被替换 + 用户数据字节不变」。**任何对外文案不得声称点验过 UAC 弹窗。**
+- **直链静态安装包 URL**（`…/FluxPhrase-1.4.0-setup.exe`，不带任何参数）在 CDN 里最多还可能命中约 2 小时的旧缓存条目；应用与网站两条主路径已用内容指纹参数绕开，README / GitHub 链接指向 GitHub 资产（不受此影响）。
+- **网站页面未做浏览器肉眼复核**：本轮只验证了 HTTP 层（清单、302、下载字节与哈希），没在浏览器里点按钮看渲染效果。
+- 真机 `phrases.yaml` 真实内容（身份证号 / 电话 / 住址）未参与任何测试，未进入任何代码、文档或提交。
+- 导入确认框里的统计数字（新增分类 / 新增短语 / 跳过重复）仍未肉眼核对（确认框确实弹出且「是」可点，但 TaskDialog 文本控件未被探针枚举到）。
+
+## 下一步
+
+1. ✅ 1.4.0 重新发布（站点 + GitHub Release）已完成并公网回读；✅ 托盘两条缺陷的真机复验已完成；✅ 文档已回填。
+2. 若要彻底消除 CDN 缓存对**直链**的影响，需要在服务器 nginx 侧给 `/fluxphrase/*.exe` 与 `version.json` 加 `Cache-Control: no-cache`（服务器用的是 nginx，仓库里的 `.htaccess` 只是文档/兜底）；本轮未动服务器配置。
+3. 可选：在有 UAC 的机器上补一次「点更新 → 弹管理员同意框 → 继续安装」的完整人工点验，并把结论回填本节。
+4. 下一阶段功能方向（待用户定）：例如把导出/导入做成「一键整机迁移」（含 `config.yaml`），或给短语库加搜索 / 批量操作。

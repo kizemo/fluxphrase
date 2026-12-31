@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "phrasecore/LibraryMerge.h"
 #include "phrasecore/Model.h"
 
 namespace fluxmanager {
@@ -17,6 +18,7 @@ class Session {
   const phrasecore::Library& library() const;          // 只读快照引用
   const std::vector<const phrasecore::Phrase*>& visible() const;  // 当前可见短语（指针指向 library()）
   const std::wstring& last_error() const;              // 最近一次错误（成功路径不清空亦可）
+  const std::wstring& path() const;                    // 短语库文件路径（导出时用来拒绝写回自己的库）
 
   void SetSaveFn(SaveFn fn);                           // 供测试注入失败
   void SetSelectedCategory(int64_t category_id);       // -1 = 全部，0 = 默认分类
@@ -29,6 +31,10 @@ class Session {
   bool AddCategory(const std::wstring& name, int64_t parent_id);
   bool RenameCategory(int64_t id, const std::wstring& name);
   bool DeleteCategory(int64_t id);
+
+  // 无损导入：把 incoming 合并进当前库（当前库为空 ⇒ 原样恢复，连 id 一起还原）。
+  // 走 Mutate：写盘失败自动回滚，现有库不受影响。stats 可为 nullptr。
+  bool ImportLibrary(const phrasecore::Library& incoming, phrasecore::LibraryMergeStats* stats);
 
   // 重排（Task 6）。ordered_ids 必须是 scope 全量成员的显示序排列：
   //   ReorderPhrases   —— scope = category_id 下的**全部**短语（含未选中/被搜索过滤的），

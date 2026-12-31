@@ -80,6 +80,8 @@ class ManagerWindow {
   void NewCategory();
   void RenameCategory();
   void DeleteCategory();
+  void ImportLibrary();
+  void ExportLibrary();
   void ShowAbout();
   int64_t SelectedPhraseId() const;
   void SelectPhrase(int64_t id);

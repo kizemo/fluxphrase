@@ -1,0 +1,34 @@
+2026-12-31 15:27:17 | desktop = Default
+2026-12-31 15:27:19 | starting the installed app (tray only, no manager window)
+2026-12-31 15:27:24 | app pid = 718600 version = 1.4.0
+2026-12-31 15:27:24 | manager window absent (good: the settings card has no owner)
+2026-12-31 15:27:24 | step 1: opening the overflow panel (show hidden icons)
+2026-12-31 15:27:25 |   system-tray element: name=显示隐藏的图标 class=SystemTray.NormalButton rect=3150,2076 56x84
+2026-12-31 15:27:25 |   system-tray element: name= 微信 class=SystemTray.NormalButton rect=3206,2076 56x84
+2026-12-31 15:27:25 |   system-tray element: name= 绿联云 class=SystemTray.NormalButton rect=3262,2076 56x84
+2026-12-31 15:27:25 |   system-tray element: name= Clash Verge 2.6.0
+系统代理: off
+TUN: off
+订阅: 飞鸟1 class=SystemTray.NormalButton rect=3318,2076 56x84
+2026-12-31 15:27:25 |   system-tray element: name=verysync 微力同步 - v2.33.2
+🡱 上传:(2B/s) 累计上传:(15.2G)
+🡳 下载:(18B/s) 累计下载:(75.2M)
+需要接收:12个文件 总大小:865.1M class=SystemTray.NormalButton rect=3374,2076 56x84
+2026-12-31 15:27:25 |   system-tray element: name=任务栏输入指示 单击右键查看微信输入法设置 class=SystemTray.NormalButton rect=3430,2076 56x84
+2026-12-31 15:27:25 |   system-tray element: name=任务栏输入指示 简体中文(中国大陆)
+微信输入法
+
+若要切换输入法，请按 Windows 键 + 空格键。 class=SystemTray.NormalButton rect=3486,2076 77x84
+2026-12-31 15:27:25 |   system-tray element: name=网络 kizemo
+Internet 访问 class=SystemTray.AccentButton rect=3570,2076 42x84
+2026-12-31 15:27:25 |   system-tray element: name=音量 扬声器 (ToDesk Virtual Audio): 100% class=SystemTray.OmniButtonRight rect=3619,2076 42x84
+2026-12-31 15:27:25 |   system-tray element: name=时钟 下午 15:27:24
+‎2026/‎12/‎31 class=SystemTray.OmniButton rect=3675,2076 137x84
+2026-12-31 15:27:25 |   system-tray element: name=显示桌面 class=SystemTray.ShowDesktopButton rect=3819,2076 21x84
+2026-12-31 15:27:25 | clicking the chevron at 3178,2118
+2026-12-31 15:27:28 | step 2: locating the FluxPhrase icon inside the overflow panel
+2026-12-31 15:27:28 |   top-level windows before = 26 after = 26 new = 0
+2026-12-31 15:27:28 |   panel scan found nothing; querying the desktop by name
+2026-12-31 15:27:29 |   desktop elements named FluxPhrase = 0
+2026-12-31 15:27:29 | FATAL: the FluxPhrase icon could not be located in the overflow panel
+nel

@@ -1,0 +1,81 @@
+﻿
+2026-12-31 15:19:29 | desktop = Default
+2026-12-31 15:19:32 | starting the installed app (tray only, no manager window)
+2026-12-31 15:19:37 | app pid = 553340 version = 1.4.0
+2026-12-31 15:19:37 | manager window absent (good: the settings card has no owner)
+2026-12-31 15:19:37 | step 1: opening the overflow panel (show hidden icons)
+2026-12-31 15:19:37 |   system-tray element: name=显示隐藏的图标 class=SystemTray.NormalButton rect=3150,2076 56x84
+2026-12-31 15:19:37 |   system-tray element: name= 微信 class=SystemTray.NormalButton rect=3206,2076 56x84
+2026-12-31 15:19:37 |   system-tray element: name= 绿联云 class=SystemTray.NormalButton rect=3262,2076 56x84
+2026-12-31 15:19:37 |   system-tray element: name= Clash Verge 2.6.0
+系统代理: off
+TUN: off
+订阅: 飞鸟1 class=SystemTray.NormalButton rect=3318,2076 56x84
+2026-12-31 15:19:37 |   system-tray element: name=verysync 微力同步 - v2.33.2
+🡱 上传:(5B/s) 累计上传:(15.2G)
+🡳 下载:(5B/s) 累计下载:(75.1M)
+需要接收:12个文件 总大小:865.1M class=SystemTray.NormalButton rect=3374,2076 56x84
+2026-12-31 15:19:37 |   system-tray element: name=任务栏输入指示 单击右键查看微信输入法设置 class=SystemTray.NormalButton rect=3430,2076 56x84
+2026-12-31 15:19:37 |   system-tray element: name=任务栏输入指示 简体中文(中国大陆)
+微信输入法
+
+若要切换输入法，请按 Windows 键 + 空格键。 class=SystemTray.NormalButton rect=3486,2076 77x84
+2026-12-31 15:19:37 |   system-tray element: name=网络 kizemo
+Internet 访问 class=SystemTray.AccentButton rect=3570,2076 42x84
+2026-12-31 15:19:37 |   system-tray element: name=音量 扬声器 (ToDesk Virtual Audio): 100% class=SystemTray.OmniButtonRight rect=3619,2076 42x84
+2026-12-31 15:19:37 |   system-tray element: name=时钟 下午 15:19:37
+‎2026/‎12/‎31 class=SystemTray.OmniButton rect=3675,2076 137x84
+2026-12-31 15:19:37 |   system-tray element: name=显示桌面 class=SystemTray.ShowDesktopButton rect=3819,2076 21x84
+2026-12-31 15:19:37 | clicking the chevron at 3178,2118
+2026-12-31 15:19:41 |   overflow flux element: name= FluxLog class=SystemTray.NormalButton rect=3073,1836 70x70 offscreen=False
+2026-12-31 15:19:41 |   overflow flux element: name=FluxPhrase class=SystemTray.NormalButton rect=3143,1836 70x70 offscreen=False
+2026-12-31 15:19:41 |   overflow flux element: name=FluxFile - 1 个运行窗口 已固定 class=Taskbar.TaskListButtonAutomationPeer rect=1613,2076 77x84 offscreen=False
+2026-12-31 15:19:41 |   overflow flux element: name=FluxVideoDL
+有权访问此网站 class=ToolbarActionView rect=3203,63 56x56 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=GitHub 选项卡组 ("kizemo/Flux-3Dtripmap" 和另外 5 个标签页) class=EdgeTitleContainerView rect=7,385 454x56 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=在组中新建标签页，蓝色 选项卡组 ("kizemo/Flux-3Dtripmap") class=EdgeTabGroupButton rect=383,399 28x28 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=选项卡组操作，蓝色 选项卡组 ("kizemo/Flux-3Dtripmap") class=EdgeTabGroupButton rect=418,399 28x28 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=fluxlog, F:\soft\00selfmade\fluxlog 执行安卓真机验收 Fluxlog B135 W4_定时 Scheduled task session class= rect=14,617 671x162 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=fluxlog, F:\soft\00selfmade\fluxlog class=mavis-sidebar-item sidebar-status-row group/project-header flex cursor-pointer items-center rounded-lg pr-0.5 text-left transition-colors focus:outline-none project-header-split-hover h-[30px] gap-1 rect=14,617 671x54 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=Fluxlog B135 W4_定时 Scheduled task session class=[-webkit-app-region:no-drag] rect=14,726 671x53 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=Fluxlog B135 W4_定时 class=mavis-sidebar-item w-full flex items-center gap-2 pl-2 pr-0.5 h-[30px] text-left transition-colors rounded-lg hover:bg-bg_interaction_tertiary_hover text-text_default_primary rect=14,726 671x53 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile, F:\soft\00selfmade\FluxFile FluxFile 批次 229 中文文字消失根因收口 class= rect=14,780 671x108 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile, F:\soft\00selfmade\FluxFile class=mavis-sidebar-item sidebar-status-row group/project-header flex cursor-pointer items-center rounded-lg pr-0.5 text-left transition-colors focus:outline-none project-header-split-hover h-[30px] gap-1 rect=14,780 671x53 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile 批次 229 中文文字消失根因收口 class=[-webkit-app-region:no-drag] rect=14,834 671x54 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile 批次 229 中文文字消失根因收口 class=mavis-sidebar-item w-full flex items-center gap-2 pl-2 pr-0.5 h-[30px] text-left transition-colors rounded-lg bg-bg_interaction_tertiary_hover text-text_default_primary rect=14,834 671x54 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=Flux_3Dtripmap, F:\soft\00selfmade\Flux_3Dtripmap 提交tripmap_定时 Scheduled task session class= rect=14,889 671x107 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=Flux_3Dtripmap, F:\soft\00selfmade\Flux_3Dtripmap class=mavis-sidebar-item sidebar-status-row group/project-header flex cursor-pointer items-center rounded-lg pr-0.5 text-left transition-colors focus:outline-none project-header-split-hover h-[30px] gap-1 rect=14,889 671x53 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=fluxphrase, F:\soft\00selfmade\fluxphrase FluxPhrase 1.4.0 短语库导出导入与更新发版验证 class=[-webkit-app-region:no-drag] rect=14,1443 671x108 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=fluxphrase, F:\soft\00selfmade\fluxphrase class=mavis-sidebar-item sidebar-status-row group/project-header flex cursor-pointer items-center rounded-lg pr-0.5 text-left transition-colors focus:outline-none project-header-split-hover h-[30px] gap-1 rect=14,1443 671x54 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxPhrase 1.4.0 短语库导出导入与更新发版验证 class=[-webkit-app-region:no-drag] rect=14,1498 671x53 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxPhrase 1.4.0 短语库导出导入与更新发版验证 class=mavis-sidebar-item w-full flex items-center gap-2 pl-2 pr-0.5 h-[30px] text-left transition-colors rounded-lg hover:bg-bg_interaction_tertiary_hover text-text_default_primary rect=14,1498 671x53 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxMindmap, F:\soft\00selfmade\FluxMindmap fmm015 class=[-webkit-app-region:no-drag] rect=14,2800 671x107 offscreen=True
+2026-12-31 15:19:42 |   overflow flux element: name=FluxMindmap, F:\soft\00selfmade\FluxMindmap class=mavis-sidebar-item sidebar-status-row group/project-header flex cursor-pointer items-center rounded-lg pr-0.5 text-left transition-colors focus:outline-none project-header-split-hover h-[30px] gap-1 rect=14,2800 671x53 offscreen=True
+2026-12-31 15:19:42 |   overflow flux element: name=FluxVideoDL, F:\soft\00selfmade\FluxVideoDL class=[-webkit-app-region:no-drag] rect=14,3017 671x55 offscreen=True
+2026-12-31 15:19:42 |   overflow flux element: name=FluxVideoDL, F:\soft\00selfmade\FluxVideoDL class=mavis-sidebar-item sidebar-status-row group/project-header flex cursor-pointer items-center rounded-lg pr-0.5 text-left transition-colors focus:outline-none project-header-split-hover h-[30px] gap-1 rect=14,3017 671x53 offscreen=True
+2026-12-31 15:19:42 |   overflow flux element: name=在侧栏中定位项目「FluxFile」 class=flex size-[28px] shrink-0 items-center justify-center rounded-md text-icon_default_secondary hover:bg-bg_interaction_tertiary_hover focus-visible:bg-bg_interaction_tertiary_hover [-webkit-app-region:no-drag] rect=714,85 49x50 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile 批次 229 中文文字消失根因收口 class=h-full rounded-[8px] px-2 text-left transition-colors hover:bg-bg_interaction_tertiary_hover desktop-text-ui-body-strong min-w-0 max-w-[291px] truncate text-[14px] font-medium leading-5 tracking-[0] text-text_default_primary rect=763,84 510x53 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=D:/Program Files/FluxFile/fluxfile.exe class=resource-reference inline-flex min-w-0 items-center gap-1 cursor-pointer rect=1773,-302 166x46 offscreen=True
+2026-12-31 15:19:42 |   overflow flux element: name=F:/soft/00selfmade/FluxFile/release/local-builds/FluxFile_5.1.4_x64-setup.exe class=resource-reference inline-flex min-w-0 items-center gap-1 cursor-pointer rect=1633,-253 379x47 offscreen=True
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile 5.1.4 安装包（批次 229）11,931,643 B / SHA256 2E0B3405EF0704D214A04EC2BC069F573E08B2B3663DE54F2BE16E12591C1673 class=group/compact-asset flex min-h-[54px] px-3 transition-colors hover:bg-bg_interaction_tertiary_hover py-3 [&:has(.compact-canvas-action:hover)]:bg-bg_grouped_secondary_elevated items-center gap-2 rect=1627,695 1287x118 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile_5.1.4_x64-setup.exe EXE class=group flex items-center justify-between overflow-hidden gap-1.5 cursor-pointer flex-1 rect=1648,716 1025x76 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=handoff-2026-12-31-fluxfile-b229-cjk-elide-sweep.md MD class=group flex items-center justify-between overflow-hidden gap-1.5 cursor-pointer flex-1 rect=1648,834 1025x75 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=接手 F:/soft/00selfmade/FluxFile 批次 230：先读  class= rect=1668,1050 598x38 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=F:/soft/00selfmade/FluxFile/docs/handoff-2026-12-31-fluxfile-b229-cjk-elide-sweep.md class=resource-reference inline-flex min-w-0 items-center gap-1 cursor-pointer rect=1675,1094 704x46 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=F:/soft/00selfmade/FluxFile/docs/open-items-2026-11-24.md class=resource-reference inline-flex min-w-0 items-center gap-1 cursor-pointer rect=1711,1143 379x47 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile 5.1.4 安装包（批次 229）11,931,643 B / SHA256 2E0B3405EF0704D214A04EC2BC069F573E08B2B3663DE54F2BE16E12591C1673 class=flex h-[30px] w-full cursor-pointer items-center gap-2 rounded-[10px] border-none pl-1.5 text-left hover:bg-bg_interaction_tertiary_hover bg-transparent pr-8 group-hover/workspace-file:bg-bg_interaction_tertiary_hover rect=3356,1304 461x54 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile class=Window Class rect=-12,-12 3864x2100 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile_5.1.4_b183_x64-setup.exe class=UIItem rect=415,283 1046x43 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile_5.1.2_x64-setup.exe class=UIItem rect=415,334 1046x43 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile_5.1.3_x64-setup.exe class=UIItem rect=415,385 1046x43 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile_5.1.4_x64-setup.exe class=UIItem rect=415,436 1046x43 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile class=FileExplorerExtensions.BreadcrumbBarItemControl rect=1082,78 152x43 offscreen=False
+2026-12-31 15:19:42 |   overflow flux element: name=FluxFile class=TextBlock rect=1098,80 80x33 offscreen=False
+2026-12-31 15:19:42 | target icon: name=FluxPhrase class=SystemTray.NormalButton rect=3143,1836 70x70
+2026-12-31 15:19:42 | right clicking the icon at 3178,1871
+2026-12-31 15:19:43 | tray menu window = 6817146
+2026-12-31 15:19:43 | tray menu items = 3
+2026-12-31 15:19:43 |   item[0] id=1001 text=
+2026-12-31 15:19:43 |   item[1] id=1002 text=
+2026-12-31 15:19:43 |   item[2] id=1003 text=
+2026-12-31 15:19:43 | FATAL: GetMenuItemRect failed

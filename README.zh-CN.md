@@ -2,7 +2,7 @@
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-read-d0d7de?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E5%BD%93%E5%89%8D-2f6feb?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.4.0-2ea043?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8250df?style=flat-square">
 </p>
 
@@ -69,7 +69,7 @@ FluxPhrase 走的是窄路：一份**你自己维护**的短语清单，一个�
 
 ### 直接下载安装包
 
-到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.3.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
+到 [下载页](https://www.aiec.fun/fluxphrase/) 或 [**Releases 页面**](https://github.com/kizemo/fluxphrase/releases) 下载 `FluxPhrase-1.4.0-setup.exe` 运行。安装包由 NSIS 打包，并在「应用和功能」里登记卸载项。本机存在固定磁盘 `D:` 时默认装到 `D:\Program Files\FluxPhrase`，否则装到系统盘的 `Program Files`；安装时也可自选目录。
 
 ### 从源码构建
 
@@ -131,6 +131,7 @@ FluxPhrase.exe [--data-dir <目录>] [--import <文件>] [--export <文件>] [--
 
 - **仅 Windows，x64 构建。** 界面是手绘 Win32，没有跨平台计划。
 - **不需要账号，不走云端，不带遥测端点。** 短语就是本地一个 YAML 文件；想在多台机器间同步，用你已有的网盘或 Git 同步它即可。
+- **1.4.0** 新增短语库导出与导入：短语列表和分类树的右键菜单都能把整个短语库导出成一个文件（正文、编码、分类归属、分类层级、排序顺序、创建与修改时间全部保留），也能把短语库导回来；导入前先预演一遍，显示新增多少分类、新增多少短语、跳过多少重复，确认后才合并，现有数据不会被删除。
 - **1.3.0** 在「关于」页加入手动**检查更新**按钮：读取 aiec.fun 的 `version.json`，有新版本时按钮变为**更新**，点击后下载安装包、按清单中的 SHA-256 校验并启动静默安装。不会自动检查更新。
 - **1.2.4** 降低空闲内存：关闭面板后收缩工作集，纯托盘启动时收缩一次，面板阴影缓冲区复用内存 DC 与 DIB。
 - **1.2.3** 改善排序与焦点反馈：焦点移到分类树时选中行不再保留底色，全部短语视图拖拽按落点跨分类平铺重排，分类拖拽显示插入横线。

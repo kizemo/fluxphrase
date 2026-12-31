@@ -1,0 +1,185 @@
+﻿PID=499020
+TOP_WINDOWS=tooltips_class32,FluxPhraseManagerWindow,FluxPhraseCardShadow,FluxPhraseCardShadow,FluxPhraseCardShadow,tooltips_class32,FluxPhraseTrayHost,SoPY_Status,MSCTFIME UI,SoPY_Hint,SoPY_UI,Sogou_TSF_UI,IME
+LIST=34997514 TREE=21890122
+LIST_VISIBLE_AFTER_SELECT=True
+[list-synthetic] MENU_WINDOWS=0
+[list-synthetic] RESULT=FAIL (no popup menu window)
+REAL_MOUSE=CLICKED at 210,709
+[list-real-mouse] MENU_WINDOWS=0
+[list-real-mouse] RESULT=FAIL (no popup menu window)
+[tree] MENU_WINDOWS=1
+[tree] HMENU=1182208223 ITEMS=6
+[tree] ITEM[0] id=1201 text='新建分类'
+[tree] ITEM[1] id=1202 text='重命名分类'
+[tree] ITEM[2] id=1203 text='删除分类'
+[tree] ITEM[3] id=0 text=''
+[tree] ITEM[4] id=1001 text='导入短语库'
+[tree] ITEM[5] id=1002 text='导出短语库'
+[tree] RESULT=PASS
+[EXPORT] COMMAND=1002 DIALOGS=1
+[EXPORT] DIALOG title='导出短语库'
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Edit text=''
+[EXPORT]   child class=Static text='命名空间树状控制项'
+[EXPORT]   child class=Button text=''
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Button text='保存(&S)'
+[EXPORT]   child class=Button text='取消'
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Button text='帮助(&H)'
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Edit text=''
+[IMPORT] COMMAND=1001 DIALOGS=1
+[IMPORT] DIALOG title='导入短语库'
+[IMPORT]   child class=Static text='命名空间树状控制项'
+[IMPORT]   child class=Static text='文件名(&N):'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Edit text=''
+[IMPORT]   child class=Static text='文件类型(&T):'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Button text='打开(&O)'
+[IMPORT]   child class=Button text='取消'
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Button text='帮助(&H)'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Edit text=''
+
+SUMMARY list_menu=False tree_menu=True
+
+# expectation: both menus contain id=1001 (import library) and id=1002 (export library)
+# run 2026-12-31 12:00:14
+PID=510068
+TOP_WINDOWS=tooltips_class32,FluxPhraseManagerWindow,FluxPhraseCardShadow,FluxPhraseCardShadow,FluxPhraseCardShadow,tooltips_class32,FluxPhraseTrayHost,SoPY_Status,MSCTFIME UI,SoPY_Hint,SoPY_UI,Sogou_TSF_UI,IME
+LIST=17564932 TREE=21955658
+LIST_VISIBLE_AFTER_SELECT=True
+[list-synthetic] MENU_WINDOWS=0
+[list-synthetic] RESULT=FAIL (no popup menu window)
+REAL_MOUSE=SKIP hit=68826 target=17564932 point=210,709
+[list-real-mouse-60x12] MENU_WINDOWS=0
+[list-real-mouse-60x12] RESULT=FAIL (no popup menu window)
+REAL_MOUSE=SKIP hit=68826 target=17564932 point=210,727
+[list-real-mouse-60x30] MENU_WINDOWS=0
+[list-real-mouse-60x30] RESULT=FAIL (no popup menu window)
+REAL_MOUSE=SKIP hit=68826 target=17564932 point=270,717
+[list-real-mouse-120x20] MENU_WINDOWS=0
+[list-real-mouse-120x20] RESULT=FAIL (no popup menu window)
+REAL_MOUSE=SKIP hit=68826 target=17564932 point=210,747
+[list-real-mouse-60x50] MENU_WINDOWS=0
+[list-real-mouse-60x50] RESULT=FAIL (no popup menu window)
+[tree] MENU_WINDOWS=1
+[tree] HMENU=206246233 ITEMS=6
+[tree] ITEM[0] id=1201 text='新建分类'
+[tree] ITEM[1] id=1202 text='重命名分类'
+[tree] ITEM[2] id=1203 text='删除分类'
+[tree] ITEM[3] id=0 text=''
+[tree] ITEM[4] id=1001 text='导入短语库'
+[tree] ITEM[5] id=1002 text='导出短语库'
+[tree] RESULT=PASS
+[EXPORT] COMMAND=1002 DIALOGS=1
+[EXPORT] DIALOG title='导出短语库'
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Edit text=''
+[EXPORT]   child class=Static text='命名空间树状控制项'
+[EXPORT]   child class=Button text=''
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Button text='保存(&S)'
+[EXPORT]   child class=Button text='取消'
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Button text='帮助(&H)'
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Edit text=''
+[IMPORT] COMMAND=1001 DIALOGS=1
+[IMPORT] DIALOG title='导入短语库'
+[IMPORT]   child class=Static text='命名空间树状控制项'
+[IMPORT]   child class=Static text='文件名(&N):'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Edit text=''
+[IMPORT]   child class=Static text='文件类型(&T):'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Button text='打开(&O)'
+[IMPORT]   child class=Button text='取消'
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Button text='帮助(&H)'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Edit text=''
+
+SUMMARY list_menu=False tree_menu=True
+
+# expectation: both menus contain id=1001 (import library) and id=1002 (export library)
+# run 2026-12-31 12:00:55
+PID=506824
+TOP_WINDOWS=tooltips_class32,FluxPhraseManagerWindow,FluxPhraseCardShadow,FluxPhraseCardShadow,FluxPhraseCardShadow,tooltips_class32,FluxPhraseTrayHost,SoPY_Status,MSCTFIME UI,SoPY_Hint,SoPY_UI,Sogou_TSF_UI,IME
+LIST=22021194 TREE=23397380
+LIST_VISIBLE_AFTER_SELECT=True
+[list-synthetic] MENU_WINDOWS=0
+[list-synthetic] RESULT=FAIL (no popup menu window)
+REAL_MOUSE=CLICKED at 160,705
+[list-real-mouse-10x8] MENU_WINDOWS=1
+[list-real-mouse-10x8] HMENU=1190988759 ITEMS=8
+[list-real-mouse-10x8] ITEM[0] id=1102 text='编辑短语'
+[list-real-mouse-10x8] ITEM[1] id=1103 text='删除短语'
+[list-real-mouse-10x8] ITEM[2] id=0 text=''
+[list-real-mouse-10x8] ITEM[3] id=1104 text='上移'
+[list-real-mouse-10x8] ITEM[4] id=1105 text='下移'
+[list-real-mouse-10x8] ITEM[5] id=0 text=''
+[list-real-mouse-10x8] ITEM[6] id=1001 text='导入短语库'
+[list-real-mouse-10x8] ITEM[7] id=1002 text='导出短语库'
+[list-real-mouse-10x8] RESULT=PASS
+[tree] MENU_WINDOWS=1
+[tree] HMENU=134615771 ITEMS=6
+[tree] ITEM[0] id=1201 text='新建分类'
+[tree] ITEM[1] id=1202 text='重命名分类'
+[tree] ITEM[2] id=1203 text='删除分类'
+[tree] ITEM[3] id=0 text=''
+[tree] ITEM[4] id=1001 text='导入短语库'
+[tree] ITEM[5] id=1002 text='导出短语库'
+[tree] RESULT=PASS
+[EXPORT] COMMAND=1002 DIALOGS=1
+[EXPORT] DIALOG title='导出短语库'
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Edit text=''
+[EXPORT]   child class=Static text='命名空间树状控制项'
+[EXPORT]   child class=Button text=''
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Button text='保存(&S)'
+[EXPORT]   child class=Button text='取消'
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Static text=''
+[EXPORT]   child class=Button text='帮助(&H)'
+[EXPORT]   child class=ComboBox text=''
+[EXPORT]   child class=Edit text=''
+[IMPORT] COMMAND=1001 DIALOGS=1
+[IMPORT] DIALOG title='导入短语库'
+[IMPORT]   child class=Static text='命名空间树状控制项'
+[IMPORT]   child class=Static text='文件名(&N):'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Edit text=''
+[IMPORT]   child class=Static text='文件类型(&T):'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Button text='打开(&O)'
+[IMPORT]   child class=Button text='取消'
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Static text=''
+[IMPORT]   child class=Button text='帮助(&H)'
+[IMPORT]   child class=ComboBox text=''
+[IMPORT]   child class=Edit text=''
+
+SUMMARY list_menu=True tree_menu=True
+
+# expectation: both menus contain id=1001 (import library) and id=1002 (export library)

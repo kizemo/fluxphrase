@@ -1,0 +1,44 @@
+﻿
+2026-12-31 15:16:17 | desktop = Default
+2026-12-31 15:16:17 | screen = {X=0,Y=0,Width=3840,Height=2160}
+2026-12-31 15:16:23 | app pid = 523556
+2026-12-31 15:16:23 | installed version = 1.4.0
+2026-12-31 15:16:24 | Shell_TrayWnd rect = 0,2076 .. 3840,2160
+2026-12-31 15:16:24 | notification-area UIA descendants = 33
+2026-12-31 15:16:24 |   item[2] name=开始 class=ToggleButton type=ControlType.Button rect=1534,2076 79x84 offscreen=False
+2026-12-31 15:16:24 |   item[3] name=FluxFile - 1 个运行窗口 已固定 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=1613,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[4] name=用户配置 2 - Edge - 1 个运行窗口 已固定 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=1690,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[5] name=MiniMax Code - 1 个运行窗口 已固定 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=1767,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[6] name=Windows 资源管理器 - 2 个运行窗口 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=1843,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[7] name=cherry-markdown - 1 个运行窗口 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=1920,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[8] name=微信 - 1 个运行窗口 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=1997,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[9] name=钉钉 - 1 个运行窗口 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=2075,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[10] name=Clash Verge - 1 个运行窗口 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=2152,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[11] name=ShadowBot - 1 个运行窗口 class=Taskbar.TaskListButtonAutomationPeer type=ControlType.Button rect=2229,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[12] name=显示隐藏的图标 class=SystemTray.NormalButton type=ControlType.Button rect=3101,2076 56x84 offscreen=False
+2026-12-31 15:16:24 |   item[13] name= 微信 class=SystemTray.NormalButton type=ControlType.Button rect=3157,2076 56x84 offscreen=False
+2026-12-31 15:16:24 |   item[15] name= 绿联云 class=SystemTray.NormalButton type=ControlType.Button rect=3213,2076 56x84 offscreen=False
+2026-12-31 15:16:24 |   item[17] name= Clash Verge 2.6.0
+系统代理: off
+TUN: off
+订阅: 飞鸟1 class=SystemTray.NormalButton type=ControlType.Button rect=3269,2076 56x84 offscreen=False
+2026-12-31 15:16:24 |   item[19] name=verysync 微力同步 - v2.33.2
+🡱 上传:(10B/s) 累计上传:(15.2G)
+🡳 下载:(8B/s) 累计下载:(75.1M)
+需要接收:12个文件 总大小:865.1M class=SystemTray.NormalButton type=ControlType.Button rect=3325,2076 56x84 offscreen=False
+2026-12-31 15:16:24 |   item[21] name=任务栏输入指示 中/英文 class=SystemTray.NormalButton type=ControlType.Button rect=3381,2076 56x84 offscreen=False
+2026-12-31 15:16:24 |   item[23] name=任务栏输入指示 简体中文(中国大陆)
+搜狗拼音输入法
+
+若要切换输入法，请按 Windows 键 + 空格键。 class=SystemTray.NormalButton type=ControlType.Button rect=3437,2076 77x84 offscreen=False
+2026-12-31 15:16:24 |   item[25] name=网络 kizemo
+Internet 访问 class=SystemTray.AccentButton type=ControlType.Button rect=3521,2076 42x84 offscreen=False
+2026-12-31 15:16:24 |   item[26] name=音量 扬声器 (ToDesk Virtual Audio): 100% class=SystemTray.OmniButtonRight type=ControlType.Button rect=3570,2076 42x84 offscreen=False
+2026-12-31 15:16:24 |   item[27] name=时钟 下午 15:16:24
+‎2026/‎12/‎31 class=SystemTray.OmniButton type=ControlType.Button rect=3626,2076 137x84 offscreen=False
+2026-12-31 15:16:24 |   item[28] name=通知 20 个新通知 (请勿打扰) class=SystemTray.OmniButtonRight type=ControlType.Button rect=3770,2076 42x84 offscreen=False
+2026-12-31 15:16:24 |   item[29] name=显示桌面 class=SystemTray.ShowDesktopButton type=ControlType.Button rect=3819,2076 21x84 offscreen=False
+2026-12-31 15:16:24 | Flux-named candidates = 1
+2026-12-31 15:16:24 | right click on candidate: FluxFile - 1 个运行窗口 已固定 at 1651,2118
+2026-12-31 15:16:24 |   menu window appeared: 4984096 (class scan)
+2026-12-31 15:16:24 | RESULT: the tray menu DID open on a real click

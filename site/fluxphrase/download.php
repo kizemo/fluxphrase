@@ -38,5 +38,7 @@ header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 header('X-Content-Type-Options: nosniff');
 header('X-Latest-Version: ' . $targetVersion);
-header('Location: ./' . rawurlencode($targetFile), true, 302);
+// Append the file mtime as a cache tag: the CDN keeps static files for up to two
+// hours, so a plain redirect can hand out a stale installer after a re-upload.
+header('Location: ./' . rawurlencode($targetFile) . '?v=' . (string)filemtime($resolved), true, 302);
 exit;

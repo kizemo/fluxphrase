@@ -1,0 +1,51 @@
+version: 1
+next_id: 6
+categories:
+  - id: 1
+    name: 合成夹具-问候
+    parent_id: 0
+    sort: 1
+  - id: 2
+    name: 合成夹具-客户
+    parent_id: 1
+    sort: 2
+  - id: 3
+    name: 合成夹具-售后
+    parent_id: 0
+    sort: 3
+phrases:
+  - id: 1
+    content: 合成夹具问候甲
+    code: JJ-A
+    category_id: 1
+    sort: 1
+    create_time: 1767225845
+    update_time: 1767225845
+  - id: 2
+    content: 合成夹具客户乙
+    code: KH-B
+    category_id: 2
+    sort: 2
+    create_time: 1767225846
+    update_time: 1767225900
+  - id: 3
+    content: 合成夹具售后丙
+    code: ""
+    category_id: 3
+    sort: 3
+    create_time: 1767225847
+    update_time: 1767225847
+  - id: 4
+    content: 合成夹具问候丁
+    code: JJ-D
+    category_id: 1
+    sort: 4
+    create_time: 1767225848
+    update_time: 1767225848
+  - id: 5
+    content: 合成夹具无分类戊
+    code: WL-E
+    category_id: 0
+    sort: 5
+    create_time: 1767225849
+    update_time: 1767225849

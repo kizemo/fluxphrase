@@ -1,0 +1,37 @@
+2026-12-31 15:59:23 | desktop = Default
+2026-12-31 15:59:25 | starting the installed app (tray only, no manager window)
+2026-12-31 15:59:30 | app pid = 877208 version = 1.4.0
+2026-12-31 15:59:30 | manager window absent (good: the settings card will have NO owner)
+2026-12-31 15:59:30 | step 1: activate the notification area and locate the FluxPhrase icon
+2026-12-31 15:59:35 |   round1: SystemTray.NormalButton elements = 17
+2026-12-31 15:59:35 |   chevron name=显示隐藏的图标 rect=3150,2076 56x84 -> clicking 3178,2118
+2026-12-31 15:59:43 |   round1-after: SystemTray.NormalButton elements = 7
+2026-12-31 15:59:43 |   the FluxPhrase icon is not visible after the chevron click (round 1)
+2026-12-31 15:59:47 |   round2: SystemTray.NormalButton elements = 7
+2026-12-31 15:59:47 |   chevron name=显示隐藏的图标 rect=3150,2076 56x84 -> clicking 3178,2118
+2026-12-31 15:59:54 |   round2-after: SystemTray.NormalButton elements = 17
+2026-12-31 15:59:54 | target icon: name=FluxPhrase rect=3143,1906 70x70
+2026-12-31 15:59:54 | right clicking the icon at 3178,1941
+2026-12-31 15:59:55 | tray menu window = 4065782
+2026-12-31 15:59:55 | tray menu items = 3
+2026-12-31 15:59:55 |   item[0] id=1001
+2026-12-31 15:59:55 |   item[1] id=1002
+2026-12-31 15:59:55 |   item[2] id=1003
+2026-12-31 15:59:55 |   GetMenuItemRect gave nothing - asking UI Automation for the menu item
+2026-12-31 15:59:55 |   menu UIA elements = 3
+2026-12-31 15:59:55 |     menu element: name=显示界面 rect=3181,1944 220x36
+2026-12-31 15:59:55 |     menu element: name=设置 rect=3181,1980 220x36
+2026-12-31 15:59:55 | clicking the Settings entry at 3291,1998
+2026-12-31 15:59:58 | settings card window = 4131318 visible=True owner=0x0 dpi=168
+2026-12-31 15:59:58 | settings card visible children = 15
+2026-12-31 15:59:58 | PASS: the settings card opened from the tray menu with NO owner window
+2026-12-31 15:59:58 |   screenshot saved: F:\soft\00selfmade\fluxphrase\reports\shots-1.4.0\20-tray-settings-140.png
+2026-12-31 15:59:58 | card client = 420x504 origin = 1710,786
+2026-12-31 15:59:58 | clicking the About tab at 1910,826
+2026-12-31 16:00:00 | visible children after the About tab click = 15
+2026-12-31 16:00:00 | WARNING: the visible child count did not change - the About tab may not have opened
+2026-12-31 16:00:00 |   screenshot saved: F:\soft\00selfmade\fluxphrase\reports\shots-1.4.0\21-about-page-140.png
+2026-12-31 16:00:00 | clicking the update entry at 1867,1283
+2026-12-31 16:00:03 | visible children after the update check = 15
+2026-12-31 16:00:03 |   screenshot saved: F:\soft\00selfmade\fluxphrase\reports\shots-1.4.0\22-uptodate-140.png
+2026-12-31 16:00:03 | DONE
