@@ -1,0 +1,37 @@
+﻿
+2026-12-31 16:18:00 | desktop = Default
+2026-12-31 16:18:00 | elevation = ELEVATED
+2026-12-31 16:18:03 | public manifest version = 1.4.0 sha256 = F52C4625BE25C9D659F33E6A1D43A2E8BDA7B4EBC3DAB1F135B2EAB6245A065C
+2026-12-31 16:18:03 | local installer bytes = 507077 sha256 = F52C4625BE25C9D659F33E6A1D43A2E8BDA7B4EBC3DAB1F135B2EAB6245A065C
+2026-12-31 16:18:03 | installing 1.3.0 (the update-flow starting point)
+2026-12-31 16:18:07 | installed file version = 1.3.0
+2026-12-31 16:18:07 | user data before: config.yaml sha256=3681F15F38D9B424B23F74955A8669D38569FECC27BBB7BF7D3B797994FE0C36
+2026-12-31 16:18:07 | user data before: phrases.yaml sha256=A835B26953E9115C3E9D6151E3F189F6DA95F906C54905F2154593A8779D7053
+2026-12-31 16:18:07 | PHASE A: starting the installed 1.3.0 (tray only, the manager window is never created)
+2026-12-31 16:18:07 | tray host hwnd = 13304826 pid = 459044
+2026-12-31 16:18:07 | A1 manager window absent (expected on a fresh start)
+2026-12-31 16:18:07 | A2 PRE evidence: the tray -> Settings route on 1.3.0 (owner is null on 1.3.0)
+2026-12-31 16:18:08 | A2 SKIP: the tray menu did not open on a real click (no verdict recorded)
+2026-12-31 16:18:08 | A3 owner-present route: manager window -> settings card -> About tab
+2026-12-31 16:18:08 | manager window = 27922076
+2026-12-31 16:18:08 | settings card = 22283510
+2026-12-31 16:18:08 | card client = 735x882 dpi = 168
+2026-12-31 16:18:08 | visible children before the About click = 15
+2026-12-31 16:18:09 | About click (203,40) -> visible children = 2
+2026-12-31 16:18:09 | A3 the About page is open
+2026-12-31 16:18:09 | A4 clicking the update button on the About page
+2026-12-31 16:18:15 | A4 download OK: bytes=507077 sha256=F52C4625BE25C9D659F33E6A1D43A2E8BDA7B4EBC3DAB1F135B2EAB6245A065C
+2026-12-31 16:18:15 | A4 bytes match = True / sha256 match = True
+2026-12-31 16:18:15 | A5 waiting for the app to exit and the installer to replace the program files
+2026-12-31 16:18:15 |   the app process has exited (the installer took over)
+2026-12-31 16:18:15 | A5 PASS: installed file version = 1.4.0
+2026-12-31 16:18:15 | A5 installed exe sha256 = 37F84DEA0BB89F1F174B2CD1FBE412612D66B12F9687DC911413D8B12E354C77
+2026-12-31 16:18:15 | A5 build   exe sha256 = 37F84DEA0BB89F1F174B2CD1FBE412612D66B12F9687DC911413D8B12E354C77 (same = True)
+2026-12-31 16:18:15 | A6 user data after: config.yaml sha256=3681F15F38D9B424B23F74955A8669D38569FECC27BBB7BF7D3B797994FE0C36 same=True
+2026-12-31 16:18:15 | A6 user data after: phrases.yaml sha256=A835B26953E9115C3E9D6151E3F189F6DA95F906C54905F2154593A8779D7053 same=True
+2026-12-31 16:18:15 | PHASE B: starting the newly installed 1.4.0 (tray only) for the no-owner regression test
+2026-12-31 16:18:16 | tray host hwnd = 3671010 pid = 458652
+2026-12-31 16:18:16 | B1 manager window absent (good: no owner window exists)
+2026-12-31 16:18:16 | B2 the tray -> Settings route on 1.4.0 (owner is null)
+2026-12-31 16:18:16 | B2 SKIP: the tray menu did not open on a real click (this route is covered by probe-1.4.0-tray-route-v19.ps1, which passed on this build)
+2026-12-31 16:18:16 | PROBE DONE

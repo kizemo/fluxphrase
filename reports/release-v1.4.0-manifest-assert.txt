@@ -1,0 +1,20 @@
+WORK=C:\Users\Duanyi\AppData\Local\Temp\fp-manifest-assert-20261231161836
+SOURCE_BYTES=5269
+CASE1_EXIT=0
+CASE1_OUT|MANIFEST=C:\Users\Duanyi\AppData\Local\Temp\fp-manifest-assert-20261231161836\site\fluxphrase\version.json
+CASE1_OUT|INSTALLER=C:\Users\Duanyi\AppData\Local\Temp\fp-manifest-assert-20261231161836\site\fluxphrase\FluxPhrase-1.4.0-setup.exe
+CASE1_OUT|BYTES=507077
+CASE1_OUT|SHA256=f52c4625be25c9d659f33e6a1d43a2e8bda7b4ebc3dab1f135b2eab6245a065c
+CASE1_OUT|HISTORY=0
+CASE1_PASS
+CASE1_URL=https://www.aiec.fun/fluxphrase/FluxPhrase-1.4.0-setup.exe?v=f52c4625be25
+CASE2_EXIT=1
+CASE2_ERR|Installer URL must point at an .exe file: https://www.aiec.fun/fluxphrase/=f52c4625be25
+CASE2_ERR|At C:\Users\Duanyi\AppData\Local\Temp\fp-manifest-assert-20261231161836\tools\update-site-manifest-buggy.ps1:107 char:3
+CASE2_ERR|+   throw "Installer URL must point at an .exe file: $checkUrlPath"
+CASE2_ERR|+   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+CASE2_ERR|    + CategoryInfo          : OperationStopped: (Installer URL m...e/=f52c4625be25:String) [], RuntimeException
+CASE2_ERR|    + FullyQualifiedErrorId : Installer URL must point at an .exe file: https://www.aiec.fun/fluxphrase/=f52c4625be25
+CASE2_ERR| 
+CASE2_PASS
+ALL_PASS

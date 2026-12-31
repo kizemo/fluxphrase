@@ -88,8 +88,32 @@ Copy-Item -LiteralPath $installerPath -Destination $siteInstaller -Force
 $copiedHash = (Get-FileHash -LiteralPath $siteInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($copiedHash -ne $hash) { throw 'Copied installer hash mismatch' }
 $check = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($check.version -ne $Version -or $check.sha256 -ne $hash -or $check.platforms.$platformKey.url -ne $installerUrl) {
+if ($check.version -ne $Version -or $check.sha256 -ne $hash) {
   throw 'Manifest readback mismatch'
+}
+$checkUrl = [string]$check.platforms.$platformKey.url
+if ($checkUrl -ne $installerUrl) {
+  throw "Manifest readback mismatch: expected '$installerUrl' got '$checkUrl'"
+}
+# Independent structural assertions. The comparison above only proves that the file on
+# disk still holds the string this script just built; it cannot catch a malformed URL.
+# These checks are derived from the expected file name and the site root only, so they
+# fail on a broken URL. Historical failure: PowerShell treats '?' as a valid variable
+# name character, so "$siteUrl/$expectedName?v=..." expanded $expectedName?v to an
+# undefined variable and produced ".../fluxphrase/=f52c4625be25" (a 404 URL).
+$checkUrlPath = ($checkUrl -split '\?', 2)[0]
+$checkUrlQuery = if ($checkUrl.Contains('?')) { ($checkUrl -split '\?', 2)[1] } else { '' }
+if (-not $checkUrlPath.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase)) {
+  throw "Installer URL must point at an .exe file: $checkUrlPath"
+}
+if (-not $checkUrlPath.EndsWith("/$expectedName", [StringComparison]::Ordinal)) {
+  throw "Installer URL must end with ${expectedName}: $checkUrlPath"
+}
+if (-not $checkUrlPath.StartsWith("$siteUrl/", [StringComparison]::Ordinal)) {
+  throw "Installer URL must live under ${siteUrl}: $checkUrlPath"
+}
+if ($checkUrlQuery -notmatch '^v=[0-9a-f]{12}$') {
+  throw "Installer URL must carry a 12 hex content tag: $checkUrl"
 }
 "MANIFEST=$manifestPath"
 "INSTALLER=$siteInstaller"
