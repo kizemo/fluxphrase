@@ -166,6 +166,8 @@
 
 ## 本轮产物
 
+- **本轮工具坑（可复用）**：本机 `git push` 走本地代理 `http://127.0.0.1:7897` 时 **TLS 握手失败**（`schannel` 与 `openssl` 两种后端都失败；直连 `github.com:443` 也挂起），但 `gh api` 完全正常 ⇒ 最后一个提交改用 **GitHub REST API** 推送：按本地对象逐个建 blob → tree → commit（作者、提交者、日期、message **逐字段照抄**），得到与本地**完全相同的 commit SHA**（`123d4356144fae955e61fd247400de50759a0fa0`），再 PATCH `git/refs/heads/main` 快进 ⇒ **本地与远端零分叉**，无需 `git fetch`（fetch 同样走不通）。
+
 - `tools/update-site-manifest.ps1`：新增 4 条 URL 结构断言 + 分层回读校验（纯 ASCII）。
 - `reports/probe-manifest-url-assert.ps1`：断言的正负用例脚本（纯 ASCII）。
 - `reports/release-v1.4.0-manifest-assert.txt`：断言测试日志（ALL_PASS）。
