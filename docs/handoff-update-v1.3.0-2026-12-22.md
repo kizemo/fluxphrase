@@ -56,13 +56,14 @@
 - 界面点验（脚本 `reports\probe-1.4.0-menu.ps1` / `reports\probe-1.4.0-gui-flow.ps1`，证据 `reports\release-v1.4.0-menu-probe.txt` / `reports\release-v1.4.0-gui-flow.txt`）：列表右键菜单 8 项、树右键菜单 6 项，均含「导入短语库(1001)」「导出短语库(1002)」；`WM_COMMAND` 1002 → 保存框、1001 → 打开框；导出 → 弹「导出完成」，文案「已导出 5 条短语、3 个分类到：<路径>」，文件落盘 1,013 B（含 format 标记、5 个 code、8 个 sort、3 个 parent_id）；导入 → 确认框（是 / 否，默认否）→ 点「是」→ 夹具库重写后仍 3 分类 / 5 短语 / 5 编码齐全，列表刷新。
 - 验收汇总：`reports\release-v1.4.0-acceptance-summary.md`。
 - **真机升级链路点验（v4 探针，日志 `reports\release-v1.4.0-update-flow-v4.txt`，A4/A5/A6 全 PASS）**：探针确认运行在 Default 桌面、进程已提权（`elevation=ELEVATED`）、公网清单与本地安装包 SHA-256 一致；在 1.3.0 上经「管理器窗口 → WM_COMMAND 1401 → 设置卡」打开关于页成功（client 735×882、dpi=168、可见子控件 15→2）；点「检查更新」后下载 `%TEMP%\FluxPhrase-update\FluxPhrase-1.4.0-setup.exe`，**bytes=506,939、SHA-256 与公网清单逐位一致**；应用退出、安装器接管、程序文件被 1.4.0 替换（真机 `FluxPhrase.exe` SHA-256 = `276223F7214E59FCB1D418C43B4442043EDF16A903F5DE1680B86F1B4FEE24CC`）；升级前后 `config.yaml` / `phrases.yaml` **SHA-256 完全一致**（用户数据零损伤）。
+  - **口径提醒**：上面这次 v4 点验量到的是 **506,939 B 的中间构建**（含 owner 修复、不含 DPI 修复）。**最终发布件是 507,077 B / `F52C4625…`**（见本节「安装包」条目与文末「1.4.0 真机复验收口」章节）；两者不要混用。
 - **托盘图标 / 菜单排查结论链**（证据 `reports\diag-tray-icon.txt`、`reports\release-v1.4.0-tray-route-v5.txt`、`-v6`、`-v7`、`-v8`）：① FluxPhrase 托盘图标不在可见托盘条，被折叠在 Win11「显示隐藏的图标」溢出面板内（`reports\diag-tray-icon.ps1`）；② v5 在溢出面板中定位到图标（`class=SystemTray.NormalButton`）并**真实右键成功弹出托盘菜单**（窗口类 `#32768`，3 个菜单项，命令 ID 1001/1002/1003 齐全），v5 仅卡在 `GetMenuItemRect`；③ v6 崩在全桌面 UIA `FindAll(Descendants, TrueCondition)`（`E_UNEXPECTED 0x8000FFFF`）；④ v7 因溢出面板**此前已被打开**而再次点击 chevron 把它关掉；⑤ v8 因用类名匹配 `*Overflow*`/`*NotifyIcon*` 永远匹配不到真实类名 → 误判「面板未开」→ 再点 chevron → 图标消失。
 - **v9 的失败根因（探针缺陷，非产品缺陷）**：v9 用「元素名字含 flux」在所有顶层窗口子树里搜托盘图标，结果命中 MiniMax Code 自己窗口里的**对话文本节点**（该节点 name 含 FluxPhrase、class 是 CSS 类名而非 `SystemTray.NormalButton`）→ 对着聊天窗口点了右键 → 托盘菜单自然弹不出来。v10 已把定位条件改为「class 以 `SystemTray` 开头 + 名字含 Flux」，并保留「先找图标、找不到才点 chevron」的 toggle 规避。**教训：UI 自动化找托盘图标必须按类名（`SystemTray*`）限定，不能按名字模糊匹配。**
 
 ## 未验证（明确留白，不得当作已完成）
 
 - **管理员授权弹窗（环境限制，无法点验）**：本机 UAC 已禁用（`EnableLUA=0`、`ConsentPromptBehaviorAdmin=5`、`PromptOnSecureDesktop=0`），提权安装不会弹管理员同意框 ⇒ 本轮只验证了「**提权静默安装成功 + 版本号变更 + 程序文件被替换 + 用户数据字节不变**」，**没有点验过 UAC 弹窗本身**；文档、站点说明与对外文案都不得声称点验过管理员授权弹窗。
-- **界面观感**：真实 DPI 下的排版、配色、更新按钮与状态文案未肉眼复核（本轮未抓屏；抓屏须先确认线程在 Default 桌面，勿进影刀虚拟桌面）。
+- ~~界面观感：真实 DPI 下的排版、配色、更新按钮与状态文案未肉眼复核~~ → **已完成**：见文末「1.4.0 真机复验收口」章节（168 DPI 下设置页 / 关于页 /「已是最新版本 (v1.4.0)」三张截图均已肉眼复核；抓屏全程在 Default 桌面，未进影刀虚拟桌面，且未抢占前台）。
 - 导入确认框里的统计数字（新增分类 / 新增短语 / 跳过重复）未肉眼核对——确认框确实弹出且「是」可点，但 TaskDialog 文本控件未被探针枚举到。
 - 导入完成后的状态栏 / 提示气泡文案未点验。
 - 真机 `phrases.yaml` 真实内容（身份证号 / 电话 / 住址）未参与任何测试，未进入任何代码、文档或提交；所有破坏性验收都在合成夹具目录 `reports\fixture-1.4.0\` 内进行。
