@@ -152,6 +152,7 @@
   - 用户数据快照：`config.yaml` sha `3681F15F…`、`phrases.yaml` sha `A835B269…`（只记哈希，**不打印内容**）；
   - A3：管理器窗口 → 设置卡 → 关于页（client **735×882**、dpi=**168**、可见子控件 15→2）；
   - A4：点「检查更新 → 更新」⇒ 下载 **507,077 B**、SHA-256 `F52C4625…`，与公网清单**逐位一致**；
+  - 界面证据：`reports\shots-1.4.0\11-after-check.png` = 升级前 1.3.0 的关于页在下载过程中显示「**正在下载更新… 98%**」与「更新」按钮（v5 探针本次运行的截图）。
   - A5：应用退出 → 安装器接管 → 程序文件被替换 ⇒ `installed file version = 1.4.0`，真机 `FluxPhrase.exe` sha `37F84DEA…` = 本次构建 `build\Release\FluxPhrase.exe` sha `37F84DEA…`（same=True）；
   - A6：升级前后 `config.yaml` / `phrases.yaml` **SHA-256 完全一致**（same=True）⇒ **用户数据零损伤**；
   - B1：新装的 1.4.0 启动后**管理器窗口不存在**（保证「无 owner」前置成立）；B2 托盘路线在本探针里偶发打不开溢出面板 ⇒ 记为 SKIP，该路线由专用探针 `probe-1.4.0-tray-route-v19.ps1` 在**同一构建**上 PASS（735×882 + 「已是最新版本 (v1.4.0)」截图）。
